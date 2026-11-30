@@ -4,13 +4,25 @@
 const { execFileSync, execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const p = require('@clack/prompts');
 
 const root = path.resolve(__dirname, '..');
 const versionFile = path.join(root, 'version.yml');
 const changelogFile = path.join(root, 'CHANGELOG.md');
-const sections = ['New Feature', 'Improvements', 'Fixes'];
-const conventionalTypes = { feat: 'New Feature', fix: 'Fixes', perf: 'Improvements', refactor: 'Improvements', revert: 'Improvements' };
+const sections = ['Added', 'Improved', 'Fixed'];
+const conventionalTypes = { feat: 'Added', fix: 'Fixed', perf: 'Improved', refactor: 'Improved', revert: 'Improved' };
+const allChangeGroups = [
+  ['feat', 'New Features'],
+  ['fix', 'Bug Fixes'],
+  ['perf', 'Performance'],
+  ['refactor', 'Refactoring'],
+  ['docs', 'Documentation'],
+  ['style', 'Styling'],
+  ['test', 'Testing'],
+  ['deps', 'Dependencies'],
+  ['chore', 'Chores'],
+  ['build', 'Build'],
+  ['revert', 'Revert'],
+];
 
 function git(...args) {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
@@ -195,9 +207,89 @@ function changelogProblems(text) {
     if (!/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(section.name) || !/^\d{4}-\d{2}-\d{2}$/.test(section.date ?? '')) problems.push(`bad heading for "${section.name}": use "## [x.y.z] - YYYY-MM-DD"`);
   }
   for (const section of parsed.sections) {
-    for (const heading of section.body.match(/^### .*$/gm) ?? []) if (!sections.includes(heading.slice(4))) problems.push(`[${section.name}] unknown section "${heading}"; use ${sections.join(', ')}`);
+    const seenHeadings = new Set();
+    for (const heading of section.body.match(/^### .*$/gm) ?? []) {
+      const name = heading.slice(4);
+      if (!sections.includes(name)) problems.push(`[${section.name}] unknown section "${heading}"; use ${sections.join(', ')}`);
+      else if (seenHeadings.has(name)) problems.push(`[${section.name}] duplicate section "${heading}"`);
+      seenHeadings.add(name);
+    }
   }
   return problems;
+}
+
+function previousTagFor(tag) {
+  try {
+    const tags = git('tag', '--sort=-v:refname', '--list', 'v*').split('\n').filter(Boolean);
+    const index = tags.indexOf(tag);
+    return index >= 0 ? tags[index + 1] : tags.find((t) => t !== tag);
+  } catch { return undefined; }
+}
+
+function allChangesSection(version) {
+  const tag = `v${version}`;
+  const prevTag = previousTagFor(tag);
+  let targetRef = 'HEAD';
+  try { if (git('tag', '--list', tag)) targetRef = tag; } catch { /* use HEAD */ }
+  const range = prevTag ? [`${prevTag}..${targetRef}`] : [targetRef];
+  const groups = new Map(allChangeGroups.map(([, title]) => [title, []]));
+  let rawLog = '';
+  try { rawLog = git('log', ...range, '--no-merges', '--pretty=format:%s'); } catch { rawLog = ''; }
+  for (const raw of rawLog.split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    const match = /^(\w+)(?:\(([^)]*)\))?(!)?:\s*(.+)$/.exec(line);
+    if (!match) {
+      if (!/^Release v?\d/i.test(line)) groups.get('Chores').push(`- ${line}`);
+      continue;
+    }
+    const [, type, scope, breaking, subject] = match;
+    if (type === 'chore' && /^release v?\d/i.test(subject)) continue;
+    const groupKey = scope === 'deps' ? 'deps' : type;
+    const groupTitle = allChangeGroups.find(([key]) => key === groupKey)?.[1] ?? 'Chores';
+    const title = subject.charAt(0).toUpperCase() + subject.slice(1);
+    groups.get(groupTitle).push(`- ${breaking ? '**Breaking:** ' : ''}${scope ? `**${scope}**: ` : ''}${title}`);
+  }
+  const body = allChangeGroups
+    .map(([, title]) => [title, groups.get(title)])
+    .filter(([, items]) => items.length)
+    .map(([title, items]) => `### ${title}\n\n${items.join('\n')}`)
+    .join('\n\n');
+  return { prevTag, tag, body };
+}
+
+function formatReleaseNotes(version) {
+  const section = parseChangelog(readChangelog()).sections.find((item) => item.name === version);
+  if (!section?.body) throw new Error(`CHANGELOG.md has no notes for ${version}.`);
+  const { prevTag, tag, body: allChanges } = allChangesSection(version);
+  const url = repositoryUrl();
+  const out = ['## What\'s New', '', section.body, ''];
+  if (allChanges) {
+    out.push('---', '', '<details>', '<summary>All changes</summary>', '', allChanges, '', '</details>', '');
+  }
+  if (/^https?:\/\//.test(url)) {
+    const compare = prevTag ? `[${prevTag}...${tag}](${url}/compare/${prevTag}...${tag})` : `[${tag}](${url}/releases/tag/${tag})`;
+    out.push(`**Full Changelog**: ${compare}`, '');
+  }
+  out.push(
+    '---',
+    '',
+    '### Downloads',
+    '',
+    '#### VS Code',
+    `- \`pkg-guard-${version}.vsix\` — install from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=albiummid.pkg-guard), [Open VSX](https://open-vsx.org/extension/albiummid/pkg-guard), or manually from this file`,
+    '',
+    '#### JetBrains',
+    `- \`pkg-guard-jetbrains-${version}.zip\` — install from the [JetBrains Marketplace](https://plugins.jetbrains.com/search?search=Pkg%20Guard) or manually from this file`,
+    '',
+    '`SHA256SUMS.txt` lists the SHA-256 of every file above.',
+    '',
+    '### Installation',
+    `**VS Code**: Extensions view -> \`...\` -> *Install from VSIX...*, or \`code --install-extension pkg-guard-${version}.vsix\``,
+    '**JetBrains**: *Settings > Plugins > Gear icon > Install Plugin from Disk...* and select the `.zip` (requires Node.js 24+)',
+    '',
+  );
+  return out.join('\n');
 }
 
 function manageChangelog(args) {
@@ -213,6 +305,10 @@ function manageChangelog(args) {
     console.log(args.includes('--html') ? notesToHtml(section.body) : section.body);
     return 0;
   }
+  if (command === 'release-notes' && version) {
+    console.log(formatReleaseNotes(version));
+    return 0;
+  }
   if (command === 'add' && version) {
     const document = parseChangelog(readChangelog());
     if (document.sections.some((section) => section.name === version)) throw new Error(`CHANGELOG.md already has ${version}.`);
@@ -225,7 +321,7 @@ function manageChangelog(args) {
     console.log(`CHANGELOG.md: added ${version}`);
     return 0;
   }
-  throw new Error('Usage: yarn cli changelog --check | notes <version> [--html] | add <version>');
+  throw new Error('Usage: yarn cli changelog --check | notes <version> [--html] | release-notes <version> | add <version>');
 }
 
 function runStep(title, command, cwd = '.') {
@@ -361,9 +457,9 @@ updates CHANGELOG.md, commits, and tags. --push also pushes master and the tag.`
     throw new Error(`Tag ${tag} already exists.`);
   }
   try { manageChangelog(['add', version]); }
-  catch {
+  catch (error) {
     execFileSync('git', ['checkout', '--', '.'], { cwd: root, stdio: 'inherit' });
-    throw new Error('Release aborted and the version bump was reverted.');
+    throw new Error(`Release aborted and the version bump was reverted: ${error.message}`);
   }
 
   git('add', '-A');
@@ -378,6 +474,7 @@ updates CHANGELOG.md, commits, and tags. --push also pushes master and the tag.`
 }
 
 async function interactive() {
+  const p = require('@clack/prompts');
   p.intro('Pkg Guard repository tasks');
   const task = await p.select({
     message: 'What would you like to do?',

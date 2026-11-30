@@ -6,7 +6,7 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 
 ## [Unreleased]
 
-### New Feature
+### Added
 
 - Transitive vulnerabilities are now found in projects that use yarn berry (v2 and later) lockfiles, including packages installed under an npm alias and each workspace member; the "lockfile not supported" note no longer appears for them.
 - Transitive vulnerabilities are found in projects with a `pnpm-lock.yaml` (lockfile formats v5, v6 and v9), shown on the direct dependency that pulls them in; in a pnpm workspace each member is read from its own importer entry, and a Pin goes to `pnpm.overrides` in the workspace root.
@@ -20,10 +20,19 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 - With no lockfile and no `node_modules`, a dependency is checked against every published version its range allows instead of only the lowest one, so an advisory that affects only a later allowed release (a malicious publish, for example) is reported as "may be vulnerable", naming the affected versions, with a fix that raises the range past them. It costs one OSV.dev query per dependency, plus the details of each of the package's advisories (cached), and no extra registry requests; with update checks off or no registry data only the lowest version is checked, as before, and a scan note says so.
 - JetBrains: a project without a `package.json` shows "No package.json found" and what Pkg Guard needs in the tool window, instead of an empty tree; it never shows while existing manifests are still being scanned.
 - The upgrade report audits the project's `resolutions` / `overrides` (yarn, including scoped keys such as `**/parent/pkg`; npm; bun; `pnpm.overrides`) in a new Overrides section: each entry is compared with what the packages requesting it would get without it, and marked still needed (that version has an Advisory), no longer needed, forcing another major (its range shares no published version with a range a package requests, and that package would be safe without it), or unused. Nested npm overrides, pnpm or bun lockfiles and npm v1 lockfiles are listed as not checked. With yarn v1 it reminds that removing a resolution leaves the old version locked until its lockfile entries are re-resolved.
-
 - JetBrains: the scanner uses the IDE's HTTP proxy settings for advisory and registry requests (manual HTTP proxy; credentials are never logged). VS Code uses the editor proxy.
+- JetBrains: a "Pkg Guard: Re-scan" action in Find Action, the Tools menu and the editor popup of a `package.json` clears the caches and re-scans every project, like the tool window Refresh; it also works while the IDE is indexing.
+- Import warnings: vulnerable dependencies are flagged on their `import` / `require` lines in JS and TS files (end-of-line text, hover and Problems in VS Code; inspections in JetBrains). Toggle with `pkgGuard.importWarnings` or the JetBrains settings page.
+- JetBrains: end-of-line hints like VS Code (`⚠ 3 vulns → 4.18.1`) on package.json dependency lines and import lines.
+- JetBrains: vulnerability findings and import warnings offer an "Open advisory" action (Alt+Enter) that opens the advisory page (http and https links only), and their tooltip names the advisory id.
 
-### Fixes
+### Improved
+
+- Re-scan every project periodically (every 6 hours by default) with fresh advisory data, so new vulnerabilities show up in an editor left open. Set `pkgGuard.refreshIntervalHours` (or the JetBrains setting) to change it, or 0 to turn it off.
+- JetBrains: editing package.json now refreshes the import warnings of open JS / TS files.
+- VS Code: import warnings remember the nearest `package.json` of a folder instead of walking the file system on every edit, until a `package.json` is created, deleted or moved.
+
+### Fixed
 
 - Upgrade report: a Vulnerabilities section, right after the summary, lists every Vulnerability the scan found, Transitive vulnerabilities included, one row per affected package version with its Severity, Advisories, the direct dependencies that pull it in, its fixed version and the Fix available (an Update, a Pin, or why there is none, with a hint for a resolution scoped to the parent in yarn projects). The summary counts known Vulnerabilities (direct and transitive) apart from the upgrades that fix one, and an upgrade is marked when its own dependency range brings a fixed version of a vulnerable direct child on every path to it. A Vulnerability with an Advisory that has no fixed version says so and is not claimed as fixed by any upgrade. Previously the report ignored Transitive vulnerabilities and could read as if the project were clean. A patch row is only folded into its minor row when the minor row fixes the same Vulnerabilities.
 - Upgrade report: every dependency that was not checked is named with its reason (not installed, or registry lookup failed), and the scan's own notes appear under Notes. A registry lookup is retried once after a timeout, network error or server error, with a 30 s timeout so large packages are no longer dropped. A package appears at most once per section (the patch row only stays when its minor row lands in another section), and a `@types/node` target newer than the lowest Node major in `engines.node` is noted, moving a non-major upgrade to "Review before upgrading".
@@ -52,33 +61,20 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 - VS Code: only real `package.json` files on disk are scanned (not diff views), a closed file no longer gets its diagnostics back, a newer scan result is never replaced by an older one, "Re-scan" fetches fresh data, and the welcome view shows when there is no `package.json`.
 - Upgrade report: Compatibility issues are judged against the whole upgrade. A peer, Node-engine or dependent problem the Installed version already has is shown as info, "already the case", instead of a reason for caution; an upgrade whose peer another upgrade in the report meets reads "upgrade together with name@version" and is no longer counted as caution; major upgrades are checked too and name the packages that block them (and whether a newer version of them accepts the target), while packages of one family upgraded to the same major don't flag each other. Without `node_modules`, dependents' peer ranges are read from the registry data of the installed versions.
 
-### Improvements
-
-- Re-scan every project periodically (every 6 hours by default) with fresh advisory data, so new vulnerabilities show up in an editor left open. Set `pkgGuard.refreshIntervalHours` (or the JetBrains setting) to change it, or 0 to turn it off.
-- JetBrains: editing package.json now refreshes the import warnings of open JS / TS files.
-- VS Code: import warnings remember the nearest `package.json` of a folder instead of walking the file system on every edit, until a `package.json` is created, deleted or moved.
-
-### New Feature
-
-- JetBrains: a "Pkg Guard: Re-scan" action in Find Action, the Tools menu and the editor popup of a `package.json` clears the caches and re-scans every project, like the tool window Refresh; it also works while the IDE is indexing.
-- Import warnings: vulnerable dependencies are flagged on their `import` / `require` lines in JS and TS files (end-of-line text, hover and Problems in VS Code; inspections in JetBrains). Toggle with `pkgGuard.importWarnings` or the JetBrains settings page.
-- JetBrains: end-of-line hints like VS Code (`⚠ 3 vulns → 4.18.1`) on package.json dependency lines and import lines.
-- JetBrains: vulnerability findings and import warnings offer an "Open advisory" action (Alt+Enter) that opens the advisory page (http and https links only), and their tooltip names the advisory id.
-
 ## [0.1.3] - 2026-10-28
 
-### Fixes
+### Fixed
 
 - Remove unnecessary quotes in test script path in package.json
 
 ## [0.1.2] - 2026-10-28
 
-### New Feature
+### Added
 
 - Implement upgrade report functionality with markdown output and UI integration
 - Add the Pkg Guard JetBrains plugin for inline vulnerability warnings and package updates
 
-### Improvements
+### Improved
 
 - Update version across all relevant files and add release checks
 - Add CI and release workflows, changelog management, and versioning scripts
