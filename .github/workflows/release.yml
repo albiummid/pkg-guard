@@ -50,6 +50,7 @@ jobs:
           node scripts/cli.js changelog --check
           node scripts/cli.js changelog notes "${version}" > /dev/null
           echo "version=${version}" >> "$GITHUB_OUTPUT"
+      - run: yarn cli core lint
       - run: yarn cli core test
       - run: yarn cli vscode typecheck
       - run: yarn cli vscode package
@@ -75,6 +76,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           name: dist
@@ -85,14 +88,17 @@ jobs:
           cache: yarn
           cache-dependency-path: yarn.lock
       - run: yarn install --frozen-lockfile
-      - name: Create the release (notes from CHANGELOG.md) with both installers attached
+      - name: Create the release (notes from CHANGELOG.md + commit history + checksums)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          node scripts/cli.js changelog notes "${{ needs.build.outputs.version }}" > release-notes.md
+          node scripts/cli.js changelog release-notes "${{ needs.build.outputs.version }}" > release-notes.md
+          mkdir -p release-assets
+          find dist -type f \( -name '*.vsix' -o -name '*.zip' \) -exec cp {} release-assets/ \;
+          (cd release-assets && sha256sum * > SHA256SUMS.txt)
           flags=""
           case "${GITHUB_REF_NAME}" in *-*) flags="--prerelease" ;; esac
-          gh release create "${GITHUB_REF_NAME}" $flags --notes-file release-notes.md --title "Pkg Guard ${GITHUB_REF_NAME}" $(find dist -type f \( -name '*.vsix' -o -name '*.zip' \))
+          gh release create "${GITHUB_REF_NAME}" $flags --notes-file release-notes.md --title "Pkg Guard ${GITHUB_REF_NAME}" release-assets/*
 
   # The publish jobs never run for prereleases. Open VSX and JetBrains skip when their token secret is missing;
   # the VS Code Marketplace uses Trusted Publishing (GitHub OIDC, no secret), set up on the publisher page.
