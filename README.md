@@ -97,7 +97,7 @@ When adding a platform, add it to the targets list in `scripts/cli.js`. The Kotl
 
 ## Contributing
 
-Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first for how to report bugs, set up the project and submit changes.
+Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first for how to report bugs, set up the project and submit changes. To report a security problem, see [SECURITY.md](SECURITY.md).
 
 ## License
 

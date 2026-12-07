@@ -52,3 +52,70 @@ The `v*` tag starts the Release workflow. It builds, tests and runs the JetBrain
 
 ## Re-publishing one registry
 If one registry failed, open Actions > Release > **Run workflow**, enter the existing tag (for example `v0.1.3`) and choose the target `marketplace`, `openvsx`, `jetbrains` or `all`. This publishes the files already attached to that tag's GitHub release (after checking them against its `SHA256SUMS.txt`) without building them again or creating another release; a tag without release files is built from scratch. Every registry rejects a version it already has, so this only helps for a registry the version never reached.
+
+## Repository protection
+
+These repository settings guard the release path. They live in GitHub, not in the repo, so this section is how to recreate them. Run the commands as the repository admin (`gh auth login` with the `repo` scope).
+
+- **Private vulnerability reporting** is on, so the *Security* tab accepts the reports [SECURITY.md](../SECURITY.md) asks for.
+- **`master` ruleset** (`Protect master`): the CI jobs `Node checks and VS Code extension` and `JetBrains plugin` must pass before a change lands. The `Detect JetBrains changes` job only gates the second one, so it is not required; `JetBrains plugin` is skipped (which counts as passing) on pull requests that don't touch what it is built from.
+- **`v*` tag ruleset** (`Protect release tags`): creating, updating and deleting tags that match `v*` is limited to the maintainer, so nobody else can start the Release workflow and a store publish.
+- Both rulesets let the repository admin bypass them (`bypass_mode: always`). `yarn cli release --push` pushes the release commit straight to `master` and then the `v*` tag, and without the bypass the required checks would reject that push.
+- The existing `force push block` ruleset (blocks deleting and force-pushing) is separate and stays as it is.
+
+Enable private vulnerability reporting:
+
+```bash
+gh api -X PUT repos/albiummid/pkg-guard/private-vulnerability-reporting
+```
+
+Create the `master` ruleset (`actor_id: 5` is the built-in *Admin* repository role):
+
+```bash
+gh api -X POST repos/albiummid/pkg-guard/rulesets --input - <<'JSON'
+{
+  "name": "Protect master",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": { "ref_name": { "include": ["refs/heads/master"], "exclude": [] } },
+  "bypass_actors": [
+    { "actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always" }
+  ],
+  "rules": [
+    {
+      "type": "required_status_checks",
+      "parameters": {
+        "strict_required_status_checks_policy": false,
+        "required_status_checks": [
+          { "context": "Node checks and VS Code extension" },
+          { "context": "JetBrains plugin" }
+        ]
+      }
+    }
+  ]
+}
+JSON
+```
+
+Create the `v*` tag ruleset:
+
+```bash
+gh api -X POST repos/albiummid/pkg-guard/rulesets --input - <<'JSON'
+{
+  "name": "Protect release tags",
+  "target": "tag",
+  "enforcement": "active",
+  "conditions": { "ref_name": { "include": ["refs/tags/v*"], "exclude": [] } },
+  "bypass_actors": [
+    { "actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always" }
+  ],
+  "rules": [
+    { "type": "creation" },
+    { "type": "update" },
+    { "type": "deletion" }
+  ]
+}
+JSON
+```
+
+Check the result with `gh api repos/albiummid/pkg-guard/rulesets` and `gh api repos/albiummid/pkg-guard/private-vulnerability-reporting`.
