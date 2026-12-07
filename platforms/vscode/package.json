@@ -2,7 +2,7 @@
   "name": "pkg-guard",
   "displayName": "Pkg Guard",
   "description": "Inline vulnerability warnings and update suggestions in package.json, including transitive dependencies.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "publisher": "albiummid",
   "license": "MIT",
   "icon": "media/logo.png",

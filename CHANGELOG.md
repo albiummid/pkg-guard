@@ -6,6 +6,8 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-07
+
 ### Improved
 
 - **Needs attention** now shows the same dependencies, order and header breakdown in VS Code and JetBrains: only actionable Findings (vulnerabilities, Transitive vulnerabilities, deprecations and Out-of-sync installs) are listed, sorted by kind and severity level, with per-kind counts in the header (e.g. `5 · 2 vulnerable · 1 deprecated · 2 out of sync`), severity icons in JetBrains and an `out of sync` marker on unsynced rows. While a project is still being audited, the section stays in place with an "Auditing dependencies…" message instead of appearing only once the audit finishes.
@@ -92,7 +94,8 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 - Add versioning system with version.yml and set-version script
 - Update JetBrains plugin integration and improve project trust handling
 
-[Unreleased]: https://github.com/albiummid/pkg-guard/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/albiummid/pkg-guard/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/albiummid/pkg-guard/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/albiummid/pkg-guard/compare/v0.1.3...v0.2.0
 [0.1.3]: https://github.com/albiummid/pkg-guard/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/albiummid/pkg-guard/releases/tag/v0.1.2
