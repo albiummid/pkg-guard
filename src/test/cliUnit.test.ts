@@ -6,11 +6,13 @@ import { changelogWithEntry, createRepoFixture, emptyChangelog, type RepoFixture
 let fixture: RepoFixture;
 let cli: any;
 let previousRoot: string | undefined;
+let baseHead: string;
 before(() => {
   fixture = createRepoFixture();
   previousRoot = process.env.PKG_GUARD_ROOT;
   process.env.PKG_GUARD_ROOT = fixture.dir;
   cli = require('../../scripts/cli.js');
+  baseHead = fixture.git('rev-parse', 'HEAD');
 });
 after(() => {
   if (previousRoot === undefined) delete process.env.PKG_GUARD_ROOT;
@@ -18,12 +20,12 @@ after(() => {
   fixture.dispose();
 });
 // Every file is tracked, so a hard reset restores the pristine fixture and keeps tests order-independent.
-beforeEach(() => { fixture.git('reset', '--hard'); });
+beforeEach(() => { fixture.git('reset', '--hard', baseHead); });
 
 const writeChangelog = (content: string) => fixture.write('CHANGELOG.md', content);
 
 test('loading the CLI as a module runs no command and exports its functions', () => {
-  for (const name of ['bumpVersion', 'changelogProblems', 'editVersionFiles', 'formatReleaseNotes', 'manageChangelog', 'notesToHtml', 'parseChangelog', 'readVersionConfig', 'renderChangelog']) {
+  for (const name of ['bumpVersion', 'changelogProblems', 'editVersionFiles', 'formatReleaseNotes', 'isCandidate', 'manageChangelog', 'notesToHtml', 'parseChangelog', 'releaseNotesBody', 'readVersionConfig', 'renderChangelog']) {
     assert.equal(typeof cli[name], 'function', name);
   }
 });
@@ -97,6 +99,52 @@ test('release notes: formatting with the section, downloads and installation', (
   assert.match(notes, /`pkg-guard-jetbrains-0\.1\.0\.zip`/);
   assert.match(notes, /### Installation/);
   assert.throws(() => cli.formatReleaseNotes('9.9.9'), /no notes for 9\.9\.9/);
+});
+
+test('bumpVersion rc: a release goes to the next minor candidate, a candidate to the next candidate', () => {
+  assert.equal(cli.bumpVersion('0.1.3', 'rc'), '0.2.0-rc.1');
+  assert.equal(cli.bumpVersion('0.2.0-rc.1', 'rc'), '0.2.0-rc.2');
+  assert.equal(cli.bumpVersion('0.2.0-rc.9', 'rc'), '0.2.0-rc.10');
+});
+
+test('bumpVersion: patch, minor and major finish a candidate as x.y.z', () => {
+  for (const kind of ['patch', 'minor', 'major']) assert.equal(cli.bumpVersion('0.2.0-rc.2', kind), '0.2.0', kind);
+});
+
+test('isCandidate recognises only x.y.z-rc.N', () => {
+  assert.equal(cli.isCandidate('0.2.0-rc.1'), true);
+  for (const version of ['0.2.0', '0.2.0-beta.1', '0.2.0-rc', '0.2.0-rc.1.2']) assert.equal(cli.isCandidate(version), false, version);
+});
+
+test('editVersionFiles: rc and finishing a candidate update every version file', () => {
+  cli.editVersionFiles(['rc']);
+  assert.equal(cli.readVersionConfig().version, '0.2.0-rc.1');
+  assert.equal(JSON.parse(fixture.read('package.json')).version, '0.2.0-rc.1');
+  cli.editVersionFiles(['patch']);
+  assert.equal(cli.readVersionConfig().version, '0.2.0');
+  assert.match(fixture.read('platforms/jetbrains/gradle.properties'), /^version=0\.2\.0$/m);
+});
+
+test('release notes: a release uses its own section, a candidate uses Unreleased', () => {
+  assert.equal(cli.releaseNotesBody('0.1.0'), '### Fixed\n\n- An old thing.');
+  assert.equal(cli.releaseNotesBody('0.2.0-rc.1'), '### Added\n\n- A new thing.');
+  assert.throws(() => cli.releaseNotesBody('0.2.0'), /no notes for 0\.2\.0/);
+  assert.ok(cli.formatReleaseNotes('0.2.0-rc.1').startsWith("## What's New\n\n### Added\n\n- A new thing.\n"));
+});
+
+test('release notes: a candidate falls back to commit-generated notes when Unreleased is empty', () => {
+  writeChangelog(emptyChangelog);
+  assert.throws(() => cli.releaseNotesBody('0.2.0-rc.1'), /no notes for 0\.2\.0-rc\.1/);
+  fixture.git('commit', '-am', 'chore: empty unreleased');
+  fixture.git('commit', '--allow-empty', '-m', 'feat(scan): shiny thing');
+  assert.equal(cli.releaseNotesBody('0.2.0-rc.1'), '### Added\n\n- **scan:** Shiny thing');
+});
+
+test('changelog check: a candidate needs no section, a release does', () => {
+  assert.deepEqual(cli.changelogProblems(changelogWithEntry, '0.2.0-rc.1'), []);
+  assert.deepEqual(cli.changelogProblems(changelogWithEntry, '0.1.0'), []);
+  assert.deepEqual(cli.changelogProblems(changelogWithEntry, '0.2.0'), ['no notes for 0.2.0']);
+  assert.equal(cli.manageChangelog(['--check', '0.2.0-rc.1']), 0);
 });
 
 test('release notes: notesToHtml renders headings, bullets, code, bold and links', () => {

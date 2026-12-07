@@ -44,11 +44,23 @@ function readVersionConfig() {
   return config;
 }
 
+const bumpKinds = ['patch', 'minor', 'major', 'rc'];
+const candidatePattern = /^(\d+\.\d+\.\d+)-rc\.(\d+)$/;
+
+/** A release candidate is x.y.z-rc.N. */
+function isCandidate(version) {
+  return candidatePattern.test(version);
+}
+
 function bumpVersion(version, kind) {
-  if (!['patch', 'minor', 'major'].includes(kind)) throw new Error(`Unknown bump "${kind}": expected patch, minor or major`);
+  if (!bumpKinds.includes(kind)) throw new Error(`Unknown bump "${kind}": expected patch, minor, major or rc`);
+  const candidate = candidatePattern.exec(version);
+  // Candidate x.y.z-rc.N: rc is the next candidate, anything else finishes it as x.y.z.
+  if (candidate) return kind === 'rc' ? `${candidate[1]}-rc.${Number(candidate[2]) + 1}` : candidate[1];
   const match = /^(\d+)\.(\d+)\.(\d+)/.exec(version);
   if (!match) throw new Error(`Cannot bump "${version}": expected x.y.z`);
   const [major, minor, patch] = match.slice(1).map(Number);
+  if (kind === 'rc') return `${major}.${minor + 1}.0-rc.1`;
   return kind === 'major' ? `${major + 1}.0.0` : kind === 'minor' ? `${major}.${minor + 1}.0` : `${major}.${minor}.${patch + 1}`;
 }
 
@@ -61,7 +73,7 @@ function editVersionFiles(args) {
   const check = version === '--check';
   if (version && !check) {
     const current = readVersionConfig().version;
-    if (['patch', 'minor', 'major'].includes(version)) version = bumpVersion(current, version);
+    if (bumpKinds.includes(version)) version = bumpVersion(current, version);
     if (!/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(version)) throw new Error(`Invalid version: ${version}`);
     fs.writeFileSync(versionFile, fs.readFileSync(versionFile, 'utf8').replace(/^version:.*$/m, `version: ${version}`));
   }
@@ -163,9 +175,15 @@ function renderChangelog({ head, sections: changelogSections }) {
   return output.join('\n').replace(/\n{3,}/g, '\n\n');
 }
 
-function generatedNotes() {
+function generatedNotes(version) {
   let range = [];
-  try { range = [`${git('describe', '--tags', '--abbrev=0', '--match', 'v*')}..HEAD`]; } catch { /* no tags yet */ }
+  if (version) {
+    // For a version that may already be tagged: everything since the tag before it.
+    const previous = previousTagFor(`v${version}`);
+    range = previous ? [`${previous}..HEAD`] : [];
+  } else {
+    try { range = [`${git('describe', '--tags', '--abbrev=0', '--match', 'v*')}..HEAD`]; } catch { /* no tags yet */ }
+  }
   const groups = new Map(sections.map((section) => [section, []]));
   for (const line of git('log', ...range, '--no-merges', '--pretty=format:%s').split('\n')) {
     const match = /^(\w+)(?:\(([^)]*)\))?(!)?:\s*(.+)$/.exec(line.trim());
@@ -200,9 +218,11 @@ function notesToHtml(markdown) {
   return output.join('\n');
 }
 
-function changelogProblems(text) {
+function changelogProblems(text, version) {
   const parsed = parseChangelog(text);
   const problems = [];
+  // A release needs its own notes; a candidate takes them from Unreleased and has no section.
+  if (version && !isCandidate(version) && !parsed.sections.some((section) => section.name === version && section.body)) problems.push(`no notes for ${version}`);
   if (!/^# Changelog\n/.test(text)) problems.push('must start with "# Changelog"');
   if (parsed.sections[0]?.name !== 'Unreleased') problems.push('first section must be "## [Unreleased]"');
   for (const section of parsed.sections.slice(1)) {
@@ -260,12 +280,21 @@ function allChangesSection(version) {
   return { prevTag, tag, body };
 }
 
+/** Notes for a version: its own section, or for a candidate Unreleased (else commit-generated notes). */
+function releaseNotesBody(version) {
+  const found = parseChangelog(readChangelog()).sections;
+  const body = isCandidate(version)
+    ? found.find((item) => item.name === 'Unreleased')?.body || generatedNotes(version)
+    : found.find((item) => item.name === version)?.body;
+  if (!body) throw new Error(`CHANGELOG.md has no notes for ${version}.`);
+  return body;
+}
+
 function formatReleaseNotes(version) {
-  const section = parseChangelog(readChangelog()).sections.find((item) => item.name === version);
-  if (!section?.body) throw new Error(`CHANGELOG.md has no notes for ${version}.`);
+  const notes = releaseNotesBody(version);
   const { prevTag, tag, body: allChanges } = allChangesSection(version);
   const url = repositoryUrl();
-  const out = ['## What\'s New', '', section.body, ''];
+  const out = ['## What\'s New', '', notes, ''];
   if (allChanges) {
     out.push('---', '', '<details>', '<summary>All changes</summary>', '', allChanges, '', '</details>', '');
   }
@@ -297,14 +326,13 @@ function formatReleaseNotes(version) {
 function manageChangelog(args) {
   const [command, version] = args;
   if (command === '--check') {
-    const problems = changelogProblems(readChangelog());
+    const problems = changelogProblems(readChangelog(), version);
     problems.forEach((problem) => console.error(`CHANGELOG.md: ${problem}`));
     return problems.length ? 1 : 0;
   }
   if (command === 'notes' && version) {
-    const section = parseChangelog(readChangelog()).sections.find((item) => item.name === version);
-    if (!section?.body) throw new Error(`CHANGELOG.md has no notes for ${version}.`);
-    console.log(args.includes('--html') ? notesToHtml(section.body) : section.body);
+    const body = releaseNotesBody(version);
+    console.log(args.includes('--html') ? notesToHtml(body) : body);
     return 0;
   }
   if (command === 'release-notes' && version) {
@@ -323,7 +351,7 @@ function manageChangelog(args) {
     console.log(`CHANGELOG.md: added ${version}`);
     return 0;
   }
-  throw new Error('Usage: pnpm cli changelog --check | notes <version> [--html] | release-notes <version> | add <version>');
+  throw new Error('Usage: pnpm cli changelog --check [version] | notes <version> [--html] | release-notes <version> | add <version>');
 }
 
 function runStep(title, command, cwd = '.') {
@@ -448,10 +476,12 @@ function prepareRelease(args) {
   const flags = new Set(args.filter((arg) => arg.startsWith('--')));
   const bump = args.find((arg) => !arg.startsWith('--'));
   if (flags.has('--help') || !bump) {
-    console.log(`Usage: pnpm cli release patch|minor|major|x.y.z [--push] [--skip-checks]
+    console.log(`Usage: pnpm cli release patch|minor|major|rc|x.y.z [--push] [--skip-checks]
 
 Requires a clean master up to date with origin, runs checks, bumps the version,
-updates CHANGELOG.md, commits, and tags. --push also pushes master and the tag.`);
+updates CHANGELOG.md, commits, and tags. --push also pushes master and the tag.
+rc cuts a release candidate (0.1.3 -> 0.2.0-rc.1, 0.2.0-rc.1 -> 0.2.0-rc.2) and leaves
+CHANGELOG.md unchanged. patch, minor or major from a candidate finishes it as x.y.z.`);
     return bump || flags.has('--help') ? 0 : 1;
   }
 
@@ -483,7 +513,7 @@ updates CHANGELOG.md, commits, and tags. --push also pushes master and the tag.`
     execFileSync('git', ['checkout', '--', '.'], { cwd: root, stdio: 'inherit' });
     throw new Error(`Tag ${tag} already exists.`);
   }
-  try { manageChangelog(['add', version]); }
+  try { if (!isCandidate(version)) manageChangelog(['add', version]); }
   catch (error) {
     execFileSync('git', ['checkout', '--', '.'], { cwd: root, stdio: 'inherit' });
     throw new Error(`Release aborted and the version bump was reverted: ${error.message}`);
@@ -564,6 +594,7 @@ async function interactive() {
   }
   const bump = await p.select({ message: 'Choose a release version bump', options: [
     { value: 'patch', label: 'Patch' }, { value: 'minor', label: 'Minor' }, { value: 'major', label: 'Major' },
+    { value: 'rc', label: 'Release candidate', hint: 'for testers; CHANGELOG.md stays unchanged' },
   ] });
   if (p.isCancel(bump)) return p.cancel('Cancelled.');
   const push = await p.confirm({ message: 'Push the release tag after creating it? This starts the publishing workflow.', initialValue: false });
@@ -597,6 +628,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  bumpVersion, changelogProblems, editVersionFiles, formatReleaseNotes, manageChangelog,
-  notesToHtml, parseChangelog, readVersionConfig, renderChangelog,
+  bumpVersion, changelogProblems, editVersionFiles, formatReleaseNotes, isCandidate, manageChangelog,
+  notesToHtml, releaseNotesBody, parseChangelog, readVersionConfig, renderChangelog,
 };
