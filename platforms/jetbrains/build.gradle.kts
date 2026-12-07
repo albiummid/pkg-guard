@@ -36,10 +36,11 @@ kotlin {
         // bundles 1.9.24, so the code may only call standard library functions that exist there (a newer one would fail at runtime
         // with NoSuchMethodError, which the plugin verifier does not see). The language level can be newer: it needs no library.
         apiVersion.set(KotlinVersion.KOTLIN_1_9)
-        languageVersion.set(KotlinVersion.KOTLIN_2_0)
-        // Since Kotlin 2.2 the default (enable) adds a bridge in each class for every IDE interface method it inherits, which the
-        // plugin verifier reports as overriding deprecated and internal API. disable compiles them the way Kotlin 2.0 did.
-        jvmDefault.set(JvmDefaultMode.DISABLE)
+        languageVersion.set(KotlinVersion.KOTLIN_2_1)
+        // The IDE's interfaces are compiled with JVM default methods. The compatibility modes make each implementing class
+        // re-declare every inherited interface method, which the plugin verifier reports as overriding deprecated and internal
+        // API; no-compatibility (the old -Xjvm-default=all) just inherits them.
+        jvmDefault.set(JvmDefaultMode.NO_COMPATIBILITY)
     }
 }
 
