@@ -14,7 +14,7 @@ Search [existing issues](https://github.com/albiummid/pkg-guard/issues) first, t
 
 **Feature request** — describe the problem first, then the behaviour you want. Say whether it applies to one IDE or all.
 
-**Security issues** (for example a way a malicious `package.json` could run code) — don't open a public issue. Use GitHub's private vulnerability reporting on the repository's *Security* tab.
+**Security issues** (for example a way a malicious `package.json` could run code) — don't open a public issue. Use GitHub's private vulnerability reporting on the repository's *Security* tab; [SECURITY.md](SECURITY.md) says what is in scope and what to expect.
 
 Incorrect or missing advisories come from [OSV.dev](https://osv.dev), so report those there. Report here only if Pkg Guard misreads OSV data or a lockfile.
 
