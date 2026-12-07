@@ -20,6 +20,8 @@ export const onDidChange = new vscode.EventEmitter<void>();
 export const output = vscode.window.createOutputChannel('Pkg Guard');
 
 const pending = new Map<string, Promise<State | undefined>>();
+/** Manifests whose last scan failed and that have no result yet, so the tree can say so instead of showing "auditing" forever. */
+export const failures = new Set<string>();
 
 /** Numbers a scan of `key` when it starts. Editor scans and sidebar scans of the same file share this order. */
 export const beginScan = ledger.begin;
@@ -90,11 +92,16 @@ export function scanUri(uri: vscode.Uri): Promise<State | undefined> {
       const result = await scan(text, uri.fsPath, s);
       const st: State = { version, result, findings: buildFindings(result, s) };
       if (!commitScan(key, seq, st)) return states.get(key); // a newer scan of the same file already stored its result
+      failures.delete(key);
       for (const n of result.notes) output.appendLine(`[${uri.fsPath}] ${n}`);
       onDidChange.fire();
       return st;
     } catch (e) {
       output.appendLine(`[${uri.fsPath}] scan failed: ${e}`);
+      if (!states.has(key)) {
+        failures.add(key);
+        onDidChange.fire();
+      }
       return undefined;
     } finally {
       pending.delete(pkey);

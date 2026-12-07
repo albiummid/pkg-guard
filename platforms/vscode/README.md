@@ -23,7 +23,7 @@ Open **Pkg Guard** in the activity bar.
 Every `package.json` in the workspace (monorepos included) appears as a project:
 
 - **Scripts**: ▶ runs `npm|yarn|pnpm|bun run <script>` as a task (trusted workspaces only).
-- **Needs attention**: only the vulnerable or outdated dependencies.
+- **Needs attention**: dependencies with an actionable Finding (vulnerability, Transitive vulnerability, deprecation or Out-of-sync install), ordered by the most serious one.
 - **dependencies / devDependencies / optionalDependencies** with installed version and fix hints.
 - **Project actions**: install all, update all within the current major, add dependency, re-scan.
 - **Upgrade report**: one Markdown report per project that groups available upgrades into safe (no breaking changes expected), needs caution (0.x minors, peer or Node-engine conflicts) and major, flags security fixes and deprecated packages, and includes a ready-to-run install command per group. Save or copy it from the notification.

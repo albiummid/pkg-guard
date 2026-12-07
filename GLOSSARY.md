@@ -62,6 +62,10 @@ _Avoid_: Risk, priority
 How a Finding or Compatibility issue is presented: error, warning or info. For a Finding, derived from the Severity of its worst Vulnerability.
 _Avoid_: Severity
 
+**Needs attention**:
+The dependencies of a project with an actionable Finding (vulnerability, Transitive vulnerability, deprecation or Out-of-sync install), ordered by the most serious one. Available Updates and Stale ranges are excluded.
+_Avoid_: Urgent dependencies, problem dependencies
+
 ### Actions
 
 **Fix**:

@@ -6,6 +6,11 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 
 ## [Unreleased]
 
+### Improved
+
+- **Needs attention** now shows the same dependencies, order and header breakdown in VS Code and JetBrains: only actionable Findings (vulnerabilities, Transitive vulnerabilities, deprecations and Out-of-sync installs) are listed, sorted by kind and severity level, with per-kind counts in the header (e.g. `5 · 2 vulnerable · 1 deprecated · 2 out of sync`), severity icons in JetBrains and an `out of sync` marker on unsynced rows. While a project is still being audited, the section stays in place with an "Auditing dependencies…" message instead of appearing only once the audit finishes.
+- The sidebar tree opens tidier: sections start collapsed (a lone project opens to its section headers, with several projects each stays closed until picked) and the sections follow one order: Needs attention, Actions (VS Code), Scripts, dependencies, devDependencies, optionalDependencies. JetBrains also keeps what you opened across redraws, by section instead of by row.
+
 ## [0.2.0] - 2026-12-07
 
 ### Added
