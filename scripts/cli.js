@@ -7,8 +7,6 @@ const path = require('path');
 
 // Tests point the CLI at a throwaway repository through PKG_GUARD_ROOT; otherwise it works on the repository it lives in.
 const root = path.resolve(process.env.PKG_GUARD_ROOT ?? path.join(__dirname, '..'));
-// Yarn 1 itself calls url.parse(), which makes Node print DEP0169 on every yarn run. Hide just that warning from the yarn processes this CLI starts.
-process.env.NODE_OPTIONS = `${process.env.NODE_OPTIONS ?? ''} --disable-warning=DEP0169`.trim();
 const versionFile = path.join(root, 'version.yml');
 const changelogFile = path.join(root, 'CHANGELOG.md');
 const sections = ['Added', 'Improved', 'Fixed'];
@@ -121,7 +119,7 @@ function editVersionFiles(args) {
 const changelogHeader = `# Changelog
 
 All notable changes to Pkg Guard are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
-and the project uses [Semantic Versioning](https://semver.org/). Add entries under **Unreleased** as you go; \`yarn cli release\`
+and the project uses [Semantic Versioning](https://semver.org/). Add entries under **Unreleased** as you go; \`pnpm cli release\`
 moves them under the new version. If Unreleased is empty at release time, entries are generated from the commit messages.
 `;
 
@@ -325,7 +323,7 @@ function manageChangelog(args) {
     console.log(`CHANGELOG.md: added ${version}`);
     return 0;
   }
-  throw new Error('Usage: yarn cli changelog --check | notes <version> [--html] | release-notes <version> | add <version>');
+  throw new Error('Usage: pnpm cli changelog --check | notes <version> [--html] | release-notes <version> | add <version>');
 }
 
 function runStep(title, command, cwd = '.') {
@@ -366,7 +364,7 @@ function runCore(args) {
     });
     return 0;
   }
-  throw new Error('Usage: yarn cli core compile|watch|build:server|test|lint');
+  throw new Error('Usage: pnpm cli core compile|watch|build:server|test|lint');
 }
 
 const EDITORS = [
@@ -389,10 +387,10 @@ function editorName(command) {
 
 function runVscode(args) {
   const task = args[0];
-  const usage = 'Usage: yarn cli vscode typecheck|compile|test|package|install [--insiders | --editor <command>] [--profile <name>]';
+  const usage = 'Usage: pnpm cli vscode typecheck|compile|test|package|install [--insiders | --editor <command>] [--profile <name>]';
   if (!['typecheck', 'compile', 'test', 'package', 'install'].includes(task)) throw new Error(usage);
   if (task !== 'install') {
-    execSync(`yarn workspace pkg-guard ${task}${task === 'test' && args[1] ? ` ${args[1]}` : ''}`, { cwd: root, stdio: 'inherit' });
+    execSync(`pnpm --filter pkg-guard ${task}${task === 'test' && args[1] ? ` ${args[1]}` : ''}`, { cwd: root, stdio: 'inherit' });
     return 0;
   }
 
@@ -416,7 +414,7 @@ function runVscode(args) {
   if (!option('--editor') && !args.includes('--insiders') && others.length) {
     console.log(`Also found: ${others.map((e) => `${e.name} (${e.command})`).join(', ')}. Use ${others.some((e) => e.command === 'code-insiders') ? '--insiders' : '--editor <command>'} to install there instead.`);
   }
-  execSync('yarn workspace pkg-guard package', { cwd: root, stdio: 'inherit' });
+  execSync('pnpm --filter pkg-guard package', { cwd: root, stdio: 'inherit' });
   const { version } = JSON.parse(fs.readFileSync(path.join(root, 'platforms/vscode/package.json'), 'utf8'));
   const vsix = path.join(root, 'output/vscode', `pkg-guard-${version}.vsix`);
   if (!fs.existsSync(vsix)) throw new Error(`Expected ${vsix} after packaging.`);
@@ -429,8 +427,8 @@ Installed pkg-guard ${version} into ${name}. Run "Developer: Reload Window" ther
 function runJetbrains(args) {
   const [task, ...gradleArgs] = args;
   const tasks = { build: 'buildPlugin', run: 'runIde', verify: 'verifyPlugin' };
-  if (!tasks[task]) throw new Error('Usage: yarn cli jetbrains build|run|verify [gradle arguments, e.g. --no-daemon]');
-  // The Gradle build also bundles the Node sidecar (yarn cli core build:server) into the plugin.
+  if (!tasks[task]) throw new Error('Usage: pnpm cli jetbrains build|run|verify [gradle arguments, e.g. --no-daemon]');
+  // The Gradle build also bundles the Node sidecar (pnpm cli core build:server) into the plugin.
   const dir = path.join(root, 'platforms/jetbrains');
   const gradlew = `"${path.join(dir, process.platform === 'win32' ? 'gradlew.bat' : 'gradlew')}"`;
   execSync([gradlew, tasks[task], ...gradleArgs].join(' '), { cwd: dir, stdio: 'inherit' });
@@ -440,7 +438,7 @@ function runJetbrains(args) {
 
 function runBuild(args) {
   const target = args[0] ?? 'all';
-  if (!['vscode', 'jetbrains', 'all'].includes(target)) throw new Error('Usage: yarn cli build [vscode|jetbrains|all]');
+  if (!['vscode', 'jetbrains', 'all'].includes(target)) throw new Error('Usage: pnpm cli build [vscode|jetbrains|all]');
   if (target !== 'jetbrains') runVscode(['package']);
   if (target !== 'vscode') runJetbrains(['build']);
   return 0;
@@ -450,7 +448,7 @@ function prepareRelease(args) {
   const flags = new Set(args.filter((arg) => arg.startsWith('--')));
   const bump = args.find((arg) => !arg.startsWith('--'));
   if (flags.has('--help') || !bump) {
-    console.log(`Usage: yarn cli release patch|minor|major|x.y.z [--push] [--skip-checks]
+    console.log(`Usage: pnpm cli release patch|minor|major|x.y.z [--push] [--skip-checks]
 
 Requires a clean master up to date with origin, runs checks, bumps the version,
 updates CHANGELOG.md, commits, and tags. --push also pushes master and the tag.`);
@@ -577,7 +575,7 @@ async function main() {
   const [command, ...args] = process.argv.slice(2);
   if (!command) { process.exitCode = await interactive(); return; }
   if (command === '--help' || command === '-h') {
-    console.log('Usage: yarn cli [version|changelog|core|build|vscode|jetbrains|release] [arguments]\nRun without arguments to choose a task interactively.');
+    console.log('Usage: pnpm cli [version|changelog|core|build|vscode|jetbrains|release] [arguments]\nRun without arguments to choose a task interactively.');
     return;
   }
   const status = command === 'version' ? editVersionFiles(args)

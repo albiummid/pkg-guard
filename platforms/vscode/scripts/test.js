@@ -81,7 +81,7 @@ function launch(executable, scenario, work) {
 async function main() {
   const only = process.argv[2];
   // the extension bundle, and the tests as one output file per source file (VS Code loads them with require)
-  cp.execSync('yarn compile', { cwd: pkgDir, stdio: 'inherit' });
+  cp.execSync('pnpm compile', { cwd: pkgDir, stdio: 'inherit' });
   const tests = fs.readdirSync(path.join(pkgDir, 'src/test')).filter((f) => f.endsWith('.ts')).map((f) => path.join(pkgDir, 'src/test', f));
   esbuild.buildSync({ entryPoints: tests, outdir: path.join(dist, 'test'), platform: 'node', format: 'cjs', target: 'node24' });
 

@@ -1,0 +1,5 @@
+packages:
+  - platforms/vscode
+allowBuilds:
+  '@vscode/vsce-sign': false
+  esbuild: true
