@@ -1,11 +1,12 @@
 import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask
+import org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 
 plugins {
     id("java")
-    id("org.jetbrains.kotlin.jvm") version "2.0.21"
-    id("org.jetbrains.intellij.platform") version "2.10.5"
+    id("org.jetbrains.kotlin.jvm") version "2.3.21"
+    id("org.jetbrains.intellij.platform") version "2.20.1"
 }
 
 group = "dev.pkgguard"
@@ -35,7 +36,11 @@ kotlin {
         // bundles 1.9.24, so the code may only call standard library functions that exist there (a newer one would fail at runtime
         // with NoSuchMethodError, which the plugin verifier does not see). The language level can be newer: it needs no library.
         apiVersion.set(KotlinVersion.KOTLIN_1_9)
-        languageVersion.set(KotlinVersion.KOTLIN_2_0)
+        languageVersion.set(KotlinVersion.KOTLIN_2_1)
+        // The IDE's interfaces are compiled with JVM default methods. The compatibility modes make each implementing class
+        // re-declare every inherited interface method, which the plugin verifier reports as overriding deprecated and internal
+        // API; no-compatibility (the old -Xjvm-default=all) just inherits them.
+        jvmDefault.set(JvmDefaultMode.NO_COMPATIBILITY)
     }
 }
 
@@ -60,7 +65,8 @@ intellijPlatform {
         }
         changeNotes = changeNotesHtml
     }
-    // Only used by `signPlugin` / `publishPlugin`; the release workflow sets these from repository secrets.
+    // Only used by a manual `signPlugin` / `publishPlugin`. The release workflow does not run them: it signs and uploads
+    // the zip the build job built and tested (see .github/workflows/release.yml).
     signing {
         certificateChain = providers.environmentVariable("CERTIFICATE_CHAIN")
         privateKey = providers.environmentVariable("PRIVATE_KEY")
@@ -87,18 +93,18 @@ intellijPlatform {
 }
 
 val coreDir = repoRoot
-val buildServer by tasks.registering(Exec::class) {
+val buildServer = tasks.register<Exec>("buildServer") {
     workingDir = repoRoot
     commandLine(cli("core", "build:server"))
     inputs.dir(coreDir.resolve("src"))
     outputs.file(coreDir.resolve("dist/sidecar/server.js"))
 }
-val copyServer by tasks.registering(Copy::class) {
+val copyServer = tasks.register<Copy>("copyServer") {
     dependsOn(buildServer)
     from(coreDir.resolve("dist/sidecar/server.js"))
     into(layout.buildDirectory.dir("generated/pkgguard-resources/pkgguard"))
 }
-val copyPluginLogo by tasks.registering(Copy::class) {
+val copyPluginLogo = tasks.register<Copy>("copyPluginLogo") {
     from("src/main/resources/icons/pluginIcon.svg")
     into(layout.buildDirectory.dir("generated/pkgguard-resources/META-INF"))
 }
@@ -106,7 +112,7 @@ sourceSets.main { resources.srcDir(layout.buildDirectory.dir("generated/pkgguard
 tasks.processResources { dependsOn(copyServer, copyPluginLogo) }
 
 // After the build, copy the plugin zip to <repo root>/output/jetbrains.
-val copyToOutput by tasks.registering(Copy::class) {
+val copyToOutput = tasks.register<Copy>("copyToOutput") {
     from(tasks.buildPlugin.flatMap { it.archiveFile })
     into(file("../../output/jetbrains"))
 }
