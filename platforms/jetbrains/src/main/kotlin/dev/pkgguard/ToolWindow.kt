@@ -33,10 +33,12 @@ import java.awt.event.MouseEvent
 import javax.swing.JTree
 import javax.swing.tree.DefaultMutableTreeNode
 import javax.swing.tree.DefaultTreeModel
+import javax.swing.tree.TreePath
 
 private sealed interface Node
 private data class ProjectNode(val file: VirtualFile) : Node
-private data class SectionNode(val title: String, val attention: Boolean = false) : Node
+/** `id` stays the same while the title's counts change, so a section keeps its expanded state across redraws. */
+private data class SectionNode(val title: String, val attention: Boolean = false, val id: String = title) : Node
 private data class DepNode(val file: VirtualFile, val entry: Entry) : Node
 private data class VersionNode(val file: VirtualFile, val entry: Entry, val version: String) : Node
 private data class NotesNode(val title: String) : Node
@@ -56,6 +58,9 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
     private val svc = project.service<PkgGuardService>()
     private val model = DefaultTreeModel(DefaultMutableTreeNode())
     private val tree = Tree(model)
+
+    /** Manifests whose first scan is still running: they show "Needs attention" with an auditing message instead of being absent. */
+    @Volatile private var auditing: Set<String> = emptySet()
 
     init {
         tree.isRootVisible = false
@@ -96,9 +101,20 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
     fun scanMissingThenRebuild() {
         ApplicationManager.getApplication().executeOnPooledThread {
             try {
-                svc.findProjects().filter { !svc.states.containsKey(it.path) }.forEach { svc.scan(it) }
+                val missing = svc.findProjects().filter { !svc.states.containsKey(it.path) }
+                auditing = missing.map { it.path }.toSet()
+                if (missing.isNotEmpty()) rebuild() // draw the projects now, each with its section waiting on the audit
+                missing.forEach {
+                    try {
+                        svc.scan(it)
+                    } finally {
+                        auditing = auditing - it.path
+                    }
+                }
             } catch (e: ProcessCanceledException) {
                 return@executeOnPooledThread // the project closed
+            } finally {
+                auditing = emptySet()
             }
             rebuild()
         }
@@ -113,33 +129,75 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
                 return@executeOnPooledThread
             }
             val scripts = files.associateWith { scriptsOf(it) }
+            val waiting = auditing
             ApplicationManager.getApplication().invokeLater({
                 val root = DefaultMutableTreeNode()
                 for (f in files) {
-                    val st = svc.states[f.path] ?: continue
+                    val st = svc.states[f.path]
                     val p = DefaultMutableTreeNode(ProjectNode(f))
+                    if (st == null) {
+                        if (f.path !in waiting) continue
+                        p.add(DefaultMutableTreeNode(SectionNode("Needs attention · auditing…", attention = true, id = "attention")).also { s -> s.add(DefaultMutableTreeNode(NoteNode("Auditing dependencies…"))) })
+                        root.add(p)
+                        continue
+                    }
                     fun depNode(e: Entry) = DefaultMutableTreeNode(DepNode(f, e)).also { d ->
                         // only versions newer than the installed one, so "Update to" never downgrades
                         st.newer[e.name].orEmpty().take(30).forEach { d.add(DefaultMutableTreeNode(VersionNode(f, e, it))) }
                     }
                     val attention = needsAttention(st.entries, st.findings)
-                    if (attention.isNotEmpty()) p.add(DefaultMutableTreeNode(SectionNode("Needs attention (${attention.size})", attention = true)).also { s -> attention.forEach { s.add(depNode(it)) } })
+                    if (attention.entries.isNotEmpty()) p.add(DefaultMutableTreeNode(SectionNode("Needs attention ${attentionSummary(attention)}", attention = true, id = "attention")).also { s -> attention.entries.forEach { s.add(depNode(it)) } })
+                    val sc = scripts[f].orEmpty()
+                    if (sc.isNotEmpty()) p.add(DefaultMutableTreeNode(SectionNode("scripts (${sc.size})", id = "scripts")).also { s -> sc.forEach { (n, c) -> s.add(DefaultMutableTreeNode(ScriptNode(f, n, c))) } })
                     for (section in listOf("dependencies", "devDependencies", "optionalDependencies")) {
                         val deps = st.entries.filter { it.section == section }
                         if (deps.isEmpty()) continue
-                        p.add(DefaultMutableTreeNode(SectionNode("$section (${deps.size})")).also { s -> deps.forEach { s.add(depNode(it)) } })
+                        p.add(DefaultMutableTreeNode(SectionNode("$section (${deps.size})", id = section)).also { s -> deps.forEach { s.add(depNode(it)) } })
                     }
                     if (st.notes.isNotEmpty()) p.add(DefaultMutableTreeNode(NotesNode("Notes (${st.notes.size}) · source: ${sourceLabel(st.source)}")).also { n -> st.notes.forEach { n.add(DefaultMutableTreeNode(NoteNode(it))) } })
-                    val sc = scripts[f].orEmpty()
-                    if (sc.isNotEmpty()) p.add(DefaultMutableTreeNode(SectionNode("scripts (${sc.size})")).also { s -> sc.forEach { (n, c) -> s.add(DefaultMutableTreeNode(ScriptNode(f, n, c))) } })
                     root.add(p)
                 }
-                val expanded = (0 until tree.rowCount).filter { tree.isExpanded(it) }
+                val expanded = (0 until tree.rowCount).filter { tree.isExpanded(it) }.mapNotNull { tree.getPathForRow(it)?.let(::keyOf) }.toSet()
                 tree.emptyText.text = emptyStateText(files.size)
                 model.setRoot(root)
-                (0 until root.childCount).forEach { tree.expandRow(it) }
-                expanded.forEach { if (it < tree.rowCount) tree.expandRow(it) }
+                // Sections start closed. A lone project opens to its section headers; with several, each opens when picked.
+                // After that, redraws keep whatever the user opened.
+                fun restore(path: TreePath) {
+                    for (c in (path.lastPathComponent as DefaultMutableTreeNode).children()) {
+                        val child = path.pathByAddingChild(c)
+                        if (keyOf(child) in expanded) {
+                            tree.expandPath(child)
+                            restore(child)
+                        }
+                    }
+                }
+                for (i in 0 until root.childCount) {
+                    val path = TreePath(arrayOf(root, root.getChildAt(i)))
+                    val key = keyOf(path)
+                    val firstDraw = knownProjects.add(key)
+                    if (if (firstDraw) root.childCount == 1 else key in expanded) {
+                        tree.expandPath(path)
+                        restore(path)
+                    }
+                }
             }, project.disposed)
+        }
+    }
+
+    /** Projects already drawn once; only a project seen for the first time gets the default expansion. */
+    private val knownProjects = mutableSetOf<String>()
+
+    /** A stable identity for a tree path that survives a redraw, which replaces every node object. */
+    private fun keyOf(path: TreePath): String = path.path.drop(1).joinToString("/") { n ->
+        when (val o = (n as DefaultMutableTreeNode).userObject) {
+            is ProjectNode -> o.file.path
+            is SectionNode -> o.id
+            is NotesNode -> "notes"
+            is DepNode -> o.entry.name
+            is VersionNode -> o.version
+            is ScriptNode -> o.name
+            is NoteNode -> o.text
+            else -> ""
         }
     }
 
@@ -235,7 +293,12 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
                     val st = svc.states[n.file.path]
                     val findings = st?.findings?.filter { it.entry.name == n.entry.name && it.entry.section == n.entry.section }.orEmpty()
                     val worst = if (findings.any { it.level == "error" }) SimpleTextAttributes.ERROR_ATTRIBUTES else if (findings.any { it.level == "warning" }) SimpleTextAttributes.ERROR_ATTRIBUTES.derive(SimpleTextAttributes.STYLE_PLAIN, com.intellij.ui.JBColor.ORANGE, null, null) else SimpleTextAttributes.REGULAR_ATTRIBUTES
-                    icon = AllIcons.Nodes.PpLib
+                    icon = when {
+                        findings.any { it.level == "error" } -> AllIcons.General.Error
+                        findings.any { it.level == "warning" } -> AllIcons.General.Warning
+                        findings.any { it.level == "info" } -> AllIcons.General.Information
+                        else -> AllIcons.Nodes.PpLib
+                    }
                     append(n.entry.name, worst)
                     st?.installed?.get(n.entry.name)?.let { append("  $it", SimpleTextAttributes.GRAYED_ATTRIBUTES) }
                     st?.bumps?.get(n.entry.name)?.let { b ->
@@ -244,6 +307,7 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
                     }
                     if (findings.any { it.kind == "vuln" || it.kind == "transitive" }) append("  ⚠ vulnerable", SimpleTextAttributes.ERROR_ATTRIBUTES)
                     if (findings.any { it.kind == "deprecated" }) append("  deprecated", SimpleTextAttributes.GRAYED_ATTRIBUTES)
+                    if (findings.any { it.kind == "unsynced" }) append("  out of sync", SimpleTextAttributes.GRAYED_ATTRIBUTES)
                 }
                 is VersionNode -> {
                     append(n.version)

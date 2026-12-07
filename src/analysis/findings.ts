@@ -3,7 +3,7 @@ import { SKIP_RANGE } from './scan';
 import { satisfies } from '../versions/satisfies';
 import { baseVersion, compare, diffKind, gt, isTagRange, major, prefixOf } from '../versions/semver';
 import { Hit, SEVERITY_RANK, Severity, Vuln } from '../types/index';
-import { Finding, Fix, ScanResult, Settings } from '../types';
+import { DepEntry, Finding, Fix, ScanResult, Settings } from '../types';
 
 const LABEL: Record<Severity, string> = { critical: 'CRITICAL', high: 'HIGH', moderate: 'MODERATE', low: 'LOW', unknown: 'UNKNOWN' };
 
@@ -224,4 +224,77 @@ export function buildFindings(r: ScanResult, s: Settings): Finding[] {
     }
   }
   return out;
+}
+
+export type AttentionKind = 'vuln' | 'transitive' | 'deprecated' | 'unsynced';
+export type AttentionCounts = Record<AttentionKind, number>;
+
+export interface AttentionResult {
+  entries: DepEntry[];
+  counts: AttentionCounts;
+}
+
+const ATTENTION_KIND_ORDER: Record<AttentionKind, number> = {
+  vuln: 0,
+  transitive: 1,
+  deprecated: 2,
+  unsynced: 3,
+};
+
+const LEVEL_ORDER: Record<Finding['level'], number> = {
+  error: 0,
+  warning: 1,
+  info: 2,
+};
+
+interface AttentionRank {
+  kind: AttentionKind;
+  kindRank: number;
+  levelRank: number;
+}
+
+function compareRank(a: AttentionRank, b: AttentionRank): number {
+  return a.kindRank - b.kindRank || a.levelRank - b.levelRank;
+}
+
+/**
+ * Dependencies that need action (vuln, transitive, deprecated, unsynced), sorted by
+ * most serious finding kind then severity level (error, warning, info), preserving
+ * declaration order on ties. Each dependency is counted once under its most serious kind.
+ */
+export function needsAttention(entries: DepEntry[], findings: Finding[]): AttentionResult {
+  const best = new Map<string, AttentionRank>();
+  for (const f of findings) {
+    if (!Object.hasOwn(ATTENTION_KIND_ORDER, f.kind)) continue;
+    const kind = f.kind as AttentionKind;
+    const rank: AttentionRank = { kind, kindRank: ATTENTION_KIND_ORDER[kind], levelRank: LEVEL_ORDER[f.level] };
+    const key = `${f.entry.section}:${f.entry.name}`;
+    const prev = best.get(key);
+    if (!prev || compareRank(rank, prev) < 0) best.set(key, rank);
+  }
+
+  const counts: AttentionCounts = { vuln: 0, transitive: 0, deprecated: 0, unsynced: 0 };
+  const matched: DepEntry[] = [];
+  for (const e of entries) {
+    const rank = best.get(`${e.section}:${e.name}`);
+    if (!rank) continue;
+    matched.push(e);
+    counts[rank.kind] += 1;
+  }
+
+  matched.sort((a, b) => compareRank(best.get(`${a.section}:${a.name}`)!, best.get(`${b.section}:${b.name}`)!));
+  return { entries: matched, counts };
+}
+
+const ATTENTION_LABELS: ReadonlyArray<[AttentionKind, string]> = [
+  ['vuln', 'vulnerable'],
+  ['transitive', 'transitive'],
+  ['deprecated', 'deprecated'],
+  ['unsynced', 'out of sync'],
+];
+
+/** Formats the total and non-zero per-kind breakdown, e.g. "5 · 2 vulnerable · 1 deprecated · 2 out of sync". */
+export function attentionSummary(result: AttentionResult): string {
+  const parts = ATTENTION_LABELS.filter(([k]) => result.counts[k] > 0).map(([k, label]) => `${result.counts[k]} ${label}`);
+  return [String(result.entries.length), ...parts].join(' · ');
 }

@@ -80,7 +80,7 @@ yarn cli build
 yarn cli jetbrains run
 ```
 
-`yarn cli vscode install` runs the `code` command (falling back to `code-insiders`). Pass `--editor <command>` to use another one, or `--profile <name>` to install into a specific VS Code profile. Reload the window afterwards (*Developer: Reload Window*). To try unreleased code without installing, open `platforms/vscode` in VS Code and press F5.
+`yarn cli vscode install` installs into VS Code (`code`), or VS Code Insiders (`code-insiders`) when that is the only one on PATH, and prints which one it targets. Pass `--insiders` to pick Insiders when both are installed (the interactive `yarn cli` asks), `--editor <command>` for another editor, or `--profile <name>` to install into a specific profile. Reload the window afterwards (*Developer: Reload Window*). To try unreleased code without installing, open `platforms/vscode` in VS Code and press F5.
 
 ### Versions
 

@@ -1,19 +1,20 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { attentionSummary, needsAttention } from '@core/analysis/findings';
 import { bumpTargets } from '@core/versions/bump';
 import { BumpKind, BumpTargets, Finding, Section } from '@core/types';
 import { compare } from '@core/versions/semver';
 import { locateDeps } from '@core/manifest/packageJson';
 import { locateKeys } from '@core/manifest/edit';
 import { baseVersion } from '@core/versions/semver';
-import { findProjects, onDidChange, readText, scanUri, states } from '../services/store';
+import { failures, findProjects, onDidChange, readText, scanUri, states } from '../services/store';
 
-export interface ProjectNode { kind: 'project'; uri: vscode.Uri; name: string; duplicate: boolean }
-export interface GroupNode { kind: 'group'; id: 'scripts' | 'attention' | 'deps' | 'actions'; uri: vscode.Uri; label: string; section?: Section; count: number }
+export interface ProjectNode { kind: 'project'; uri: vscode.Uri; name: string; duplicate: boolean; solo: boolean }
+export interface GroupNode { kind: 'group'; id: 'scripts' | 'attention' | 'deps' | 'actions'; uri: vscode.Uri; label: string; section?: Section; count: number; description?: string }
 export interface ScriptNode { kind: 'script'; uri: vscode.Uri; name: string; command: string; line: number }
 export interface DepNode { kind: 'dep'; uri: vscode.Uri; name: string; range: string; section: Section }
 export interface ActionNode { kind: 'action'; uri: vscode.Uri; label: string; icon: string; command: string; description?: string }
-export interface MessageNode { kind: 'message'; label: string }
+export interface MessageNode { kind: 'message'; label: string; busy?: boolean }
 /** One available update of a dependency: the newest patch, minor or major version. */
 export interface VersionNode { kind: 'version'; uri: vscode.Uri; name: string; section: Section; version: string; bump: BumpKind; installed: string; fixesVuln: boolean }
 export type Node = ProjectNode | GroupNode | ScriptNode | DepNode | VersionNode | ActionNode | MessageNode;
@@ -75,8 +76,8 @@ export class PackagesTree implements vscode.TreeDataProvider<Node>, vscode.Dispo
       const files = await findProjects();
       if (!files.length) return []; // an empty tree shows the view's welcome content
       const projects = files.map((uri) => {
-        if (!states.has(uri.toString())) void scanUri(uri);
-        return { kind: 'project', uri, name: this.load(uri)?.name ?? path.basename(path.dirname(uri.fsPath)), duplicate: false } as ProjectNode;
+        if (!states.has(uri.toString()) && !failures.has(uri.toString())) void scanUri(uri);
+        return { kind: 'project', uri, name: this.load(uri)?.name ?? path.basename(path.dirname(uri.fsPath)), duplicate: false, solo: files.length === 1 } as ProjectNode;
       });
       // the folder is only worth showing when the name alone is ambiguous
       const count = new Map<string, number>();
@@ -107,16 +108,21 @@ export class PackagesTree implements vscode.TreeDataProvider<Node>, vscode.Dispo
     const { text } = readText(p.uri);
     const st = states.get(p.uri.toString());
     const out: Node[] = [];
+    const entries = locateDeps(text);
+    const attention = st ? needsAttention(entries, st.findings) : null;
+    if (attention?.entries.length) {
+      out.push({ kind: 'group', id: 'attention', uri: p.uri, label: 'Needs attention', count: attention.entries.length, description: attentionSummary(attention) });
+    } else if (!st) {
+      // no result yet: keep the section in place with a message, so it does not pop in once the audit finishes
+      out.push({ kind: 'group', id: 'attention', uri: p.uri, label: 'Needs attention', count: 0, description: failures.has(p.uri.toString()) ? 'audit failed' : 'auditing…' });
+    }
+    out.push({ kind: 'group', id: 'actions', uri: p.uri, label: 'Actions', count: 0 });
     const scripts = Object.keys(pkg.scripts ?? {}).length;
     if (scripts) out.push({ kind: 'group', id: 'scripts', uri: p.uri, label: 'Scripts', count: scripts });
-    const attention = st ? new Set(st.findings.map((f) => f.entry.name)).size : 0;
-    if (attention) out.push({ kind: 'group', id: 'attention', uri: p.uri, label: 'Needs attention', count: attention });
-    const entries = locateDeps(text);
     for (const section of ['dependencies', 'devDependencies', 'optionalDependencies'] as Section[]) {
       const n = entries.filter((e) => e.section === section).length;
       if (n) out.push({ kind: 'group', id: 'deps', uri: p.uri, label: SECTION_LABEL[section], section, count: n });
     }
-    out.push({ kind: 'group', id: 'actions', uri: p.uri, label: 'Actions', count: 0 });
     return out;
   }
 
@@ -145,18 +151,22 @@ export class PackagesTree implements vscode.TreeDataProvider<Node>, vscode.Dispo
     const entries = locateDeps(text);
     if (g.id === 'attention') {
       const st = states.get(g.uri.toString());
-      const bad = new Set(st?.findings.map((f) => `${f.entry.section}:${f.entry.name}`));
-      return entries.filter((e) => bad.has(`${e.section}:${e.name}`)).map((e) => ({ kind: 'dep', uri: g.uri, name: e.name, range: e.range, section: e.section }));
+      if (!st) return [failures.has(g.uri.toString()) ? { kind: 'message', label: 'Audit failed, see the Pkg Guard output' } : { kind: 'message', label: 'Auditing dependencies…', busy: true }];
+      return needsAttention(entries, st.findings).entries.map((e) => ({ kind: 'dep', uri: g.uri, name: e.name, range: e.range, section: e.section }));
     }
     return entries.filter((e) => e.section === g.section).map((e) => ({ kind: 'dep', uri: g.uri, name: e.name, range: e.range, section: e.section }));
   }
 
   getTreeItem(n: Node): vscode.TreeItem {
     switch (n.kind) {
-      case 'message':
-        return new vscode.TreeItem(n.label);
+      case 'message': {
+        const it = new vscode.TreeItem(n.label);
+        if (n.busy) it.iconPath = new vscode.ThemeIcon('loading~spin');
+        return it;
+      }
       case 'project': {
-        const it = new vscode.TreeItem(n.name, vscode.TreeItemCollapsibleState.Expanded);
+        // a lone project opens to its section headers; with several, each stays closed until picked
+        const it = new vscode.TreeItem(n.name, n.solo ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed);
         it.iconPath = new vscode.ThemeIcon('folder-library');
         it.id = n.uri.toString();
         it.contextValue = 'project';
@@ -167,10 +177,10 @@ export class PackagesTree implements vscode.TreeDataProvider<Node>, vscode.Dispo
         return it;
       }
       case 'group': {
-        const open = n.id === 'actions' || n.id === 'attention' || n.id === 'scripts' || n.section === 'dependencies';
-        const it = new vscode.TreeItem(n.label, open ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed);
+        const it = new vscode.TreeItem(n.label, vscode.TreeItemCollapsibleState.Collapsed); // sections start closed; the header already says what is inside
         it.iconPath = new vscode.ThemeIcon(n.id === 'scripts' ? 'terminal' : n.id === 'actions' ? 'tools' : n.id === 'attention' ? 'warning' : 'package');
-        if (n.count) it.description = String(n.count);
+        if (n.description) it.description = n.description;
+        else if (n.count) it.description = String(n.count);
         it.id = `${n.uri.toString()}|${n.id}|${n.section ?? ''}`;
         it.contextValue = `group.${n.id}`;
         return it;
