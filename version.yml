@@ -1,5 +1,5 @@
 # Single source of truth for versions. Apply with: yarn cli version
-version: 0.1.3
+version: 0.2.0
 
 vscode:
   engine: 1.130.0     # minimum VS Code with a Node.js 24 extension host

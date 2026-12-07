@@ -6,6 +6,8 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-07
+
 ### Added
 
 - Transitive vulnerabilities are now found in projects that use yarn berry (v2 and later) lockfiles, including packages installed under an npm alias and each workspace member; the "lockfile not supported" note no longer appears for them.
@@ -85,6 +87,7 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 - Add versioning system with version.yml and set-version script
 - Update JetBrains plugin integration and improve project trust handling
 
-[Unreleased]: https://github.com/albiummid/pkg-guard/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/albiummid/pkg-guard/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/albiummid/pkg-guard/compare/v0.1.3...v0.2.0
 [0.1.3]: https://github.com/albiummid/pkg-guard/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/albiummid/pkg-guard/releases/tag/v0.1.2
