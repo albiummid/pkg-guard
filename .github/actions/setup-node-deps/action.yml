@@ -1,0 +1,29 @@
+name: Set up Node and dependencies
+description: >
+  Installs the Node version pinned in .nvmrc (newest patch release) and the yarn dependencies. node_modules is cached
+  instead of the yarn cache: the yarn cache holds every platform's native binaries (~1.3 GB) and restores slower than a
+  plain install, while node_modules only holds the Linux ones. Only master pushes save the cache, so pull requests and
+  tags cannot fill the repository's 10 GB cache limit.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version-file: .nvmrc
+        check-latest: true
+    - id: cache
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          node_modules
+          platforms/vscode/node_modules
+        key: node-modules-${{ runner.os }}-${{ hashFiles('.nvmrc', 'yarn.lock', 'package.json', 'platforms/vscode/package.json') }}
+    - shell: bash
+      run: yarn install --frozen-lockfile --prefer-offline
+    - if: steps.cache.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/master'
+      uses: actions/cache/save@v6
+      with:
+        path: |
+          node_modules
+          platforms/vscode/node_modules
+        key: ${{ steps.cache.outputs.cache-primary-key }}

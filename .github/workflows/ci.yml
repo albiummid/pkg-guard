@@ -13,83 +13,71 @@ permissions:
   contents: read
 
 jobs:
-  versions:
-    name: Versions in sync
+  # The Node checks take seconds each, so they share one job instead of paying for checkout and setup four times.
+  node:
+    name: Node checks and VS Code extension
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: yarn
-          cache-dependency-path: yarn.lock
-      - run: yarn install --frozen-lockfile
-      - run: node scripts/cli.js version --check
-      - run: node scripts/cli.js changelog --check
-
-  core:
-    name: Core lint and tests
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: yarn
-          cache-dependency-path: yarn.lock
-      - run: yarn install --frozen-lockfile
+      - uses: ./.github/actions/setup-node-deps
+      - name: Versions in sync
+        run: |
+          node scripts/cli.js version --check
+          node scripts/cli.js changelog --check
       - run: yarn cli core lint
       - run: yarn cli core test
-
-  vscode:
-    name: VS Code extension
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: yarn
-          cache-dependency-path: yarn.lock
-      - run: yarn install --frozen-lockfile
       - run: yarn cli vscode typecheck
       - run: yarn cli vscode package
+      # Runs inside VS Code at the minimum version in engines.vscode, one window per scenario (see platforms/vscode/scripts/test.js).
+      - name: VS Code in-editor tests
+        run: xvfb-run -a yarn cli vscode test
       - uses: actions/upload-artifact@v7
         with:
           name: vscode-vsix
           path: output/vscode/*.vsix
           if-no-files-found: error
 
-  vscode-tests:
-    name: VS Code in-editor tests
+  # Pull requests build the JetBrains plugin only when they touch something it is built from. Master always builds it,
+  # which also keeps the Gradle cache warm. A skipped job counts as passed for required status checks.
+  changes:
+    name: Detect JetBrains changes
     runs-on: ubuntu-latest
+    outputs:
+      jetbrains: ${{ steps.diff.outputs.jetbrains }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+        if: github.event_name == 'pull_request'
         with:
-          node-version: 24
-          cache: yarn
-          cache-dependency-path: yarn.lock
-      - run: yarn install --frozen-lockfile
-      # Runs inside VS Code at the minimum version in engines.vscode, one window per scenario (see platforms/vscode/scripts/test.js).
-      - run: xvfb-run -a yarn cli vscode test
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" != "pull_request" ]; then
+            echo "jetbrains=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # The plugin bundles the core sidecar (src/) through the root CLI and reads its change notes from CHANGELOG.md.
+          if git diff --name-only "${BASE}...HEAD" | grep -qE '^(platforms/jetbrains/|src/|scripts/|package\.json$|yarn\.lock$|\.nvmrc$|version\.yml$|CHANGELOG\.md$|\.github/)'; then
+            echo "jetbrains=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "jetbrains=false" >> "$GITHUB_OUTPUT"
+          fi
 
   jetbrains:
     name: JetBrains plugin
+    needs: changes
+    if: needs.changes.outputs.jetbrains == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: yarn
-          cache-dependency-path: yarn.lock
       # The Gradle build bundles the sidecar through the root CLI.
-      - run: yarn install --frozen-lockfile
+      - uses: ./.github/actions/setup-node-deps
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
+      # Only master writes the Gradle cache (the action's default for other branches is read-only).
       - uses: gradle/actions/setup-gradle@v6
       # test: the scanner client and scan coordinator; verifyPlugin: fails on compatibility problems and deprecated API use
       # across the oldest supported IDE, 2025.2 and the newest release.

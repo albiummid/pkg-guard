@@ -4,8 +4,8 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 
 plugins {
     id("java")
-    id("org.jetbrains.kotlin.jvm") version "2.0.21"
-    id("org.jetbrains.intellij.platform") version "2.10.5"
+    id("org.jetbrains.kotlin.jvm") version "2.3.21"
+    id("org.jetbrains.intellij.platform") version "2.20.1"
 }
 
 group = "dev.pkgguard"
@@ -60,7 +60,8 @@ intellijPlatform {
         }
         changeNotes = changeNotesHtml
     }
-    // Only used by `signPlugin` / `publishPlugin`; the release workflow sets these from repository secrets.
+    // Only used by a manual `signPlugin` / `publishPlugin`. The release workflow does not run them: it signs and uploads
+    // the zip the build job built and tested (see .github/workflows/release.yml).
     signing {
         certificateChain = providers.environmentVariable("CERTIFICATE_CHAIN")
         privateKey = providers.environmentVariable("PRIVATE_KEY")
