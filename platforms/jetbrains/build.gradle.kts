@@ -1,5 +1,6 @@
 import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask
+import org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 
 plugins {
@@ -36,6 +37,9 @@ kotlin {
         // with NoSuchMethodError, which the plugin verifier does not see). The language level can be newer: it needs no library.
         apiVersion.set(KotlinVersion.KOTLIN_1_9)
         languageVersion.set(KotlinVersion.KOTLIN_2_0)
+        // Since Kotlin 2.2 the default (enable) adds a bridge in each class for every IDE interface method it inherits, which the
+        // plugin verifier reports as overriding deprecated and internal API. disable compiles them the way Kotlin 2.0 did.
+        jvmDefault.set(JvmDefaultMode.DISABLE)
     }
 }
 
@@ -88,18 +92,18 @@ intellijPlatform {
 }
 
 val coreDir = repoRoot
-val buildServer by tasks.registering(Exec::class) {
+val buildServer = tasks.register<Exec>("buildServer") {
     workingDir = repoRoot
     commandLine(cli("core", "build:server"))
     inputs.dir(coreDir.resolve("src"))
     outputs.file(coreDir.resolve("dist/sidecar/server.js"))
 }
-val copyServer by tasks.registering(Copy::class) {
+val copyServer = tasks.register<Copy>("copyServer") {
     dependsOn(buildServer)
     from(coreDir.resolve("dist/sidecar/server.js"))
     into(layout.buildDirectory.dir("generated/pkgguard-resources/pkgguard"))
 }
-val copyPluginLogo by tasks.registering(Copy::class) {
+val copyPluginLogo = tasks.register<Copy>("copyPluginLogo") {
     from("src/main/resources/icons/pluginIcon.svg")
     into(layout.buildDirectory.dir("generated/pkgguard-resources/META-INF"))
 }
@@ -107,7 +111,7 @@ sourceSets.main { resources.srcDir(layout.buildDirectory.dir("generated/pkgguard
 tasks.processResources { dependsOn(copyServer, copyPluginLogo) }
 
 // After the build, copy the plugin zip to <repo root>/output/jetbrains.
-val copyToOutput by tasks.registering(Copy::class) {
+val copyToOutput = tasks.register<Copy>("copyToOutput") {
     from(tasks.buildPlugin.flatMap { it.archiveFile })
     into(file("../../output/jetbrains"))
 }
