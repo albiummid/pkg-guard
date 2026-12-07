@@ -8,8 +8,8 @@
 
 ## Checklist
 
-- [ ] `yarn cli core test` passes
-- [ ] `yarn typecheck` passes in `platforms/vscode` (if extension code changed)
+- [ ] `pnpm cli core test` passes
+- [ ] `pnpm cli vscode typecheck` passes (if extension code changed)
 - [ ] JetBrains plugin still builds (if `src/` or the sidecar changed)
 - [ ] READMEs / settings docs updated if behaviour changed
 - [ ] No manual version edits (use `version.yml`)
