@@ -6,19 +6,26 @@ let repo: RepoFixture;
 beforeEach(() => { repo = createRepoFixture(); });
 afterEach(() => repo.dispose());
 
+const versionFiles = ['version.yml', 'package.json', 'platforms/vscode/package.json', 'platforms/jetbrains/gradle.properties', 'CHANGELOG.md'];
+const snapshot = () => ({ files: versionFiles.map((file) => repo.read(file)), status: repo.git('status', '--porcelain'), tags: repo.git('tag', '--list'), head: repo.git('rev-parse', 'HEAD') });
+
 test('release refuses on a dirty tree', () => {
   repo.write('stray.txt', 'x');
+  const before = snapshot();
   const result = repo.cli('release', 'patch', '--skip-checks');
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Working tree is not clean/);
+  assert.deepEqual(snapshot(), before);
   assert.equal(repo.git('tag', '--list'), '');
 });
 
 test('release refuses off master', () => {
   repo.git('checkout', '-b', 'feature');
+  const before = snapshot();
   const result = repo.cli('release', 'patch', '--skip-checks');
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Release from master, not feature/);
+  assert.deepEqual(snapshot(), before);
 });
 
 test('release refuses when master is behind origin', () => {
@@ -51,12 +58,15 @@ test('release accepts an explicit version', () => {
 test('a failure after the bump reverts the files', () => {
   repo.write('CHANGELOG.md', emptyChangelog);
   repo.git('commit', '-am', 'chore: empty unreleased');
+  const before = snapshot();
   const result = repo.cli('release', 'patch', '--skip-checks');
   assert.equal(result.status, 1);
   assert.match(result.stderr, /the version bump was reverted/);
-  assert.equal(repo.git('status', '--porcelain'), '');
+  assert.deepEqual(snapshot(), before);
   assert.match(repo.read('version.yml'), /^version: 0\.1\.0$/m);
   assert.equal(JSON.parse(repo.read('package.json')).version, '0.1.0');
+  assert.equal(JSON.parse(repo.read('platforms/vscode/package.json')).version, '0.1.0');
+  assert.match(repo.read('platforms/jetbrains/gradle.properties'), /^version=0\.1\.0$/m);
   assert.equal(repo.git('tag', '--list'), '');
 });
 

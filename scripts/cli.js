@@ -47,6 +47,7 @@ function readVersionConfig() {
 }
 
 function bumpVersion(version, kind) {
+  if (!['patch', 'minor', 'major'].includes(kind)) throw new Error(`Unknown bump "${kind}": expected patch, minor or major`);
   const match = /^(\d+)\.(\d+)\.(\d+)/.exec(version);
   if (!match) throw new Error(`Cannot bump "${version}": expected x.y.z`);
   const [major, minor, patch] = match.slice(1).map(Number);

@@ -24,18 +24,23 @@ All notable changes to Pkg Guard are documented here.
 
 export const emptyChangelog = '# Changelog\n\n## [Unreleased]\n\n## [0.1.0] - 2026-01-01\n\n### Fixed\n\n- An old thing.\n';
 
-const versionYml = `version: 0.1.0
+export const initialVersion = '0.1.0';
+const vscodeEngine = '1.130.0';
+const vscodeTypes = '1.125.0';
+const ideaVersion = '2024.2.5';
+
+const versionYml = `version: ${initialVersion}
 
 vscode:
-  engine: 1.130.0
-  types: 1.125.0
+  engine: ${vscodeEngine}
+  types: ${vscodeTypes}
 
 node:
   target: 24
 
 jetbrains:
   sinceBuild: 242
-  ideaVersion: 2024.2.5
+  ideaVersion: ${ideaVersion}
   jvm: 21
 `;
 
@@ -55,23 +60,25 @@ export interface RepoFixture {
 }
 
 function runGit(cwd: string, args: string[]): string {
-  // -c identity keeps repositories without their own config (the bare origin, the second clone) working on machines with no global git config.
-  return execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', ...args], {
-    cwd,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  }).trim();
+  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }
 
-export function createRepoFixture(options: { changelog?: string } = {}): RepoFixture {
+// Identity lives in each repository's own config: the CLI under test runs plain `git commit`/`git tag`, and this works without a global git config on Windows and Linux.
+function configureRepo(cwd: string): void {
+  for (const [key, value] of [['user.name', 'Fixture'], ['user.email', 'fixture@example.com'], ['commit.gpgsign', 'false'], ['tag.gpgsign', 'false'], ['core.autocrlf', 'false']]) runGit(cwd, ['config', key, value]);
+}
+
+export function createRepoFixture(): RepoFixture {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'pkg-guard-cli-'));
   const dir = path.join(base, 'work');
   const origin = path.join(base, 'origin.git');
   fs.mkdirSync(dir);
-  runGit(base, ['init', '--bare', '-b', 'master', origin]);
-  runGit(dir, ['init', '-b', 'master']);
-  // The CLI under test runs plain `git commit`/`git tag`, so the identity must live in the repository's own config.
-  for (const [key, value] of [['user.name', 'Fixture'], ['user.email', 'fixture@example.com'], ['commit.gpgsign', 'false'], ['tag.gpgsign', 'false'], ['core.autocrlf', 'false']]) runGit(dir, ['config', key, value]);
+  // `init -b` needs git 2.28; symbolic-ref works on older versions.
+  runGit(base, ['init', '--bare', origin]);
+  runGit(origin, ['symbolic-ref', 'HEAD', 'refs/heads/master']);
+  runGit(dir, ['init']);
+  runGit(dir, ['symbolic-ref', 'HEAD', 'refs/heads/master']);
+  configureRepo(dir);
 
   const write = (relativePath: string, content: string) => {
     const file = path.join(dir, relativePath);
@@ -79,10 +86,10 @@ export function createRepoFixture(options: { changelog?: string } = {}): RepoFix
     fs.writeFileSync(file, content);
   };
   write('version.yml', versionYml);
-  write('package.json', `${JSON.stringify({ name: 'pkg-guard-repo', version: '0.1.0', private: true }, null, 2)}\n`);
-  write('platforms/vscode/package.json', `${JSON.stringify({ name: 'pkg-guard', version: '0.1.0', engines: { vscode: '^1.130.0' }, devDependencies: { '@types/vscode': '1.125.0' } }, null, 2)}\n`);
+  write('package.json', `${JSON.stringify({ name: 'pkg-guard-repo', version: initialVersion, private: true }, null, 2)}\n`);
+  write('platforms/vscode/package.json', `${JSON.stringify({ name: 'pkg-guard', version: initialVersion, engines: { vscode: `^${vscodeEngine}` }, devDependencies: { '@types/vscode': vscodeTypes } }, null, 2)}\n`);
   write('platforms/jetbrains/gradle.properties', 'version=0.1.0\npkgguard.sinceBuild=242\npkgguard.ideaVersion=2024.2.5\npkgguard.jvm=21\n');
-  write('CHANGELOG.md', options.changelog ?? changelogWithEntry);
+  write('CHANGELOG.md', changelogWithEntry);
 
   runGit(dir, ['add', '-A']);
   runGit(dir, ['commit', '-m', 'chore: initial commit']);
@@ -111,6 +118,7 @@ export function createRepoFixture(options: { changelog?: string } = {}): RepoFix
     pushFromOtherClone(message) {
       const other = path.join(base, 'other');
       runGit(base, ['clone', origin, other]);
+      configureRepo(other);
       runGit(other, ['commit', '--allow-empty', '-m', message]);
       runGit(other, ['push', 'origin', 'master']);
     },
