@@ -60,7 +60,7 @@ These repository settings guard the release path. They live in GitHub, not in th
 - **Private vulnerability reporting** is on, so the *Security* tab accepts the reports [SECURITY.md](../SECURITY.md) asks for.
 - **`master` ruleset** (`Protect master`): the CI jobs `Node checks and VS Code extension` and `JetBrains plugin` must pass before a change lands. The `Detect JetBrains changes` job only gates the second one, so it is not required; `JetBrains plugin` is skipped (which counts as passing) on pull requests that don't touch what it is built from.
 - **`v*` tag ruleset** (`Protect release tags`): creating, updating and deleting tags that match `v*` is limited to the maintainer, so nobody else can start the Release workflow and a store publish.
-- Both rulesets let the repository admin bypass them (`bypass_mode: always`). `yarn cli release --push` pushes the release commit straight to `master` and then the `v*` tag, and without the bypass the required checks would reject that push.
+- Both rulesets let the repository admin bypass them (`bypass_mode: always`). `pnpm cli release --push` pushes the release commit straight to `master` and then the `v*` tag, and without the bypass the required checks would reject that push.
 - The existing `force push block` ruleset (blocks deleting and force-pushing) is separate and stays as it is.
 
 Enable private vulnerability reporting:
