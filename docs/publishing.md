@@ -20,15 +20,15 @@ CI publishes with [Trusted Publishing](https://code.visualstudio.com/api/working
    - Workflow: `release.yml`
    - Environment: leave empty
 
-Without a policy, the `publish-marketplace` job fails (it does not skip). For a one-off manual publish, use `yarn vsce login albiummid` with a PAT, or upload the `.vsix` on the publisher page.
+Without a policy, the `publish-marketplace` job fails (it does not skip). For a one-off manual publish, use `pnpm exec vsce login albiummid` with a PAT, or upload the `.vsix` on the publisher page.
 
 ### Open VSX
 1. Sign in at https://open-vsx.org with GitHub, then link your Eclipse account and sign the Publisher Agreement (Settings > Profile).
 2. Create an access token under Settings > Access Tokens.
-3. Create the namespace once: `yarn ovsx create-namespace albiummid --pat <token>`.
+3. Create the namespace once: `pnpm exec ovsx create-namespace albiummid --pat <token>`.
 4. Add the token as the repo secret `OVSX_PAT`.
 
-Check the token locally with `yarn ovsx verify-pat albiummid`.
+Check the token locally with `pnpm exec ovsx verify-pat albiummid`.
 
 ### JetBrains Marketplace
 The plugin must already exist on the Marketplace (the first version is uploaded by hand at https://plugins.jetbrains.com/plugin/add); CI only publishes new versions.
@@ -42,11 +42,11 @@ The plugin must already exist on the Marketplace (the first version is uploaded 
    ```
 3. Add the repo secrets `JETBRAINS_CERTIFICATE_CHAIN` (the whole of `chain.crt`), `JETBRAINS_PRIVATE_KEY` (the whole of `private.pem`) and `JETBRAINS_PRIVATE_KEY_PASSWORD` (the passphrase).
 
-With a token but no signing secrets, the JetBrains job fails instead of publishing an unsigned plugin. The listing's "What's New" comes from this version's CHANGELOG.md section (`yarn cli changelog notes <version> --html`).
+With a token but no signing secrets, the JetBrains job fails instead of publishing an unsigned plugin. The listing's "What's New" comes from this version's CHANGELOG.md section (`pnpm cli changelog notes <version> --html`).
 
 ## Releasing
 ```
-yarn cli release patch|minor|major --push
+pnpm cli release patch|minor|major --push
 ```
 The `v*` tag starts the Release workflow. It builds, tests and runs the JetBrains plugin verifier, creates the GitHub release, then runs `publish-marketplace`, `publish-openvsx` and `publish-jetbrains` as independent jobs. Every registry gets the exact files from the build job: `publish-jetbrains` signs the built zip with JetBrains' `marketplace-zip-signer` and uploads it through the Marketplace upload API, so it runs no Gradle build of its own. The Open VSX and JetBrains jobs log a warning and skip when their token secret is missing. Tags with a `-` suffix (prereleases) are never published.
 

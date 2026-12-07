@@ -30,7 +30,7 @@ object ScannerScript {
         Files.createDirectories(dir)
         val target = dir.resolve("server.js")
         val res = ScannerScript::class.java.getResourceAsStream("/pkgguard/server.js")
-            ?: error("server.js is missing from the plugin. Run `yarn cli core build:server` and rebuild the plugin.")
+            ?: error("server.js is missing from the plugin. Run `pnpm cli core build:server` and rebuild the plugin.")
         val tmp = Files.createTempFile(dir, "server-", ".js")
         try {
             res.use { Files.copy(it, tmp, StandardCopyOption.REPLACE_EXISTING) }

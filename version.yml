@@ -1,4 +1,4 @@
-# Single source of truth for versions. Apply with: yarn cli version
+# Single source of truth for versions. Apply with: pnpm cli version
 version: 0.2.1
 
 vscode:

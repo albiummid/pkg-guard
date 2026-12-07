@@ -66,16 +66,16 @@ jobs:
           mv release-assets/*.zip output/jetbrains/
           echo "reused=true" >> "$GITHUB_OUTPUT"
       - if: steps.reuse.outputs.reused != 'true'
-        run: yarn cli core lint
+        run: pnpm cli core lint
       - if: steps.reuse.outputs.reused != 'true'
-        run: yarn cli core test
+        run: pnpm cli core test
       - if: steps.reuse.outputs.reused != 'true'
-        run: yarn cli vscode typecheck
+        run: pnpm cli vscode typecheck
       - if: steps.reuse.outputs.reused != 'true'
-        run: yarn cli vscode package
+        run: pnpm cli vscode package
       - name: VS Code in-editor tests
         if: steps.reuse.outputs.reused != 'true'
-        run: xvfb-run -a yarn cli vscode test
+        run: xvfb-run -a pnpm cli vscode test
       - uses: actions/setup-java@v6
         if: steps.reuse.outputs.reused != 'true'
         with:
@@ -146,7 +146,7 @@ jobs:
           name: dist
           path: dist
       - name: Publish
-        run: yarn vsce publish --packagePath "$(ls dist/vscode/*.vsix)" --oidc
+        run: pnpm exec vsce publish --packagePath "$(ls dist/vscode/*.vsix)" --oidc
 
   publish-openvsx:
     name: Publish to Open VSX
@@ -178,7 +178,7 @@ jobs:
           path: dist
       - name: Publish
         if: steps.gate.outputs.has_token == 'true'
-        run: yarn ovsx publish "$(ls dist/vscode/*.vsix)" --pat "$OVSX_PAT"
+        run: pnpm exec ovsx publish "$(ls dist/vscode/*.vsix)" --pat "$OVSX_PAT"
 
   # Signs the zip from the build job and uploads it with the Marketplace upload API, so no Gradle build (and no IDE
   # download) runs here. https://plugins.jetbrains.com/docs/intellij/plugin-signing.html and

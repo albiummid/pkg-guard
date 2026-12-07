@@ -1,0 +1,6 @@
+packages:
+  - platforms/vscode
+# pnpm 12 blocks dependency install scripts unless listed. esbuild needs its postinstall; packaging and the tests pass without vsce-sign's.
+allowBuilds:
+  '@vscode/vsce-sign': false
+  esbuild: true

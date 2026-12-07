@@ -37,10 +37,10 @@ Download the plugin `.zip`, then *Settings | Plugins | ⚙ | Install Plugin from
 ## Build from source
 
 ```bash
-# From the repository root, install the shared toolchain once with `yarn install`.
-yarn cli jetbrains build    # zip lands in output/jetbrains/
-yarn cli jetbrains run      # sandbox IDE
-yarn cli jetbrains verify   # plugin verifier
+# From the repository root, install the shared toolchain once with `pnpm install`.
+pnpm cli jetbrains build    # zip lands in output/jetbrains/
+pnpm cli jetbrains run      # sandbox IDE
+pnpm cli jetbrains verify   # plugin verifier
 ```
 
-The plugin bundles the shared scanner (`src/`) as a Node sidecar; the Gradle build runs `yarn cli core build:server` from the repository root. See the [repository README](../../README.md) for the layout and versioning.
+The plugin bundles the shared scanner (`src/`) as a Node sidecar; the Gradle build runs `pnpm cli core build:server` from the repository root. See the [repository README](../../README.md) for the layout and versioning.
