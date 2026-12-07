@@ -53,44 +53,44 @@ A new IDE or language gets its own folder under `platforms/` and reuses `src/`.
 | `test/` | Unit tests |
 
 - `src/server.ts` is a Node sidecar speaking line-delimited JSON-RPC over stdin/stdout (`scan`, `fixEffect`, `rangeEdits`, `importFindings`, `compat`, `changelog`, `repoUrl`, `clearCache`). A new IDE or language integration only needs to spawn it and speak this protocol.
-- `yarn cli core build:server` writes the bundled sidecar to `dist/sidecar/server.js`; `yarn cli core test` runs the unit tests.
+- `pnpm cli core build:server` writes the bundled sidecar to `dist/sidecar/server.js`; `pnpm cli core test` runs the unit tests.
 
 ## Development
 
 ```bash
 # install all root and VS Code workspace tools once
-yarn install
+pnpm install
 
 # shared logic + tests
-yarn cli core test
+pnpm cli core test
 
 # VS Code extension -> output/vscode/*.vsix
-yarn cli vscode package
+pnpm cli vscode package
 
 # build the extension and install it into VS Code (replaces the installed copy)
-yarn cli vscode install
+pnpm cli vscode install
 
 # JetBrains plugin -> output/jetbrains/*.zip
-yarn cli jetbrains build
+pnpm cli jetbrains build
 
-# both packages at once (or: yarn cli build vscode | jetbrains)
-yarn cli build
+# both packages at once (or: pnpm cli build vscode | jetbrains)
+pnpm cli build
 
 # try the JetBrains plugin in a sandbox IDE
-yarn cli jetbrains run
+pnpm cli jetbrains run
 ```
 
-`yarn cli vscode install` installs into VS Code (`code`), or VS Code Insiders (`code-insiders`) when that is the only one on PATH, and prints which one it targets. Pass `--insiders` to pick Insiders when both are installed (the interactive `yarn cli` asks), `--editor <command>` for another editor, or `--profile <name>` to install into a specific profile. Reload the window afterwards (*Developer: Reload Window*). To try unreleased code without installing, open `platforms/vscode` in VS Code and press F5.
+`pnpm cli vscode install` installs into VS Code (`code`), or VS Code Insiders (`code-insiders`) when that is the only one on PATH, and prints which one it targets. Pass `--insiders` to pick Insiders when both are installed (the interactive `pnpm cli` asks), `--editor <command>` for another editor, or `--profile <name>` to install into a specific profile. Reload the window afterwards (*Developer: Reload Window*). To try unreleased code without installing, open `platforms/vscode` in VS Code and press F5.
 
 ### Versions
 
 All versions live in [`version.yml`](version.yml): the product version, minimum VS Code, Node bundle target, and the JetBrains `sinceBuild`, IDE version and JVM.
 
 ```bash
-yarn cli                         # choose a repository task interactively
-yarn cli version 0.2.0           # set the product version and stamp every platform
-yarn cli version                 # re-sync after editing version.yml
-yarn cli version --check         # fail if a file is out of sync
+pnpm cli                         # choose a repository task interactively
+pnpm cli version 0.2.0           # set the product version and stamp every platform
+pnpm cli version                 # re-sync after editing version.yml
+pnpm cli version --check         # fail if a file is out of sync
 ```
 
 When adding a platform, add it to the targets list in `scripts/cli.js`. The Kotlin and IntelliJ Gradle plugin versions stay in `platforms/jetbrains/build.gradle.kts` because the `plugins {}` block can't read properties.

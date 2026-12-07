@@ -28,28 +28,28 @@ Incorrect or missing advisories come from [OSV.dev](https://osv.dev), so report 
 
 Inside `src/`, code is grouped by role: `types/`, `versions/`, `manifest/`, `sources/`, `analysis/`, plus `server.ts` and `test/`. Keep the dependency direction in mind: `sources/` and `analysis/` may import from `types/`, `versions/` and `manifest/`, never the reverse. See the layout section of [README.md](README.md).
 
-The TypeScript types in `src/types/` (replies the plugin reads are in `src/types/protocol.ts`) are the source of truth for the JSON the sidecar returns. If you add or change a sidecar method, change those types, then update the Kotlin mirror in `platforms/jetbrains/src/main/kotlin/dev/pkgguard/Model.kt` to match. `src/test/protocol.test.ts` (part of `yarn cli core test`, so part of CI) parses both and fails with the differing fields when a name, type or optionality disagrees; a Kotlin class named differently from its TypeScript type, or a TypeScript field the plugin ignores on purpose, is listed at the top of that test.
+The TypeScript types in `src/types/` (replies the plugin reads are in `src/types/protocol.ts`) are the source of truth for the JSON the sidecar returns. If you add or change a sidecar method, change those types, then update the Kotlin mirror in `platforms/jetbrains/src/main/kotlin/dev/pkgguard/Model.kt` to match. `src/test/protocol.test.ts` (part of `pnpm cli core test`, so part of CI) parses both and fails with the differing fields when a name, type or optionality disagrees; a Kotlin class named differently from its TypeScript type, or a TypeScript field the plugin ignores on purpose, is listed at the top of that test.
 
 ## Setup
 
-Requirements: Node.js 24, yarn 1.x, and JDK 21 (JetBrains plugin only; the oldest supported IDE needs Java 21 to build against).
+Requirements: Node.js 24, pnpm 12 (Corepack: `corepack enable` picks the pinned version), and JDK 21 (JetBrains plugin only; the oldest supported IDE needs Java 21 to build against).
 
 ```bash
-yarn install                                         # root CLI and VS Code workspace tools
-yarn cli core test                                   # shared logic + tests
-yarn cli core lint                                   # lint the shared core and the VS Code extension (Biome)
-yarn cli vscode typecheck                           # VS Code extension
-yarn cli vscode test                                # in-editor tests (downloads VS Code, see below)
-yarn cli jetbrains run                              # sandbox IDE with the plugin
+pnpm install                                         # root CLI and VS Code workspace tools
+pnpm cli core test                                   # shared logic + tests
+pnpm cli core lint                                   # lint the shared core and the VS Code extension (Biome)
+pnpm cli vscode typecheck                           # VS Code extension
+pnpm cli vscode test                                # in-editor tests (downloads VS Code, see below)
+pnpm cli jetbrains run                              # sandbox IDE with the plugin
 ```
 
 Build artifacts land in `output/` (git-ignored):
 
 ```bash
-yarn cli vscode package                             # -> output/vscode/*.vsix
-yarn cli vscode install                             # package, then install into VS Code (--insiders, --editor <command>, --profile <name>)
-yarn cli jetbrains build                            # -> output/jetbrains/*.zip
-yarn cli build                                      # both (or: yarn cli build vscode | jetbrains)
+pnpm cli vscode package                             # -> output/vscode/*.vsix
+pnpm cli vscode install                             # package, then install into VS Code (--insiders, --editor <command>, --profile <name>)
+pnpm cli jetbrains build                            # -> output/jetbrains/*.zip
+pnpm cli build                                      # both (or: pnpm cli build vscode | jetbrains)
 ```
 
 ## Making a change
@@ -57,34 +57,34 @@ yarn cli build                                      # both (or: yarn cli build v
 1. Open or comment on an issue first for anything larger than a small fix, so we agree on the approach.
 2. Branch from `master`: `feat/<short-name>` or `fix/<short-name>`.
 3. Keep the change focused. Match the surrounding style and comment density.
-4. Add or update tests in `src/test/` for logic changes. Run `yarn cli core test` and `yarn cli core lint`.
-5. Run `yarn cli vscode typecheck` if you touched TypeScript used by the extension, and `yarn cli vscode test` if you touched `platforms/vscode/`.
+4. Add or update tests in `src/test/` for logic changes. Run `pnpm cli core test` and `pnpm cli core lint`.
+5. Run `pnpm cli vscode typecheck` if you touched TypeScript used by the extension, and `pnpm cli vscode test` if you touched `platforms/vscode/`.
 6. If you touched the sidecar or `src/`, build the JetBrains plugin once to confirm it still bundles.
 7. Update the READMEs when behaviour or settings change. New settings go in `platforms/vscode/package.json`, the JetBrains settings page, and the settings table in `platforms/vscode/README.md`.
 
 ### In-editor tests (VS Code)
 
-`yarn cli vscode test [scenario]` downloads the minimum supported VS Code (`engines.vscode`; set `PKG_GUARD_VSCODE_VERSION=stable` to try another) into `platforms/vscode/.vscode-test/` and runs the Mocha suites in `platforms/vscode/src/test/` inside it. Each scenario (`workspace`, `empty`, `lone`) is its own VS Code window on a throwaway workspace, because the folder and the first activation event cannot change in a running window. VS Code treats every workspace as trusted while extension tests run, so the untrusted behaviour is checked at its seams: the restricted settings declared in the manifest and `settings(false)`. The scans stay offline. On Linux without a display, wrap it in `xvfb-run -a`. `extension.ts` returns a `TestApi` from `activate` for the tests; the extension itself does not use it.
+`pnpm cli vscode test [scenario]` downloads the minimum supported VS Code (`engines.vscode`; set `PKG_GUARD_VSCODE_VERSION=stable` to try another) into `platforms/vscode/.vscode-test/` and runs the Mocha suites in `platforms/vscode/src/test/` inside it. Each scenario (`workspace`, `empty`, `lone`) is its own VS Code window on a throwaway workspace, because the folder and the first activation event cannot change in a running window. VS Code treats every workspace as trusted while extension tests run, so the untrusted behaviour is checked at its seams: the restricted settings declared in the manifest and `settings(false)`. The scans stay offline. On Linux without a display, wrap it in `xvfb-run -a`. `extension.ts` returns a `TestApi` from `activate` for the tests; the extension itself does not use it.
 
 ### Versions
 
-Never edit versions by hand in `package.json` or `gradle.properties`. Change [`version.yml`](version.yml) and run `yarn cli version`. Check with `yarn cli version --check`. Version bumps are done by maintainers at release time, so don't include one in a feature PR.
+Never edit versions by hand in `package.json` or `gradle.properties`. Change [`version.yml`](version.yml) and run `pnpm cli version`. Check with `pnpm cli version --check`. Version bumps are done by maintainers at release time, so don't include one in a feature PR.
 
-The CLI also accepts `yarn cli version patch|minor|major` to bump from the current version, and `yarn cli version --print` to show it.
+The CLI also accepts `pnpm cli version patch|minor|major` to bump from the current version, and `pnpm cli version --print` to show it.
 
 ### Releasing (maintainers)
 
 From a clean `master`:
 
 ```bash
-yarn cli release patch --push    # or minor / major / x.y.z
+pnpm cli release patch --push    # or minor / major / x.y.z
 ```
 
-`yarn cli version patch|minor|major` only bump and stamp the version files, without committing or tagging.
+`pnpm cli version patch|minor|major` only bump and stamp the version files, without committing or tagging.
 
 First it requires a clean `master` that is up to date with `origin` and runs the core tests, the VS Code typecheck and the version and changelog checks (`--skip-checks` skips them; `--help` shows usage). If any check fails, nothing is changed. Then it bumps `version.yml`, stamps every platform, updates `CHANGELOG.md`, commits `chore: release vX.Y.Z`, tags it and pushes. The tag starts `.github/workflows/release.yml`, which checks the tag against `version.yml` and the changelog, runs the tests, builds the `.vsix` and the plugin zip, and attaches both to a GitHub release whose notes are that version's section of `CHANGELOG.md` (tags with a `-` suffix are marked as pre-releases).
 
-**Changelog.** `CHANGELOG.md` follows [Keep a Changelog](https://keepachangelog.com): an `## [Unreleased]` section, then `## [x.y.z] - YYYY-MM-DD` sections with optional `### Added`, `### Improved`, and `### Fixed` groups. Write user-facing entries under Unreleased as changes land; `yarn cli release` moves them under the new version. If Unreleased is empty, it builds the entries from Conventional Commit subjects since the last tag (`feat` → Added, `fix` → Fixed, `perf`/`refactor`/`revert` → Improved; `docs`, `chore`, `test` and `ci` are left out; `!` marks a breaking change). Curated entries read better, so prefer writing them. `yarn cli changelog --check` validates the format and runs in CI. GitHub releases combine those curated notes (`## What's New`) with a collapsible `All changes` commit log, `SHA256SUMS.txt`, and download/install instructions. It then publishes to the VS Code Marketplace through Trusted Publishing (GitHub OIDC, no secret), and to the other stores only when their secret exists: `OVSX_PAT` (Open VSX), `JETBRAINS_PUBLISH_TOKEN` (JetBrains Marketplace, plus the `JETBRAINS_CERTIFICATE_CHAIN` / `JETBRAINS_PRIVATE_KEY` / `JETBRAINS_PRIVATE_KEY_PASSWORD` signing secrets). Registry setup and re-publishing are in [docs/publishing.md](docs/publishing.md). Lint rules are in `biome.json` (Biome's recommended set, minus a few style and `any` rules the existing code does not meet yet; warnings fail CI). Pull requests and pushes to `master` run `.github/workflows/ci.yml` (version sync, core lint and tests, VS Code typecheck, package and in-editor tests, JetBrains build). Pull requests build the JetBrains plugin only when they change something it is built from; `master` always builds it and is the only ref that writes the Gradle and `node_modules` caches. The Node version for CI comes from `.nvmrc`.
+**Changelog.** `CHANGELOG.md` follows [Keep a Changelog](https://keepachangelog.com): an `## [Unreleased]` section, then `## [x.y.z] - YYYY-MM-DD` sections with optional `### Added`, `### Improved`, and `### Fixed` groups. Write user-facing entries under Unreleased as changes land; `pnpm cli release` moves them under the new version. If Unreleased is empty, it builds the entries from Conventional Commit subjects since the last tag (`feat` → Added, `fix` → Fixed, `perf`/`refactor`/`revert` → Improved; `docs`, `chore`, `test` and `ci` are left out; `!` marks a breaking change). Curated entries read better, so prefer writing them. `pnpm cli changelog --check` validates the format and runs in CI. GitHub releases combine those curated notes (`## What's New`) with a collapsible `All changes` commit log, `SHA256SUMS.txt`, and download/install instructions. It then publishes to the VS Code Marketplace through Trusted Publishing (GitHub OIDC, no secret), and to the other stores only when their secret exists: `OVSX_PAT` (Open VSX), `JETBRAINS_PUBLISH_TOKEN` (JetBrains Marketplace, plus the `JETBRAINS_CERTIFICATE_CHAIN` / `JETBRAINS_PRIVATE_KEY` / `JETBRAINS_PRIVATE_KEY_PASSWORD` signing secrets). Registry setup and re-publishing are in [docs/publishing.md](docs/publishing.md). Lint rules are in `biome.json` (Biome's recommended set, minus a few style and `any` rules the existing code does not meet yet; warnings fail CI). Pull requests and pushes to `master` run `.github/workflows/ci.yml` (version sync, core lint and tests, VS Code typecheck, package and in-editor tests, JetBrains build). Pull requests build the JetBrains plugin only when they change something it is built from; `master` always builds it and is the only ref that writes the Gradle and `node_modules` caches. The Node version for CI comes from `.nvmrc`.
 
 ### Commits and pull requests
 

@@ -2,7 +2,7 @@
 
 An intentionally out-of-date npm monorepo used to record the GIFs in [`docs/media/`](../../docs/media). **Do not use these dependencies in real projects**: they carry known vulnerabilities on purpose.
 
-It is not part of the repository's yarn workspace, so `yarn install`, CI and the typecheck ignore it.
+It is not part of the repository's pnpm workspace, so `pnpm install`, CI and the typecheck ignore it.
 
 ## What it contains
 
@@ -40,7 +40,7 @@ git restore examples/demo-project
 **VS Code.** Install the packaged extension in a clean profile so recordings match what Marketplace users get:
 
 ```bash
-yarn cli vscode install --profile pkg-guard-demo
+pnpm cli vscode install --profile pkg-guard-demo
 code --profile pkg-guard-demo examples/demo-project
 ```
 
