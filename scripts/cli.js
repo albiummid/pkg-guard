@@ -282,10 +282,10 @@ function allChangesSection(version) {
 
 /** Notes for a version: its own section, or for a candidate Unreleased (else commit-generated notes). */
 function releaseNotesBody(version) {
-  const found = parseChangelog(readChangelog()).sections;
+  const sections = parseChangelog(readChangelog()).sections;
   const body = isCandidate(version)
-    ? found.find((item) => item.name === 'Unreleased')?.body || generatedNotes(version)
-    : found.find((item) => item.name === version)?.body;
+    ? sections.find((section) => section.name === 'Unreleased')?.body || generatedNotes(version)
+    : sections.find((section) => section.name === version)?.body;
   if (!body) throw new Error(`CHANGELOG.md has no notes for ${version}.`);
   return body;
 }
