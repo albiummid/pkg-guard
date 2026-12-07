@@ -80,6 +80,8 @@ From a clean `master`:
 pnpm cli release patch --push    # or minor / major / x.y.z
 ```
 
+To let testers try a build first, cut a release candidate with `pnpm cli release rc --push`: it tags the next minor's `-rc.N` (`0.1.3` → `0.2.0-rc.1` → `0.2.0-rc.2`), leaves `CHANGELOG.md` unchanged and publishes only a GitHub prerelease. `release patch|minor|major` from a candidate finishes it as `x.y.z` and moves Unreleased into the new section. See [docs/publishing.md](docs/publishing.md).
+
 `pnpm cli version patch|minor|major` only bump and stamp the version files, without committing or tagging.
 
 First it requires a clean `master` that is up to date with `origin` and runs the core tests, the VS Code typecheck and the version and changelog checks (`--skip-checks` skips them; `--help` shows usage). If any check fails, nothing is changed. Then it bumps `version.yml`, stamps every platform, updates `CHANGELOG.md`, commits `chore: release vX.Y.Z`, tags it and pushes. The tag starts `.github/workflows/release.yml`, which checks the tag against `version.yml` and the changelog, runs the tests, builds the `.vsix` and the plugin zip, and attaches both to a GitHub release whose notes are that version's section of `CHANGELOG.md` (tags with a `-` suffix are marked as pre-releases).
