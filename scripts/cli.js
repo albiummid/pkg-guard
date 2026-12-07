@@ -6,6 +6,8 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.resolve(__dirname, '..');
+// Yarn 1 itself calls url.parse(), which makes Node print DEP0169 on every yarn run. Hide just that warning from the yarn processes this CLI starts.
+process.env.NODE_OPTIONS = `${process.env.NODE_OPTIONS ?? ''} --disable-warning=DEP0169`.trim();
 const versionFile = path.join(root, 'version.yml');
 const changelogFile = path.join(root, 'CHANGELOG.md');
 const sections = ['Added', 'Improved', 'Fixed'];
@@ -365,9 +367,27 @@ function runCore(args) {
   throw new Error('Usage: yarn cli core compile|watch|build:server|test|lint');
 }
 
+const EDITORS = [
+  { command: 'code', name: 'VS Code' },
+  { command: 'code-insiders', name: 'VS Code Insiders' },
+];
+
+function canRunEditor(command) {
+  try { execSync(`${command} --version`, { stdio: 'ignore' }); return true; } catch { return false; }
+}
+
+/** The VS Code commands on PATH, stable first. */
+function installedEditors() {
+  return EDITORS.filter((e) => canRunEditor(e.command));
+}
+
+function editorName(command) {
+  return EDITORS.find((e) => e.command === command)?.name ?? command;
+}
+
 function runVscode(args) {
   const task = args[0];
-  const usage = 'Usage: yarn cli vscode typecheck|compile|test|package|install [--profile <name>] [--editor <command>]';
+  const usage = 'Usage: yarn cli vscode typecheck|compile|test|package|install [--insiders | --editor <command>] [--profile <name>]';
   if (!['typecheck', 'compile', 'test', 'package', 'install'].includes(task)) throw new Error(usage);
   if (task !== 'install') {
     execSync(`yarn workspace pkg-guard ${task}${task === 'test' && args[1] ? ` ${args[1]}` : ''}`, { cwd: root, stdio: 'inherit' });
@@ -380,20 +400,27 @@ function runVscode(args) {
     if (!args[at + 1]) throw new Error(usage);
     return args[at + 1];
   };
-  const canRun = (command) => { try { execSync(`${command} --version`, { stdio: 'ignore' }); return true; } catch { return false; } };
 
   // Package the current code, then install the resulting .vsix (replacing any installed copy).
   const profile = option('--profile');
-  const editor = option('--editor') ?? ['code', 'code-insiders'].find(canRun);
-  if (!editor || !canRun(editor)) {
-    throw new Error('No VS Code command found. Add "code" to PATH (Command Palette: "Shell Command: Install \'code\' command in PATH") or pass --editor <command>, e.g. code-insiders.');
+  const found = installedEditors();
+  const editor = option('--editor') ?? (args.includes('--insiders') ? 'code-insiders' : found[0]?.command);
+  if (!editor || !canRunEditor(editor)) {
+    throw new Error(`${editor ? `"${editor}" was not found on PATH.` : 'No VS Code command found on PATH.'} In the editor, run "Shell Command: Install 'code' command in PATH" (Insiders: 'code-insiders'), or pass --editor <command>.`);
+  }
+  const name = editorName(editor);
+  const others = found.filter((e) => e.command !== editor);
+  console.log(`Target: ${name} (${editor})${profile ? `, profile "${profile}"` : ''}`);
+  if (!option('--editor') && !args.includes('--insiders') && others.length) {
+    console.log(`Also found: ${others.map((e) => `${e.name} (${e.command})`).join(', ')}. Use ${others.some((e) => e.command === 'code-insiders') ? '--insiders' : '--editor <command>'} to install there instead.`);
   }
   execSync('yarn workspace pkg-guard package', { cwd: root, stdio: 'inherit' });
   const { version } = JSON.parse(fs.readFileSync(path.join(root, 'platforms/vscode/package.json'), 'utf8'));
   const vsix = path.join(root, 'output/vscode', `pkg-guard-${version}.vsix`);
   if (!fs.existsSync(vsix)) throw new Error(`Expected ${vsix} after packaging.`);
   execSync(`${editor} ${profile ? `--profile "${profile}" ` : ''}--install-extension "${vsix}" --force`, { cwd: root, stdio: 'inherit' });
-  console.log('\nInstalled. Run "Developer: Reload Window" in VS Code to load the new build.');
+  console.log(`
+Installed pkg-guard ${version} into ${name}. Run "Developer: Reload Window" there to load the new build.`);
   return 0;
 }
 
@@ -509,10 +536,15 @@ async function interactive() {
   if (task === 'vscode') {
     const action = await p.select({ message: 'Choose a VS Code task', options: [
       { value: 'typecheck', label: 'Typecheck extension' }, { value: 'test', label: 'Run in-editor tests (downloads VS Code)' }, { value: 'package', label: 'Build VSIX package' },
-      { value: 'install', label: 'Build and install in VS Code' },
+      { value: 'install', label: 'Build and install in VS Code / VS Code Insiders' },
     ] });
     if (p.isCancel(action)) return p.cancel('Cancelled.');
-    return runVscode([action]);
+    if (action !== 'install') return runVscode([action]);
+    const found = installedEditors();
+    if (found.length < 2) return runVscode([action]);
+    const editor = await p.select({ message: 'Install into which editor?', options: found.map((e) => ({ value: e.command, label: e.name, hint: e.command })) });
+    if (p.isCancel(editor)) return p.cancel('Cancelled.');
+    return runVscode([action, '--editor', editor]);
   }
   if (task === 'build') {
     const target = await p.select({ message: 'Choose what to build', options: [

@@ -47,7 +47,7 @@ Build artifacts land in `output/` (git-ignored):
 
 ```bash
 yarn cli vscode package                             # -> output/vscode/*.vsix
-yarn cli vscode install                             # package, then install into VS Code (--profile <name>, --editor <command>)
+yarn cli vscode install                             # package, then install into VS Code (--insiders, --editor <command>, --profile <name>)
 yarn cli jetbrains build                            # -> output/jetbrains/*.zip
 yarn cli build                                      # both (or: yarn cli build vscode | jetbrains)
 ```
