@@ -5,7 +5,8 @@ const { execFileSync, execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-const root = path.resolve(__dirname, '..');
+// Tests point the CLI at a throwaway repository through PKG_GUARD_ROOT; otherwise it works on the repository it lives in.
+const root = path.resolve(process.env.PKG_GUARD_ROOT ?? path.join(__dirname, '..'));
 // Yarn 1 itself calls url.parse(), which makes Node print DEP0169 on every yarn run. Hide just that warning from the yarn processes this CLI starts.
 process.env.NODE_OPTIONS = `${process.env.NODE_OPTIONS ?? ''} --disable-warning=DEP0169`.trim();
 const versionFile = path.join(root, 'version.yml');
@@ -589,7 +590,14 @@ async function main() {
   process.exitCode = status;
 }
 
-main().catch((error) => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = {
+  bumpVersion, changelogProblems, editVersionFiles, formatReleaseNotes, manageChangelog,
+  notesToHtml, parseChangelog, readVersionConfig, renderChangelog,
+};
