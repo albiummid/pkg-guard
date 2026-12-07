@@ -17,8 +17,8 @@ jobs:
     name: Versions in sync
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: yarn
@@ -31,8 +31,8 @@ jobs:
     name: Core lint and tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: yarn
@@ -45,8 +45,8 @@ jobs:
     name: VS Code extension
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: yarn
@@ -54,7 +54,7 @@ jobs:
       - run: yarn install --frozen-lockfile
       - run: yarn cli vscode typecheck
       - run: yarn cli vscode package
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: vscode-vsix
           path: output/vscode/*.vsix
@@ -64,8 +64,8 @@ jobs:
     name: VS Code in-editor tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: yarn
@@ -78,24 +78,24 @@ jobs:
     name: JetBrains plugin
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: yarn
           cache-dependency-path: yarn.lock
       # The Gradle build bundles the sidecar through the root CLI.
       - run: yarn install --frozen-lockfile
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       # test: the scanner client and scan coordinator; verifyPlugin: fails on compatibility problems and deprecated API use
       # across the oldest supported IDE, 2025.2 and the newest release.
       - run: bash ./gradlew test buildPlugin verifyPlugin --no-daemon
         working-directory: platforms/jetbrains
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: jetbrains-zip
           path: output/jetbrains/*.zip
