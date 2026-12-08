@@ -70,6 +70,61 @@ test('a failure after the bump reverts the files', () => {
   assert.equal(repo.git('tag', '--list'), '');
 });
 
+test('release rc tags the next minor candidate and leaves the changelog byte-for-byte unchanged', () => {
+  const changelog = repo.read('CHANGELOG.md');
+  const result = repo.cli('release', 'rc', '--skip-checks');
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(repo.read('version.yml'), /^version: 0\.2\.0-rc\.1$/m);
+  assert.equal(JSON.parse(repo.read('package.json')).version, '0.2.0-rc.1');
+  assert.match(repo.read('platforms/jetbrains/gradle.properties'), /^version=0\.2\.0-rc\.1$/m);
+  assert.equal(repo.read('CHANGELOG.md'), changelog);
+  assert.equal(repo.git('log', '-1', '--pretty=%s'), 'chore: release v0.2.0-rc.1');
+  assert.equal(repo.git('status', '--porcelain'), '');
+  assert.equal(repo.git('cat-file', '-t', 'v0.2.0-rc.1'), 'tag');
+  assert.equal(repo.git('tag', '-l', '--format=%(contents:subject)', 'v0.2.0-rc.1'), 'Pkg Guard v0.2.0-rc.1');
+  assert.equal(repo.git('ls-remote', '--tags', 'origin'), '');
+});
+
+test('release rc works when Unreleased is empty', () => {
+  repo.write('CHANGELOG.md', emptyChangelog);
+  repo.git('commit', '-am', 'chore: empty unreleased');
+  assert.equal(repo.cli('release', 'rc', '--skip-checks').status, 0);
+  assert.equal(repo.read('CHANGELOG.md'), emptyChangelog);
+});
+
+test('a second release rc increments the candidate number', () => {
+  assert.equal(repo.cli('release', 'rc', '--skip-checks').status, 0);
+  const result = repo.cli('release', 'rc', '--skip-checks');
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(repo.read('version.yml'), /^version: 0\.2\.0-rc\.2$/m);
+  assert.deepEqual(repo.git('tag', '--list').split('\n').sort(), ['v0.2.0-rc.1', 'v0.2.0-rc.2']);
+  assert.equal(repo.git('log', '-1', '--pretty=%s'), 'chore: release v0.2.0-rc.2');
+});
+
+test('release rc --push pushes master and the candidate tag', () => {
+  assert.equal(repo.cli('release', 'rc', '--push', '--skip-checks').status, 0);
+  assert.equal(repo.git('--git-dir', repo.origin, 'rev-parse', 'master'), repo.git('rev-parse', 'HEAD'));
+  assert.match(repo.git('ls-remote', '--tags', 'origin'), /refs\/tags\/v0\.2\.0-rc\.1$/m);
+});
+
+for (const kind of ['patch', 'minor', 'major']) {
+  test(`release ${kind} after a candidate tags v0.2.0 and moves Unreleased into its section`, () => {
+    assert.equal(repo.cli('release', 'rc', '--skip-checks').status, 0);
+    const result = repo.cli('release', kind, '--skip-checks');
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(repo.read('version.yml'), /^version: 0\.2\.0$/m);
+    assert.equal(repo.git('log', '-1', '--pretty=%s'), 'chore: release v0.2.0');
+    assert.equal(repo.git('cat-file', '-t', 'v0.2.0'), 'tag');
+    const changelog = repo.read('CHANGELOG.md');
+    assert.match(changelog, /^## \[0\.2\.0\] - \d{4}-\d{2}-\d{2}\n\n### Added\n\n- A new thing\.$/m);
+    assert.match(changelog, /^## \[Unreleased\]\n\n## \[0\.2\.0\]/m);
+  });
+}
+
+test('release help lists rc', () => {
+  assert.match(repo.cli('release', '--help').stdout, /patch\|minor\|major\|rc\|x\.y\.z/);
+});
+
 test('release --push pushes master and the tag to origin', () => {
   const result = repo.cli('release', 'patch', '--push', '--skip-checks');
   assert.equal(result.status, 0, result.stderr);
