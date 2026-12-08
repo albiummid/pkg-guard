@@ -15,6 +15,8 @@ export interface VersionInfo {
   /** stable versions, newest first */
   versions: string[];
   deprecated: Record<string, string>;
+  /** unpacked size in bytes per version, when the registry provides dist.unpackedSize */
+  sizes?: Record<string, number>;
 }
 
 export interface ScanResponse {

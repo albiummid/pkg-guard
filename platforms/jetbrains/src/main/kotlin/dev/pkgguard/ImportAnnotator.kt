@@ -24,21 +24,36 @@ class ImportAnnotator : ExternalAnnotator<ImportAnnotator.Input, List<ImportFind
         if (!isSourceFile(vf)) return null
         // registered for every language: a .vue file has several, annotate it once
         if (file.language != file.viewProvider.baseLanguage) return null
-        if (!file.project.service<PkgGuardSettings>().state.importWarnings) {
-            file.project.service<PkgGuardService>().importStates.remove(vf.path)
-            return null
-        }
+        val settings = file.project.service<PkgGuardSettings>().state
+        val service = file.project.service<PkgGuardService>()
+        if (!settings.importWarnings) service.importStates.remove(vf.path)
+        if (settings.showPackageSize == "off") service.importSizes.remove(vf.path)
+        if (!settings.importWarnings && settings.showPackageSize == "off") return null
         return Input(vf, file.text, file.project)
     }
 
     override fun doAnnotate(input: Input?): List<ImportFinding>? {
         input ?: return null
         val service = input.project.service<PkgGuardService>()
+        val settings = service.settings.state
         return try {
-            val manifests = service.manifestsAbove(input.file).map { mapOf("entries" to it.entries, "findings" to it.findings) }
+            val manifests = service.manifestsAbove(input.file).map { scan ->
+                val sizes = mutableMapOf<String, Int>()
+                for (e in scan.entries) {
+                    val installed = scan.installed[e.name]
+                    val bytes = if (installed != null) scan.info[e.name]?.sizes?.get(installed) else null
+                    if (bytes != null) sizes[e.name] = bytes
+                }
+                mapOf("entries" to scan.entries, "findings" to scan.findings, "sizes" to sizes)
+            }
             val result: List<ImportFinding> =
-                if (manifests.isEmpty()) emptyList() else service.sidecar.call("importFindings", mapOf("text" to input.text, "manifests" to manifests))
+                if (!settings.importWarnings || manifests.isEmpty()) emptyList()
+                else service.sidecar.call("importFindings", mapOf("text" to input.text, "manifests" to manifests))
             service.importStates[input.file.path] = result
+            val sizes: List<ImportSize> =
+                if (settings.showPackageSize == "off" || manifests.isEmpty()) emptyList()
+                else service.sidecar.call("importSizes", mapOf("text" to input.text, "manifests" to manifests))
+            service.importSizes[input.file.path] = sizes
             result
         } catch (e: Exception) {
             log.warn("import warnings failed for ${input.file.path}", e)

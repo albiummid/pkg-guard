@@ -538,6 +538,16 @@
           "default": true,
           "description": "Also suggest updates that cross a major version."
         },
+        "pkgGuard.showPackageSize": {
+          "type": "string",
+          "enum": [
+            "inline",
+            "hover",
+            "off"
+          ],
+          "default": "inline",
+          "description": "Show each imported package's unpacked npm size on import / require statements in JS and TS files (inline at the end of the line, in hover only, or off)."
+        },
         "pkgGuard.checkSync": {
           "type": "boolean",
           "default": true,

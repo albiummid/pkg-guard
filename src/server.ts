@@ -9,7 +9,7 @@ import { generateUpgradeReport } from './analysis/report';
 import { compatFor, fixEffect, pinsEffect, latestStable, rangeEdits, replaceAll } from './analysis/fixes';
 import { buildFindings } from './analysis/findings';
 import { addSorted, locateKeys, removeDependency } from './manifest/edit';
-import { importFindings } from './imports/findings';
+import { importFindings, importSizes } from './imports/findings';
 import { clearOsvCache } from './sources/osv';
 import { clearRegistryCache, fetchInfo } from './sources/registry';
 import { changelogBetween, fetchMeta, npmUrl } from './sources/changelog';
@@ -33,8 +33,15 @@ async function doScan(p: Params): Promise<ScanResponse> {
   const newer: Record<string, string[]> = {};
   for (const [name, i] of result.info) {
     // manifests are large and only needed server-side
-    info[name] = { latest: i.latest, versions: i.versions.filter(isStable).sort((a, b) => compare(b, a)).slice(0, 80), deprecated: i.deprecated };
+    const versions = i.versions.filter(isStable).sort((a, b) => compare(b, a)).slice(0, 80);
     const installed = result.installed.get(name);
+    const sizes: Record<string, number> = {};
+    for (const v of versions) {
+      const s = i.manifests[v]?.unpackedSize;
+      if (s !== undefined) sizes[v] = s;
+    }
+    if (installed && i.manifests[installed]?.unpackedSize !== undefined) sizes[installed] = i.manifests[installed].unpackedSize!;
+    info[name] = { latest: i.latest, versions, deprecated: i.deprecated, ...(Object.keys(sizes).length ? { sizes } : {}) };
     if (installed) {
       bumps[name] = bumpTargets(installed, i.versions);
       newer[name] = newerVersions(installed, i.versions).slice(0, 80);
@@ -103,6 +110,7 @@ const methods: Record<string, (p: Params) => unknown | Promise<unknown>> = {
   fixEffect: (p) => fixEffect(p.text, p.entry as DepEntry, p.fix as Fix, p.pkgFile),
   pinsEffect: (p) => pinsEffect(p.text, p.pins as PinRequest[], p.pkgFile),
   importFindings: (p) => importFindings(p.text, p.manifests as ManifestFindings[]),
+  importSizes: (p) => importSizes(p.text, p.manifests as ManifestFindings[]),
   clearCache: () => {
     clearOsvCache();
     clearRegistryCache();
