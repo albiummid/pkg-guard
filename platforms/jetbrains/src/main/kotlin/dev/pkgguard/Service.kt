@@ -42,9 +42,15 @@ class PkgGuardService(private val project: Project) : Disposable {
 
     /** Import warnings per JS/TS file path, for the end-of-line text. */
     val importStates = ConcurrentHashMap<String, List<ImportFinding>>()
+    /** Imported package sizes per JS/TS file path, for the end-of-line text. */
+    val importSizes = ConcurrentHashMap<String, List<ImportSize>>()
 
     /** Drops the import state of the files at [paths] and of everything below them (a deleted or moved folder). */
-    fun forgetImportStates(paths: Collection<String>) = dropImportStates(importStates, paths)
+    fun forgetImportStates(paths: Collection<String>): Boolean {
+        val droppedFindings = dropImportStates(importStates, paths)
+        val droppedSizes = dropImportStates(importSizes, paths)
+        return droppedFindings || droppedSizes
+    }
 
     val sidecar: Sidecar get() = project.service()
     val settings: PkgGuardSettings get() = project.service()

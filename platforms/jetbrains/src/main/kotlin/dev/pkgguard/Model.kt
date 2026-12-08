@@ -46,9 +46,16 @@ data class ImportFinding(
     val url: String? = null,
 )
 
+data class ImportSize(
+    val ref: ImportRef,
+    val bytes: Int,
+    val inline: String,
+    val hover: String,
+)
+
 data class Pm(val name: String, val installCmd: String, val overrideSection: String, val root: String? = null)
 
-data class VersionInfo(val latest: String? = null, val versions: List<String> = emptyList(), val deprecated: Map<String, String> = emptyMap())
+data class VersionInfo(val latest: String? = null, val versions: List<String> = emptyList(), val deprecated: Map<String, String> = emptyMap(), val sizes: Map<String, Int>? = null)
 
 data class Bump(val patch: String? = null, val minor: String? = null, val major: String? = null)
 

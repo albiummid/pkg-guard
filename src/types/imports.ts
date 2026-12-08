@@ -12,10 +12,12 @@ export interface ImportRef {
   end: number;
 }
 
-/** What one package.json contributes to the import warnings of a source file below it. */
+/** What one package.json contributes to the import warnings and import sizes of a source file below it. */
 export interface ManifestFindings {
   entries: DepEntry[];
   findings: Finding[];
+  /** unpacked size in bytes per declared dependency name (from its installed version) */
+  sizes?: Record<string, number>;
 }
 
 /** The vulnerability Findings of the package an import refers to. */
@@ -26,4 +28,12 @@ export interface ImportFinding {
   inline: string;
   code?: string;
   url?: string;
+}
+
+/** Unpacked size of the package an import refers to. */
+export interface ImportSize {
+  ref: ImportRef;
+  bytes: number;
+  inline: string;
+  hover: string;
 }

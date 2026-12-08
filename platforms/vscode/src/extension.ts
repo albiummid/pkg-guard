@@ -107,6 +107,7 @@ function decorate(ed: vscode.TextEditor): void {
   if (st && st.version === ed.document.version) {
     const byLine = new Map<number, Finding[]>();
     for (const f of st.findings) byLine.set(f.entry.line, [...(byLine.get(f.entry.line) ?? []), f]);
+
     for (const [line, fs] of byLine) {
       const worst = fs.reduce((a, b) => (RANK[b.level] > RANK[a.level] ? b : a)).level;
       const text = fs
