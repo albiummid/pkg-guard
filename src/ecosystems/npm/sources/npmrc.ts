@@ -3,6 +3,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { registryOverride } from '../../../core/endpoints';
 
 /** Where a lookup happens: the folder of the manifest (to find the project .npmrc) and whether the workspace is trusted. */
 export interface NpmrcScope {
@@ -143,7 +144,8 @@ export function resolveRegistry(name: string, fallback: string, scope: NpmrcScop
   const cfg = loadNpmrc(scope);
   const pkgScope = name.startsWith('@') ? name.slice(0, name.indexOf('/')) : null;
   let registry: string | undefined = pkgScope ? cfg.scopes.get(pkgScope) : undefined;
-  if (registry === undefined) registry = cfg.registry && sameUrl(fallback, PUBLIC) ? cfg.registry : fallback;
+  // PKG_GUARD_REGISTRY_NPM (tests, media capture) replaces the default registry: the host's setting and an .npmrc `registry=`
+  if (registry === undefined) registry = registryOverride('npm') ?? (cfg.registry && sameUrl(fallback, PUBLIC) ? cfg.registry : fallback);
   if (!registryKey(registry) || !/^https?:\/\//i.test(registry)) return { registry: null };
   return { registry, authorization: authorizationFor(registry, cfg) };
 }

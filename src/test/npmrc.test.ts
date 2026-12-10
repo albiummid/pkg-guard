@@ -129,6 +129,21 @@ test('npmrc: credentials match a registry by path prefix and the default registr
   });
 });
 
+test('npmrc: PKG_GUARD_REGISTRY_NPM replaces the default registry and registry=, while a scope mapping still applies', async () => {
+  const old = process.env.PKG_GUARD_REGISTRY_NPM;
+  process.env.PKG_GUARD_REGISTRY_NPM = 'http://127.0.0.1:4873/registry/npm/';
+  try {
+    await withNpmrc('registry=https://mirror.example/npm/\n@corp:registry=https://corp.example/\n', '', async () => {
+      assert.equal(resolveRegistry('x', PUBLIC).registry, 'http://127.0.0.1:4873/registry/npm');
+      assert.equal(resolveRegistry('x', 'https://custom.example/').registry, 'http://127.0.0.1:4873/registry/npm');
+      assert.equal(resolveRegistry('@corp/x', PUBLIC).registry, 'https://corp.example/');
+    });
+  } finally {
+    if (old === undefined) delete process.env.PKG_GUARD_REGISTRY_NPM;
+    else process.env.PKG_GUARD_REGISTRY_NPM = old;
+  }
+});
+
 test('npmrc: a redirect to another origin does not carry the registry credentials', async () => {
   const seen: { host: string; auth?: string }[] = [];
   const serve = (handler: (res: http.ServerResponse) => void) => new Promise<http.Server>((resolve) => {
