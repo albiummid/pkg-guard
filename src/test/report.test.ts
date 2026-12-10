@@ -11,6 +11,7 @@ type Dep = { name: string; installed: string; versions: string[]; deprecated?: R
 
 function scanOf(deps: Dep[], pm: 'npm' | 'yarn' = 'npm', overrides: Partial<ScanResult> = {}): ScanResult {
   return {
+    ecosystem: 'npm',
     entries: deps.map((d, i) => ({ name: d.name, range: '^' + d.installed, section: d.section ?? 'dependencies', line: i, nameStart: 0, end: 0, versionStart: 0, versionEnd: 0 })),
     installed: new Map(deps.map((d) => [d.name, d.installed])),
     hits: [],

@@ -4,7 +4,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { attribute } from '../ecosystems/npm/sources/audit';
+import { attribute } from '../core/attribute';
 import { buildPnpmGraph } from '../ecosystems/npm/sources/pnpmLock';
 import { pinTarget } from '../ecosystems/npm/fixes';
 import { scan } from '../core/scan';

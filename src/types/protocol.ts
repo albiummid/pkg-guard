@@ -18,6 +18,8 @@ export interface VersionInfo {
 }
 
 export interface ScanResponse {
+  /** the Ecosystem of the scanned manifest: `npm` */
+  ecosystem: ScanResult['ecosystem'];
   entries: DepEntry[];
   installed: Record<string, string>;
   findings: Finding[];

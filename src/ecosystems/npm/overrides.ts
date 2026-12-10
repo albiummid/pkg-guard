@@ -3,9 +3,10 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { reportable } from '../../core/findings';
-import { findLock } from '../../core/scan';
+import { findLock } from './project';
 import { isBerryLock, LockRequest, lockRequests, npmLockRequests } from './sources/lockfile';
 import { osvQuery } from '../../core/osv';
+import { npm } from './index';
 import { fetchInfo } from './sources/registry';
 import { isRange, satisfies } from './versions/satisfies';
 import { compare, isStable, parse } from './versions/semver';
@@ -182,7 +183,7 @@ export async function auditOverrides(text: string, pkgFile: string, r: ScanResul
   }
   let found: Map<string, Vuln[]> | undefined;
   try {
-    found = fresh.size ? await osvQuery([...fresh.values()]) : new Map();
+    found = fresh.size ? await osvQuery([...fresh.values()], npm) : new Map();
   } catch {
     found = undefined;
   }
@@ -198,4 +199,52 @@ export async function auditOverrides(text: string, pkgFile: string, r: ScanResul
     x.advisories = byVersion;
   }
   return audit(lockfile, inputs.map(judgeOverride));
+}
+
+const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\n/g, ' ');
+
+const VERDICT: Record<OverrideRow['verdict'], string> = {
+  'still-needed': '🔒 still needed',
+  redundant: '🧹 no longer needed',
+  'forces-other-major': '⚠️ forces another major',
+  unused: 'unused',
+  'not-checked': 'not checked',
+};
+
+const requested = (q: OverrideRequest) => `${q.range} (${q.by.map((b) => b || 'package.json').join(', ')})`;
+const wouldGet = (q: OverrideRequest) => `${requested(q)} would get ${q.fresh ?? 'no published version'}`;
+const withAdvisories = (q: OverrideRequest) => `${wouldGet(q)}, which has ${q.advisories.join(', ')}`;
+
+function overrideDetails(o: OverrideRow): string {
+  const vulnerable = o.requests.filter((q) => q.advisories.length);
+  const forced = o.requests.filter((q) => q.outsideRange);
+  const unknown = o.requests.filter((q) => q.fresh && q.outsideRange === undefined);
+  const unchecked = unknown.length ? `; whether ${o.value} fits ${unknown.map(requested).join(', ')} was not checked` : '';
+  switch (o.verdict) {
+    case 'still-needed': {
+      const also = forced.length ? `; it also forces ${forced.map(requested).join(', ')} onto ${o.forced}` : '';
+      return `without it, ${vulnerable.map(withAdvisories).join('; ')}${also}${unchecked}`;
+    }
+    case 'redundant': {
+      const got = o.requests.filter((q) => q.fresh);
+      return got.length ? `without it, ${got.map(wouldGet).join('; ')}, with no known Advisory; it can be removed${unchecked}` : `every request already asks for ${o.value}; it can be removed`;
+    }
+    case 'forces-other-major': {
+      const clean = forced.filter((q) => !q.advisories.length);
+      const need = vulnerable.length ? `; it is still needed because ${vulnerable.map(withAdvisories).join('; ')}: scope it to the packages that need it` : '';
+      return `forces ${clean.map(requested).join(', ')} onto ${o.forced}, outside the requested range; without it, they would get ${clean.map((q) => q.fresh).join(', ')}, with no known Advisory${need}${unchecked}`;
+    }
+    case 'unused':
+      return o.key === o.name ? `nothing in the lockfile requests ${o.name}; it can be removed` : `${o.key.includes('/') || o.key.includes('>') ? 'the parent package' : 'the lockfile'} does not request ${o.name} as the key names it; it can be removed`;
+    default:
+      return o.reason ?? '';
+  }
+}
+
+/** The upgrade report section of an override audit. */
+export function formatOverrideAudit(a: OverrideAudit): string[] {
+  const L = ['', '## 🧷 Overrides', '', `Each entry in \`${a.section}\`, compared with what the packages requesting it would get without it.`, '', '| Entry | Value | Verdict | Details |', '| --- | --- | --- | --- |'];
+  for (const o of a.rows) L.push(`| ${cell(o.key)} | ${cell(o.value)} | ${VERDICT[o.verdict]} | ${cell(overrideDetails(o))} |`);
+  if (a.lockfile === 'yarn-classic') L.push('', 'With yarn v1, removing a resolution leaves the old version locked until its lockfile entries are re-resolved: delete those entries from yarn.lock, then run `yarn install`.');
+  return L;
 }

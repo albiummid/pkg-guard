@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 private fun response(tag: String) = ScanResponse(
-    entries = emptyList(), installed = mapOf("tag" to tag), findings = emptyList(), info = emptyMap(), bumps = emptyMap(),
+    ecosystem = "npm", entries = emptyList(), installed = mapOf("tag" to tag), findings = emptyList(), info = emptyMap(), bumps = emptyMap(),
     lock = "none", pm = Pm("npm", "npm install", "overrides"), source = "osv", notes = emptyList(),
 )
 

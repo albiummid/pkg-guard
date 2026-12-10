@@ -4,7 +4,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { attribute, auditInvocation, parseNpmAudit, parseYarnAudit } from '../ecosystems/npm/sources/audit';
+import { auditInvocation, parseNpmAudit, parseYarnAudit } from '../ecosystems/npm/sources/audit';
+import { attribute } from '../core/attribute';
 import { buildFindings } from '../core/findings';
 import { buildNpmGraph, buildYarnGraph, lockRequests } from '../ecosystems/npm/sources/lockfile';
 import { clearOsvCache, cvssScore, osvQuery, severityOf, toVuln } from '../core/osv';
@@ -14,6 +15,7 @@ import { fixEffect, pinsEffect } from '../ecosystems/npm/fixes';
 import { scan } from '../core/scan';
 import { ScanResult, Settings } from '../types';
 import { Vuln } from '../types/index';
+import { npm } from '../ecosystems/npm';
 
 const settings: Settings = {
   enableVulnerabilities: true, checkTransitive: true, enableOutdated: true, showMajorUpdates: true, checkSync: true,
@@ -120,7 +122,7 @@ test('severity: rated value first, malware is critical, CVSS v3 vectors are scor
 });
 
 test('toVuln keeps the advisory aliases', () => {
-  assert.deepEqual(toVuln({ id: 'GHSA-x', aliases: ['CVE-2024-1'] }, 'p', '1.0.0').aliases, ['CVE-2024-1']);
+  assert.deepEqual(toVuln({ id: 'GHSA-x', aliases: ['CVE-2024-1'] }, 'p', '1.0.0', npm.versions.compare).aliases, ['CVE-2024-1']);
 });
 
 // ---------------------------------------------------------------- OSV lookup
@@ -138,9 +140,9 @@ test('a failed advisory detail request is retried by the next scan instead of ca
       return detailCalls === 1 ? json({}, 503) : json(DETAIL);
     },
     async () => {
-      const first = (await osvQuery([{ name: 'p', version: '1.0.0' }])).get('p@1.0.0')!;
+      const first = (await osvQuery([{ name: 'p', version: '1.0.0' }], npm)).get('p@1.0.0')!;
       assert.equal(first[0].severity, 'unknown');
-      const second = (await osvQuery([{ name: 'p', version: '1.0.0' }])).get('p@1.0.0')!;
+      const second = (await osvQuery([{ name: 'p', version: '1.0.0' }], npm)).get('p@1.0.0')!;
       assert.equal(second[0].severity, 'high');
       assert.equal(second[0].fixedIn, '1.1.0');
     },
@@ -160,7 +162,7 @@ test('concurrent scans share one OSV request for the same package', async () => 
     },
     async () => {
       const q = { name: 'p', version: '1.0.0' };
-      const [a, b] = await Promise.all([osvQuery([q]), osvQuery([q])]);
+      const [a, b] = await Promise.all([osvQuery([q], npm), osvQuery([q], npm)]);
       assert.equal(batches, 1);
       assert.equal(a.get('p@1.0.0')!.length, 1);
       assert.equal(b.get('p@1.0.0')!.length, 1);
@@ -183,7 +185,7 @@ test('paged OSV results are followed to the end', async () => {
       return json({ ...DETAIL, id: url.split('/').pop() });
     },
     async () => {
-      const out = (await osvQuery([{ name: 'p', version: '1.0.0' }])).get('p@1.0.0')!;
+      const out = (await osvQuery([{ name: 'p', version: '1.0.0' }], npm)).get('p@1.0.0')!;
       assert.deepEqual(out.map((v) => v.id).sort(), ['GHSA-aaa', 'GHSA-bbb']);
       assert.deepEqual(pages, [null, 'T2']);
     },
@@ -260,6 +262,7 @@ test('a registry lookup is retried once after a timeout, network error or 5xx', 
 const PKG = '{\n  "dependencies": {\n    "p": "^1.0.0"\n  }\n}\n';
 function result(over: Partial<ScanResult> = {}): ScanResult {
   return {
+    ecosystem: 'npm',
     entries: locateDeps(PKG), installed: new Map([['p', '1.0.0']]), installedFrom: new Map([['p', 'lock']]),
     hits: [], info: new Map(), lock: 'npm',
     pm: { name: 'npm', installCmd: 'npm install', overrideSection: 'overrides' },
@@ -315,6 +318,7 @@ test('a range with a pinned major keeps its operator in the update', () => {
 const TRANSITIVE_PKG = '{\n  "dependencies": {\n    "express": "^4.0.0",\n    "debug": "^4.0.0"\n  }\n}\n';
 function transitive(copies: Record<string, string[]>, over: Partial<ScanResult> = {}): ScanResult {
   return {
+    ecosystem: 'npm',
     entries: locateDeps(TRANSITIVE_PKG),
     installed: new Map([['express', '4.0.0'], ['debug', '4.1.0']]),
     installedFrom: new Map([['express', 'lock'], ['debug', 'lock']]),

@@ -206,6 +206,11 @@ test('the Kotlin protocol model matches the TypeScript types', () => {
   assert.deepEqual(problems, [], `Model.kt and src/types disagree:\n  ${problems.join('\n  ')}`);
 });
 
+test('a scan response names its ecosystem on both sides', () => {
+  assert.deepEqual(tsShape('ScanResponse').ecosystem, { optional: false, type: 'String' });
+  assert.deepEqual(kotlinClasses().get('ScanResponse')?.ecosystem, { nullable: false, optional: false, type: 'String' });
+});
+
 test('the check notices a disagreement', () => {
   assert.equal(kotlinType('List<Entry>?'), '[DepEntry]');
   assert.equal(tsType('Record<string, string[]>'), '{[String]}');

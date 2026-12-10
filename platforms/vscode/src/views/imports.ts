@@ -3,6 +3,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { importFindings } from '@core/core/imports';
 import { createManifestLookup } from '@core/ecosystems/npm/imports/manifestLookup';
+import { npm } from '@core/ecosystems/npm';
 import { ImportFinding, ManifestFindings } from '@core/types';
 import { onDidChange, scanUri, states } from '../services/store';
 
@@ -83,7 +84,7 @@ export function registerImportWarnings(ctx: vscode.ExtensionContext): void {
     const ticket = (tickets.get(key) ?? 0) + 1;
     tickets.set(key, ticket);
     const version = doc.version;
-    const findings = importFindings(doc.getText(), await manifestsFor(doc));
+    const findings = importFindings(doc.getText(), await manifestsFor(doc), npm);
     if (tickets.get(key) !== ticket || doc.isClosed) return; // superseded by a newer run
     results.set(key, { version, findings });
     diagnostics.set(

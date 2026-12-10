@@ -1,9 +1,6 @@
-import { pickAtLeast, suggest } from '../ecosystems/npm/sources/registry';
-import { SKIP_RANGE } from './scan';
-import { satisfies } from '../ecosystems/npm/versions/satisfies';
-import { baseVersion, compare, diffKind, gt, isTagRange, major, prefixOf } from '../ecosystems/npm/versions/semver';
-import { Hit, SEVERITY_RANK, Severity, Vuln } from '../types/index';
-import { DepEntry, Finding, Fix, ScanResult, Settings } from '../types';
+import { ecosystemById } from '../ecosystems';
+import { VersionScheme } from '../ecosystems/adapter';
+import { DepEntry, Finding, Fix, Hit, ScanResult, SEVERITY_RANK, Settings, Severity, Vuln } from '../types';
 
 const LABEL: Record<Severity, string> = { critical: 'CRITICAL', high: 'HIGH', moderate: 'MODERATE', low: 'LOW', unknown: 'UNKNOWN' };
 
@@ -24,9 +21,9 @@ function diagLevel(s: Severity): Finding['level'] {
   return s === 'critical' || s === 'high' ? 'error' : s === 'low' ? 'info' : 'warning';
 }
 
-function maxFixed(vs: Vuln[]): string | undefined {
+function maxFixed(vs: Vuln[], scheme: VersionScheme): string | undefined {
   let m: string | undefined;
-  for (const v of vs) if (v.fixedIn && (!m || gt(v.fixedIn, m))) m = v.fixedIn;
+  for (const v of vs) if (v.fixedIn && (!m || scheme.compare(v.fixedIn, m) > 0)) m = v.fixedIn;
   return m;
 }
 
@@ -38,16 +35,16 @@ function advisoryLines(vs: Vuln[]): string {
 }
 
 /** The affected Allowed versions of a dependency checked with nothing installed, oldest first ("1.0.1, 1.0.2 and 3 more"). */
-function versionList(vs: Vuln[]): string {
-  const all = [...new Set(vs.flatMap((v) => v.affectedAllowed ?? []))].sort(compare);
+function versionList(vs: Vuln[], scheme: VersionScheme): string {
+  const all = [...new Set(vs.flatMap((v) => v.affectedAllowed ?? []))].sort(scheme.compare);
   return all.length > 4 ? `${all.slice(0, 4).join(', ')} and ${all.length - 4} more` : all.join(', ');
 }
 
 /** "p may be vulnerable (…)" for a dependency with nothing installed; names the affected Allowed versions when they were checked and are known. */
-function guessedLead(name: string, range: string, installed: string | undefined, vs: Vuln[]): string {
+function guessedLead(name: string, range: string, installed: string | undefined, vs: Vuln[], scheme: VersionScheme): string {
   // only the Floor version was checked (Allowed versions not known): the version is the one guessed
   if (!vs.some((v) => v.affectedAllowed)) return `${name}@${installed ?? '?'} may be vulnerable (version guessed from ${range})`;
-  const list = versionList(vs);
+  const list = versionList(vs, scheme);
   return `${name} may be vulnerable (version guessed from ${range}${list ? `, which allows affected ${list}` : ''})`;
 }
 
@@ -66,6 +63,9 @@ export function reportable(s: Settings): (v: Vuln) => boolean {
 }
 
 export function buildFindings(r: ScanResult, s: Settings): Finding[] {
+  const eco = ecosystemById(r.ecosystem);
+  const scheme = eco.versions;
+  const { compare } = scheme;
   const out: Finding[] = [];
   const hits = reportedHits(r, s);
   const overrideSection = r.pm.overrideSection;
@@ -73,7 +73,7 @@ export function buildFindings(r: ScanResult, s: Settings): Finding[] {
   for (const e of r.entries) {
     const installed = r.installed.get(e.name);
     const info = r.info.get(e.name);
-    const prefix = prefixOf(e.range);
+    const prefix = scheme.prefixOf(e.range);
     const mine = hits.filter((h) => h.root === e.name);
 
     // --- vulnerabilities in the dependency itself
@@ -81,8 +81,8 @@ export function buildFindings(r: ScanResult, s: Settings): Finding[] {
     let appliedTarget: string | undefined;
     if (direct.length) {
       const worst = top(direct);
-      const need = maxFixed(direct);
-      const target = need ? pickAtLeast(need, installed ?? need, info ?? null) : undefined;
+      const need = maxFixed(direct, scheme);
+      const target = need ? scheme.pickAtLeast(need, installed ?? need, info ?? null) : undefined;
       const fixes: Fix[] = [];
       appliedTarget = target;
       if (target) {
@@ -101,7 +101,7 @@ export function buildFindings(r: ScanResult, s: Settings): Finding[] {
         level: diagLevel(worst.severity),
         code: worst.id,
         url: worst.url,
-        message: (guessed ? `${guessedLead(e.name, e.range, installed, direct)}: ${count}` :`${e.name}@${installed ?? '?'} has ${count}`) + ` (${breakdown(direct)})` +
+        message: (guessed ? `${guessedLead(e.name, e.range, installed, direct, scheme)}: ${count}` :`${e.name}@${installed ?? '?'} has ${count}`) + ` (${breakdown(direct)})` +
           (need ? `. Fixed in ${need}.` : '. No fixed version known.') + '\n' + advisoryLines(direct),
         inline: target ? `⚠ ${direct.length} vuln${direct.length === 1 ? '' : 's'} → ${prefix + target}` : `⚠ ${direct.length} vuln${direct.length === 1 ? '' : 's'}`,
         fixes,
@@ -117,16 +117,16 @@ export function buildFindings(r: ScanResult, s: Settings): Finding[] {
     for (const hs of groups.values()) {
       const vs = [...new Map(hs.map((h) => [h.vuln.id, h.vuln])).values()];
       const worst = top(vs);
-      const need = maxFixed(vs);
+      const need = maxFixed(vs, scheme);
       const p = hs[0].path;
       const fixes: Fix[] = [];
       // A Pin forces every copy of the package. It is not offered when that would drag a copy in another major along, or when the
       // package is also declared directly (npm refuses an override that disagrees with a direct dependency; fix that line instead).
       const others = (r.copies?.get(worst.pkg) ?? []).filter((v) => v !== worst.version);
       const declared = r.entries.some((x) => x.name === worst.pkg) || !!r.rootDeclared?.has(worst.pkg);
-      const pinnable = !!need && !declared && !others.some((v) => major(v) !== major(need));
-      if (need && pinnable) {
-        const range = `^${need}`;
+      const pin = need && !declared && !others.some((v) => scheme.major(v) !== scheme.major(need)) ? eco.pin?.range(need) : undefined;
+      if (pin) {
+        const range = pin;
         fixes.push({
           type: 'addOverride',
           section: overrideSection,
@@ -144,24 +144,24 @@ export function buildFindings(r: ScanResult, s: Settings): Finding[] {
         url: worst.url,
         message: `Transitive: ${worst.pkg}@${worst.version || '?'} (via ${p.join(' › ')}) has ${vs.length} known ${vs.length === 1 ? 'vulnerability' : 'vulnerabilities'} (${breakdown(vs)})` +
           (need ? `. Fixed in ${need}.` : '.') + '\n' + advisoryLines(vs),
-        inline: `⚠ ${worst.pkg} ${vs.length} vuln${vs.length === 1 ? '' : 's'}${pinnable ? ` → ^${need}` : ''}`,
+        inline: `⚠ ${worst.pkg} ${vs.length} vuln${vs.length === 1 ? '' : 's'}${pin ? ` → ${pin}` : ''}`,
         fixes,
       });
     }
 
     // --- node_modules / lockfile out of step with the declared range
-    if (s.checkSync && !s.ignoredPackages.includes(e.name) && !SKIP_RANGE.test(e.range) && !isTagRange(e.range)) {
+    if (s.checkSync && !s.ignoredPackages.includes(e.name) && eco.checkable(e.range) && !scheme.isTag(e.range)) {
       const disk = r.onDisk?.get(e.name);
       const from = r.installedFrom?.get(e.name);
       const locked = from === 'lock' ? installed : undefined;
       const why =
         !r.hasNodeModules || e.section === 'optionalDependencies' ? undefined
         : !disk ? 'is not installed'
-        : !satisfies(disk, e.range) ? `has ${disk} installed, which doesn't satisfy ${e.range}`
-        : locked && !satisfies(locked, e.range) ? `is locked at ${locked}, which doesn't satisfy ${e.range}`
+        : !scheme.satisfies(disk, e.range) ? `has ${disk} installed, which doesn't satisfy ${e.range}`
+        : locked && !scheme.satisfies(locked, e.range) ? `is locked at ${locked}, which doesn't satisfy ${e.range}`
         : locked && locked !== disk ? `has ${disk} in node_modules but ${locked} in the lockfile`
         : undefined;
-      const base = baseVersion(e.range);
+      const base = scheme.floor(e.range);
       if (why) {
         out.push({
           kind: 'unsynced',
@@ -171,7 +171,7 @@ export function buildFindings(r: ScanResult, s: Settings): Finding[] {
           inline: disk ? `⟳ ${disk} installed` : '⟳ not installed',
           fixes: [{ type: 'install', title: `Run \`${r.pm.installCmd}\`` }],
         });
-      } else if (installed && base && (prefix === '^' || prefix === '~') && (from === 'lock' || from === 'node_modules') && gt(installed, base) && satisfies(installed, e.range)) {
+      } else if (installed && base && (prefix === '^' || prefix === '~') && (from === 'lock' || from === 'node_modules') && compare(installed, base) > 0 && scheme.satisfies(installed, e.range)) {
         out.push({
           kind: 'stale',
           entry: e,
@@ -192,9 +192,9 @@ export function buildFindings(r: ScanResult, s: Settings): Finding[] {
     if (dep) {
       out.push({ kind: 'deprecated', entry: e, level: 'warning', message: `${e.name}@${installed} is deprecated: ${dep}`, inline: '⚠ deprecated', fixes: [] });
     }
-    const sug = suggest(installed, info);
+    const sug = scheme.suggest(installed, info);
     if (sug.inMajor && !(appliedTarget && compare(sug.inMajor, appliedTarget) <= 0)) {
-      const kind = diffKind(installed, sug.inMajor)!;
+      const kind = scheme.diffKind(installed, sug.inMajor)!;
       const range = prefix + sug.inMajor;
       out.push({
         kind: 'outdated',

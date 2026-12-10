@@ -1,46 +1,47 @@
 // Line-delimited JSON-RPC over stdio, used by the JetBrains plugin. One request per line: {"id":1,"method":"scan","params":{...}}.
 // Replies are {"id":1,"result":...} or {"id":1,"error":"message"}. Anything else on stdout would corrupt the stream, so logs go to stderr.
+// Each request goes to the Ecosystem adapter of its manifest (`pkgFile`); a request without one means npm.
 import * as path from 'path';
 import * as readline from 'readline';
-import { NpmrcScope } from './ecosystems/npm/sources/npmrc';
-import { bumpTargets, newerVersions } from './ecosystems/npm/versions/bump';
-import { formatReport } from './ecosystems/npm/compat';
+import { formatReport } from './core/compat';
 import { generateUpgradeReport } from './core/report';
-import { compatFor, fixEffect, pinsEffect, latestStable, rangeEdits, replaceAll } from './ecosystems/npm/fixes';
 import { buildFindings } from './core/findings';
-import { addSorted, locateKeys, removeDependency } from './ecosystems/npm/manifest/edit';
 import { importFindings } from './core/imports';
 import { clearOsvCache } from './core/osv';
-import { clearRegistryCache, fetchInfo } from './ecosystems/npm/sources/registry';
-import { changelogBetween, fetchMeta, npmUrl } from './ecosystems/npm/sources/changelog';
 import { scan } from './core/scan';
-import { compare, isStable } from './ecosystems/npm/versions/semver';
-import { DepEntry, Fix, ManifestFindings, PinRequest, RangeUpdate, Settings, ScanResponse, CompatResponse, VersionsResponse, ChangelogResponse, RepoUrlResponse } from './types';
+import { ecosystemFor, ecosystems } from './ecosystems';
+import { RegistryScope } from './ecosystems/adapter';
+import { BumpTargets, DepEntry, Fix, ManifestFindings, PinRequest, RangeUpdate, Settings, ScanResponse, CompatResponse, VersionsResponse, ChangelogResponse, RepoUrlResponse } from './types';
 
 type Params = Record<string, any>;
 
-/** Where a lookup reads .npmrc from: the manifest's folder when the host sends `pkgFile`, trusted only when the host says so. */
-function scopeOf(p: Params): NpmrcScope {
-  return { dir: typeof p.pkgFile === 'string' ? path.dirname(p.pkgFile) : undefined, trusted: p.trusted === true };
+/** The adapter of the request's manifest. */
+const eco = (p: Params) => ecosystemFor(p.pkgFile);
+
+/** Where a lookup reads registry settings from: the manifest's folder when the host sends `pkgFile`, trusted only when the host says so. */
+function scopeOf(p: Params): RegistryScope {
+  return { registry: p.registry, dir: typeof p.pkgFile === 'string' ? path.dirname(p.pkgFile) : undefined, trusted: p.trusted === true };
 }
 
 async function doScan(p: Params): Promise<ScanResponse> {
   const settings = p.settings as Settings;
   const result = await scan(p.text, p.pkgFile, settings);
+  const v = eco(p).versions;
   const info: Record<string, { latest?: string; versions: string[]; deprecated: Record<string, string> }> = {};
-  const bumps: Record<string, ReturnType<typeof bumpTargets>> = {};
+  const bumps: Record<string, BumpTargets> = {};
   /** stable versions newer than the installed one, newest first: hosts never compare versions themselves */
   const newer: Record<string, string[]> = {};
   for (const [name, i] of result.info) {
     // manifests are large and only needed server-side
-    info[name] = { latest: i.latest, versions: i.versions.filter(isStable).sort((a, b) => compare(b, a)).slice(0, 80), deprecated: i.deprecated };
+    info[name] = { latest: i.latest, versions: i.versions.filter(v.isStable).sort((a, b) => v.compare(b, a)).slice(0, 80), deprecated: i.deprecated };
     const installed = result.installed.get(name);
     if (installed) {
-      bumps[name] = bumpTargets(installed, i.versions);
-      newer[name] = newerVersions(installed, i.versions).slice(0, 80);
+      bumps[name] = v.bumpTargets(installed, i.versions);
+      newer[name] = v.newerVersions(installed, i.versions).slice(0, 80);
     }
   }
   return {
+    ecosystem: result.ecosystem,
     entries: result.entries,
     installed: Object.fromEntries(result.installed),
     findings: buildFindings(result, settings),
@@ -61,31 +62,36 @@ async function doUpgradeReport(p: Params) {
 }
 
 async function doCompat(p: Params): Promise<CompatResponse> {
-  const info = await fetchInfo(p.name, p.registry, scopeOf(p));
+  const e = eco(p);
+  const info = await e.fetchInfo(p.name, scopeOf(p));
   if (!info) throw new Error(`Could not read ${p.name} from the registry.`);
   const installed = new Map<string, string>(Object.entries(p.installed ?? {}));
-  const report = await compatFor({ text: p.text, pkgFile: p.pkgFile, name: p.name, target: p.target, info, registry: p.registry, trusted: p.trusted, installed });
+  const report = await e.compat({ text: p.text, pkgFile: p.pkgFile, name: p.name, target: p.target, info, registry: p.registry, trusted: p.trusted, installed });
   return { ...report, text: formatReport(p.name, installed.get(p.name), p.target, report) };
 }
 
 async function doVersions(p: Params): Promise<VersionsResponse | null> {
-  const info = await fetchInfo(p.name, p.registry, scopeOf(p));
+  const e = eco(p);
+  const v = e.versions;
+  const info = await e.fetchInfo(p.name, scopeOf(p));
   if (!info) return null;
-  return { latest: latestStable(info), versions: info.versions.filter(isStable).sort((a, b) => compare(b, a)).slice(0, 80), deprecated: info.deprecated };
+  return { latest: v.latestStable(info), versions: info.versions.filter(v.isStable).sort((a, b) => v.compare(b, a)).slice(0, 80), deprecated: info.deprecated };
 }
 
 async function doChangelog(p: Params): Promise<ChangelogResponse> {
-  const meta = await fetchMeta(p.name, p.registry, scopeOf(p));
-  if (!meta?.repo) return { url: npmUrl(p.name) };
+  const e = eco(p);
+  const meta = await e.fetchMeta(p.name, scopeOf(p));
+  if (!meta?.repo) return { url: e.packageUrl(p.name) };
   const releases = meta.repo.host === 'github' ? `${meta.repo.url}/releases` : meta.repo.url;
-  const res = await changelogBetween(p.name, meta.repo, p.from, p.to);
+  const res = await e.changelogBetween(p.name, meta.repo, p.from, p.to);
   return res ? { source: res.source, markdown: res.markdown, url: releases } : { url: releases };
 }
 
 async function doRepoUrl(p: Params): Promise<RepoUrlResponse> {
-  const meta = await fetchMeta(p.name, p.registry, scopeOf(p));
+  const e = eco(p);
+  const meta = await e.fetchMeta(p.name, scopeOf(p));
   const url = meta?.repo ? (meta.repo.directory && meta.repo.host === 'github' ? `${meta.repo.url}/tree/HEAD/${meta.repo.directory}` : meta.repo.url) : meta?.homepage;
-  return { url: url ?? null, npm: npmUrl(p.name) };
+  return { url: url ?? null, npm: e.packageUrl(p.name) };
 }
 
 const methods: Record<string, (p: Params) => unknown | Promise<unknown>> = {
@@ -96,16 +102,20 @@ const methods: Record<string, (p: Params) => unknown | Promise<unknown>> = {
   versions: doVersions,
   changelog: doChangelog,
   repoUrl: doRepoUrl,
-  rangeEdits: (p) => rangeEdits(p.text, p.updates as RangeUpdate[]),
-  addDependencyEdits: (p) => [replaceAll(p.text, addSorted(p.text, p.section, p.name, p.range))],
-  removeDependencyEdits: (p) => [replaceAll(p.text, removeDependency(p.text, p.name))],
-  scriptLocations: (p) => locateKeys(p.text, 'scripts'),
-  fixEffect: (p) => fixEffect(p.text, p.entry as DepEntry, p.fix as Fix, p.pkgFile),
-  pinsEffect: (p) => pinsEffect(p.text, p.pins as PinRequest[], p.pkgFile),
-  importFindings: (p) => importFindings(p.text, p.manifests as ManifestFindings[]),
+  rangeEdits: (p) => eco(p).rangeEdits(p.text, p.updates as RangeUpdate[]),
+  addDependencyEdits: (p) => eco(p).addDependency(p.text, p.section, p.name, p.range),
+  removeDependencyEdits: (p) => eco(p).removeDependency(p.text, p.name),
+  scriptLocations: (p) => eco(p).scriptLocations?.(p.text) ?? [],
+  fixEffect: (p) => eco(p).fixEffect(p.text, p.entry as DepEntry, p.fix as Fix, p.pkgFile),
+  pinsEffect: (p) => {
+    const pin = eco(p).pin;
+    if (!pin) throw new Error(`${eco(p).id} has no Pin`);
+    return pin.effect(p.text, p.pins as PinRequest[], p.pkgFile);
+  },
+  importFindings: (p) => importFindings(p.text, p.manifests as ManifestFindings[], eco(p)),
   clearCache: () => {
     clearOsvCache();
-    clearRegistryCache();
+    for (const e of ecosystems()) e.clearCache();
     return true;
   },
 };

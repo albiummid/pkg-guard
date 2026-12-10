@@ -1,5 +1,10 @@
-import { compare } from '../ecosystems/npm/versions/semver';
-import { Severity, Vuln } from '../types/index';
+import { pool } from './pool';
+import { EcosystemAdapter } from '../ecosystems/adapter';
+import { Severity, Vuln } from '../types';
+
+/** What the OSV client needs from an Ecosystem adapter: its OSV ecosystem name and how it orders versions. */
+export type OsvEcosystem = Pick<EcosystemAdapter, 'id'> & { versions: Pick<EcosystemAdapter['versions'], 'compare'> };
+type Compare = OsvEcosystem['versions']['compare'];
 
 const OSV = 'https://api.osv.dev/v1';
 const TTL = 6 * 60 * 60 * 1000;
@@ -81,7 +86,7 @@ const eventVersion = (ev: any): string | undefined => ev.introduced ?? ev.fixed 
  * looked at). `inRange` when a range covers it; `fixed` is the event that closes the interval it is in, when that is a "fixed"
  * (none when the interval is open or closed by "last_affected").
  */
-function rangeMatch(affected: any[] | undefined, name: string, version: string): { inRange: boolean; fixed?: string } {
+function rangeMatch(affected: any[] | undefined, name: string, version: string, compare: Compare): { inRange: boolean; fixed?: string } {
   let inRange = false;
   for (const a of affected ?? []) {
     if (a.package?.name !== name) continue;
@@ -110,37 +115,28 @@ function rangeMatch(affected: any[] | undefined, name: string, version: string):
 }
 
 /** The "fixed" version closing the affected range that contains `version`; undefined when that range has none (open, or "last_affected"). */
-export function fixedFor(affected: any[] | undefined, name: string, version: string): string | undefined {
-  return rangeMatch(affected, name, version).fixed;
+export function fixedFor(affected: any[] | undefined, name: string, version: string, compare: Compare): string | undefined {
+  return rangeMatch(affected, name, version, compare).fixed;
 }
 
 /** True when an OSV `affected` list covers `version` of `name`, through its explicit versions or its SEMVER / ECOSYSTEM ranges. */
-export function isAffected(affected: any[] | undefined, name: string, version: string): boolean {
+export function isAffected(affected: any[] | undefined, name: string, version: string, compare: Compare): boolean {
   if ((affected ?? []).some((a) => a.package?.name === name && Array.isArray(a.versions) && a.versions.includes(version))) return true;
-  return rangeMatch(affected, name, version).inRange;
+  return rangeMatch(affected, name, version, compare).inRange;
 }
 
-export function toVuln(d: any, pkg: string, version: string): Vuln {
+export function toVuln(d: any, pkg: string, version: string, compare: Compare): Vuln {
   const id: string = d.id;
   return {
     id,
     url: id.startsWith('GHSA-') ? `https://github.com/advisories/${id}` : `https://osv.dev/vulnerability/${id}`,
     summary: d.summary ?? d.details?.split('\n')[0] ?? id,
     severity: severityOf(d),
-    fixedIn: fixedFor(d.affected, pkg, version),
+    fixedIn: fixedFor(d.affected, pkg, version, compare),
     aliases: Array.isArray(d.aliases) && d.aliases.length ? d.aliases.map(String) : undefined,
     pkg,
     version,
   };
-}
-
-async function pool<T>(items: T[], n: number, fn: (x: T) => Promise<void>): Promise<void> {
-  let i = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(n, items.length) }, async () => {
-      while (i < items.length) await fn(items[i++]);
-    }),
-  );
 }
 
 async function post(url: string, body: unknown): Promise<any> {
@@ -162,11 +158,11 @@ export type Pkg = { name: string; version: string; allowed?: string[] };
 /** Key of the result: the version checked (the Floor version when `allowed` is set). */
 const keyOf = (p: Pkg) => `${p.name}@${p.version}`;
 /** Key of the OSV query and its cached ids; the query with no version is shared by every range of the package. */
-const queryOf = (p: Pkg) => (p.allowed ? `${p.name}@` : keyOf(p));
+const queryKey = (eco: OsvEcosystem, p: Pkg) => `${eco.id}:${p.allowed ? `${p.name}@` : keyOf(p)}`;
 
 /** Asks OSV for the advisory ids of one chunk of packages, following result pages. Throws when OSV fails. */
-async function fetchIds(chunk: Pkg[]): Promise<void> {
-  const query = (p: Pkg, page_token?: string) => ({ package: { name: p.name, ecosystem: 'npm' }, ...(p.allowed ? {} : { version: p.version }), ...(page_token ? { page_token } : {}) });
+async function fetchIds(eco: OsvEcosystem, chunk: Pkg[]): Promise<void> {
+  const query = (p: Pkg, page_token?: string) => ({ package: { name: p.name, ecosystem: eco.id }, ...(p.allowed ? {} : { version: p.version }), ...(page_token ? { page_token } : {}) });
   const res = await post(`${OSV}/querybatch`, { queries: chunk.map((p) => query(p)) });
   for (let k = 0; k < chunk.length; k++) {
     const ids: string[] = (res.results?.[k]?.vulns ?? []).map((v: any) => v.id as string);
@@ -176,7 +172,7 @@ async function fetchIds(chunk: Pkg[]): Promise<void> {
       ids.push(...(next.results?.[0]?.vulns ?? []).map((v: any) => v.id as string));
       token = next.results?.[0]?.next_page_token;
     }
-    idCache.set(queryOf(chunk[k]), { t: Date.now(), ids });
+    idCache.set(queryKey(eco, chunk[k]), { t: Date.now(), ids });
   }
 }
 
@@ -204,28 +200,31 @@ function fetchDetail(id: string): Promise<void> {
  * Without details (`d` is only `{ id }`) the affected versions cannot be named: the Advisory is reported anyway, with an empty
  * `affectedAllowed`, no fixed version, and the severity its id alone gives (unknown, or critical for malware).
  */
-function allowedVuln(d: any, p: Pkg): Vuln | undefined {
-  if (!d.affected) return { ...toVuln(d, p.name, p.version), fixedIn: undefined, affectedAllowed: [] };
-  const hit = (p.allowed ?? []).filter((v) => isAffected(d.affected, p.name, v)).sort(compare);
+function allowedVuln(d: any, p: Pkg, compare: Compare): Vuln | undefined {
+  if (!d.affected) return { ...toVuln(d, p.name, p.version, compare), fixedIn: undefined, affectedAllowed: [] };
+  const hit = (p.allowed ?? []).filter((v) => isAffected(d.affected, p.name, v, compare)).sort(compare);
   if (!hit.length) return undefined;
   let fixedIn: string | undefined;
   let open = false;
   for (const v of hit) {
-    const m = rangeMatch(d.affected, p.name, v);
+    const m = rangeMatch(d.affected, p.name, v, compare);
     if (!m.inRange) continue;
     if (!m.fixed) open = true;
     else if (!fixedIn || compare(m.fixed, fixedIn) > 0) fixedIn = m.fixed;
   }
   if (open || (fixedIn && compare(fixedIn, hit[hit.length - 1]) <= 0)) fixedIn = undefined;
-  return { ...toVuln(d, p.name, p.version), fixedIn, affectedAllowed: hit };
+  return { ...toVuln(d, p.name, p.version, compare), fixedIn, affectedAllowed: hit };
 }
 
 /**
  * Throws when OSV is unreachable so the caller can fall back to an audit CLI. Keys are "name@version". A package with `allowed`
  * costs the same one query as any other, plus the details of each of its Advisories (cached). An Advisory whose details could
- * not be fetched is still reported, by its id alone; the failure is not cached, so a later scan fetches them again.
+ * not be fetched is still reported, by its id alone; the failure is not cached, so a later scan fetches them again. The packages
+ * all belong to the ecosystem `eco`, whose id is the OSV ecosystem name.
  */
-export async function osvQuery(pkgs: Pkg[]): Promise<Map<string, Vuln[]>> {
+export async function osvQuery(pkgs: Pkg[], eco: OsvEcosystem): Promise<Map<string, Vuln[]>> {
+  const queryOf = (p: Pkg) => queryKey(eco, p);
+  const compare = eco.versions.compare;
   const unique = [...new Map(pkgs.filter((p) => p.version).map((p) => [keyOf(p), p])).values()];
   const queries = [...new Map(unique.map((p) => [queryOf(p), p])).values()];
   const now = Date.now();
@@ -242,7 +241,7 @@ export async function osvQuery(pkgs: Pkg[]): Promise<Map<string, Vuln[]>> {
   }
   for (let i = 0; i < toFetch.length; i += 1000) {
     const chunk = toFetch.slice(i, i + 1000);
-    const p = fetchIds(chunk);
+    const p = fetchIds(eco, chunk);
     for (const c of chunk) idInflight.set(queryOf(c), p);
     const done = () => chunk.forEach((c) => idInflight.delete(queryOf(c)));
     void p.then(done, done);
@@ -260,7 +259,7 @@ export async function osvQuery(pkgs: Pkg[]): Promise<Map<string, Vuln[]>> {
     for (const id of idCache.get(queryOf(p))?.ids ?? []) {
       const d = detailCache.get(id) ?? { id };
       if (d.withdrawn) continue;
-      const v = p.allowed ? allowedVuln(d, p) : toVuln(d, p.name, p.version);
+      const v = p.allowed ? allowedVuln(d, p, compare) : toVuln(d, p.name, p.version, compare);
       if (v) list.push(v);
     }
     if (list.length) out.set(keyOf(p), list);

@@ -87,3 +87,14 @@ export function isStable(v: string): boolean {
   const p = parse(v);
   return !!p && !p.pre;
 }
+
+/** Lowest version a range allows, for the simple forms ("^1.2.3", ">=1.2.3 <2", "^1 || ^2"); null when it can't be told. */
+export function lowestOf(range: string): string | null {
+  let lo: string | null = null;
+  for (const alt of range.split('||')) {
+    const v = baseVersion(alt.trim().split(/\s+/)[0] ?? '');
+    if (!v) return null;
+    if (!lo || compare(v, lo) < 0) lo = v;
+  }
+  return lo;
+}

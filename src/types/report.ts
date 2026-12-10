@@ -56,6 +56,8 @@ export interface DeprecatedRow {
 
 export interface UpgradeReport {
   title: string;
+  /** the Ecosystem of the scanned manifest (see ScanResult.ecosystem) */
+  ecosystem: string;
   pm: PackageManager['name'];
   rows: ReportRow[];
   /** every Vulnerability the scan's Findings report, one row per package@version */

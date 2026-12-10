@@ -6,7 +6,7 @@ import { addToSection, locateDeps } from './manifest/packageJson';
 import { detectPm } from './manifest/packageManager';
 import { fetchInfo } from './sources/registry';
 import { satisfies } from './versions/satisfies';
-import { readInstalledPkg } from '../../core/scan';
+import { readInstalledPkg } from './project';
 import { baseVersion, gt, isStable, prefixOf } from './versions/semver';
 import { CompatContext, CompatReport, DepEntry, Dependent, Fix, FixEffect, PinRequest, RangeUpdate, RegistryInfo, TextEdit } from '../../types';
 

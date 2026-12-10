@@ -5,6 +5,7 @@ import { locateImports, packageName } from '../ecosystems/npm/imports/locate';
 import { locateDeps } from '../ecosystems/npm/manifest/packageJson';
 import { handle } from '../server';
 import { Finding, ManifestFindings } from '../types';
+import { npm } from '../ecosystems/npm';
 
 test('packageName: bare, scoped and subpath specifiers; skips paths, protocols and aliases', () => {
   assert.equal(packageName('lodash'), 'lodash');
@@ -62,7 +63,7 @@ test('importFindings: vulnerability findings only, nearest manifest that declare
   ]);
   const ws = manifest(WS, []);
   const src = "import _ from 'lodash';\nimport qs from 'qs';\nimport { z } from 'zod';\n";
-  const out = importFindings(src, [ws, root]);
+  const out = importFindings(src, [ws, root], npm);
   assert.equal(out.length, 1); // lodash resolves to the clean workspace copy, zod is only outdated
   assert.equal(out[0].ref.name, 'qs');
   assert.equal(out[0].level, 'error');
@@ -70,7 +71,7 @@ test('importFindings: vulnerability findings only, nearest manifest that declare
   assert.equal(out[0].inline, '⚠ 2 vulns  ⚠ 1 vulnerable transitive dep');
   assert.equal(out[0].code, 'GHSA-2');
 
-  assert.deepEqual(importFindings(src, [root]).map((f) => f.ref.name), ['lodash', 'qs']);
+  assert.deepEqual(importFindings(src, [root], npm).map((f) => f.ref.name), ['lodash', 'qs']);
 });
 
 test('server: importFindings', async () => {

@@ -1,6 +1,6 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { formatReport } from '@core/ecosystems/npm/compat';
+import { formatReport } from '@core/core/compat';
 import { BumpKind, CompatReport, RangeUpdate, RegistryInfo } from '@core/types';
 import { compatFor, latestStable, pinTarget, rangeEdits } from '@core/ecosystems/npm/fixes';
 import { install, offerInstall, runScript } from '../services/install';

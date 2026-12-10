@@ -2,7 +2,8 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { attribute, parseNpmAudit, parseYarnAudit } from '../ecosystems/npm/sources/audit';
+import { parseNpmAudit, parseYarnAudit } from '../ecosystems/npm/sources/audit';
+import { attribute } from '../core/attribute';
 import { buildFindings } from '../core/findings';
 import { buildBunGraph, buildNpmGraph, buildYarnGraph, lockRequests, npmLockRequests } from '../ecosystems/npm/sources/lockfile';
 import { fixedFor } from '../core/osv';
@@ -173,9 +174,9 @@ test('npm lock graph skips workspace members instead of producing nameless packa
 
 test('fixedFor picks the fix of the range containing the version', () => {
   const affected = [{ package: { name: 'm' }, ranges: [{ type: 'SEMVER', events: [{ introduced: '0' }, { fixed: '1.5.0' }, { introduced: '2.0.0' }, { fixed: '2.3.0' }] }] }];
-  assert.equal(fixedFor(affected, 'm', '1.2.0'), '1.5.0');
-  assert.equal(fixedFor(affected, 'm', '2.1.0'), '2.3.0');
-  assert.equal(fixedFor(affected, 'm', '3.0.0'), undefined);
+  assert.equal(fixedFor(affected, 'm', '1.2.0', compare), '1.5.0');
+  assert.equal(fixedFor(affected, 'm', '2.1.0', compare), '2.3.0');
+  assert.equal(fixedFor(affected, 'm', '3.0.0', compare), undefined);
 });
 
 test('registry suggestions stay in major, flag next major, and pick fixes in the right major', () => {
@@ -198,6 +199,7 @@ test('yarn/npm audit output parsing', () => {
 test('buildFindings: direct vuln gets an update fix, transitive gets an override, outdated is informational', () => {
   const entries = locateDeps(PKG);
   const result: ScanResult = {
+    ecosystem: 'npm',
     entries,
     installed: new Map([['lodash', '4.17.21'], ['@nestjs/core', '11.0.0']]),
     hits: [
@@ -256,6 +258,7 @@ const SYNC_PKG = `{
 
 function syncScan(over: Partial<ScanResult> = {}): ScanResult {
   return {
+    ecosystem: 'npm',
     entries: locateDeps(SYNC_PKG),
     installed: new Map([['lodash', '4.17.21'], ['exact', '4.17.15'], ['same', '1.0.0'], ['guessed', '2.1.0'], ['missing', '1.0.0'], ['old', '4.1.0'], ['drift', '1.2.0']]),
     installedFrom: new Map([['lodash', 'lock'], ['exact', 'lock'], ['same', 'node_modules'], ['guessed', 'floor'], ['missing', 'lock'], ['old', 'lock'], ['drift', 'lock']]),

@@ -8,6 +8,7 @@ import { clearRegistryCache, fetchInfo } from '../ecosystems/npm/sources/registr
 import { fetchMeta } from '../ecosystems/npm/sources/changelog';
 import { resolveRegistry } from '../ecosystems/npm/sources/npmrc';
 import { osvQuery } from '../core/osv';
+import { npm } from '../ecosystems/npm';
 
 const PUBLIC = 'https://registry.npmjs.org';
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
@@ -62,7 +63,7 @@ test('npmrc: credentials never reach OSV.dev or a registry they do not belong to
   await withNpmrc('//other.example/:_authToken=other\n@corp:registry=https://npm.corp.example/\n//npm.corp.example/:_auth=dTpw\n', '', async (dir) => {
     const seen: { url: string; auth?: string }[] = [];
     await withFetch((url, init) => { seen.push({ url, auth: init?.headers?.authorization }); return json({ results: [] }); }, async () => {
-      await osvQuery([{ name: 'a', version: '1.0.0' }]);
+      await osvQuery([{ name: 'a', version: '1.0.0' }], npm);
       await fetchInfo('plain', PUBLIC, { dir, trusted: true });
       await fetchInfo('@corp/x', PUBLIC, { dir, trusted: true });
     });

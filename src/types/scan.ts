@@ -19,6 +19,8 @@ export interface Settings {
 }
 
 export interface ScanResult {
+  /** id of the Ecosystem adapter that scanned the manifest, which is also its OSV ecosystem name (`npm`) */
+  ecosystem: string;
   entries: DepEntry[];
   installed: Map<string, string>;
   /** where each installed version came from; floor = guessed from the range */
