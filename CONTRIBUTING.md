@@ -26,7 +26,7 @@ Incorrect or missing advisories come from [OSV.dev](https://osv.dev), so report 
 | `platforms/vscode/` | VS Code extension (UI only; calls into `src/`). |
 | `platforms/jetbrains/` | JetBrains plugin in Kotlin (UI only; talks to the sidecar). |
 
-Inside `src/`, code is grouped by role: `types/`, `versions/`, `manifest/`, `sources/`, `analysis/`, plus `server.ts` and `test/`. Keep the dependency direction in mind: `sources/` and `analysis/` may import from `types/`, `versions/` and `manifest/`, never the reverse. See the layout section of [README.md](README.md).
+Inside `src/`, code is grouped by role: `types/`, `core/` (ecosystem-neutral), `ecosystems/` (the Ecosystem adapter interface, the ecosystem registry, and one folder per adapter, such as `ecosystems/npm/`), plus `server.ts` and `test/`. Keep the dependency direction in mind: `core/` imports an ecosystem only through `ecosystems/index.ts` and `ecosystems/adapter.ts` (`src/test/ecosystems.test.ts` checks this); an adapter may import from `core/` and `types/`. See the layout section of [README.md](README.md).
 
 The TypeScript types in `src/types/` (replies the plugin reads are in `src/types/protocol.ts`) are the source of truth for the JSON the sidecar returns. If you add or change a sidecar method, change those types, then update the Kotlin mirror in `platforms/jetbrains/src/main/kotlin/dev/pkgguard/Model.kt` to match. `src/test/protocol.test.ts` (part of `pnpm cli core test`, so part of CI) parses both and fails with the differing fields when a name, type or optionality disagrees; a Kotlin class named differently from its TypeScript type, or a TypeScript field the plugin ignores on purpose, is listed at the top of that test.
 

@@ -44,13 +44,13 @@ A new IDE or language gets its own folder under `platforms/` and reuses `src/`.
 
 | Folder | Purpose |
 |---|---|
-| `types/` | Shared type definitions, one file per domain |
-| `versions/` | Semver, range matching and bump targets (pure, no I/O) |
-| `manifest/` | package.json parsing and editing, package-manager detection |
-| `sources/` | npm registry, changelog, OSV, audit output and lockfile graphs |
-| `analysis/` | Scan, findings, compatibility, fixes and the upgrade report |
-| `imports/` | Locating package imports in JS/TS source and matching them to findings |
+| `types/` | Shared type definitions, one file per domain; the sidecar's protocol types |
+| `core/` | Ecosystem-neutral logic: the scan pipeline, Findings and Levels, Suppressions, Needs attention, the upgrade report, the scan ledger, the OSV client and import warnings |
+| `ecosystems/` | The Ecosystem adapter interface (`adapter.ts`) and the ecosystem registry (`index.ts`), which lists every adapter with its `preview` or `stable` status |
+| `ecosystems/npm/` | The npm adapter: package.json parsing and editing, lockfiles, node_modules, the npm registry and `.npmrc`, semver, Pins, Syncs, compatibility rules and the JS/TS import locator |
 | `test/` | Unit tests |
+
+The core reaches an ecosystem only through the registry and the adapter interface; adapters may use the core.
 
 - `src/server.ts` is a Node sidecar speaking line-delimited JSON-RPC over stdin/stdout (`scan`, `fixEffect`, `rangeEdits`, `importFindings`, `compat`, `changelog`, `repoUrl`, `clearCache`). A new IDE or language integration only needs to spawn it and speak this protocol.
 - `pnpm cli core build:server` writes the bundled sidecar to `dist/sidecar/server.js`; `pnpm cli core test` runs the unit tests.
