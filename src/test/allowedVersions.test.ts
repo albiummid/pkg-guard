@@ -4,10 +4,10 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { buildFindings } from '../analysis/findings';
-import { scan } from '../analysis/scan';
-import { clearOsvCache, fixedFor, isAffected } from '../sources/osv';
-import { clearRegistryCache } from '../sources/registry';
+import { buildFindings } from '../core/findings';
+import { scan } from '../core/scan';
+import { clearOsvCache, fixedFor, isAffected } from '../core/osv';
+import { clearRegistryCache } from '../ecosystems/npm/sources/registry';
 import { Settings } from '../types';
 
 const settings: Settings = {

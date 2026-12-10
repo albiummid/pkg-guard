@@ -2,13 +2,13 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { attribute, parseNpmAudit, parseYarnAudit } from '../sources/audit';
-import { buildFindings } from '../analysis/findings';
-import { buildBunGraph, buildNpmGraph, buildYarnGraph, lockRequests, npmLockRequests } from '../sources/lockfile';
-import { fixedFor } from '../sources/osv';
-import { addToSection, locateDeps } from '../manifest/packageJson';
-import { pickAtLeast, suggest } from '../sources/registry';
-import { baseVersion, compare, diffKind, prefixOf } from '../versions/semver';
+import { attribute, parseNpmAudit, parseYarnAudit } from '../ecosystems/npm/sources/audit';
+import { buildFindings } from '../core/findings';
+import { buildBunGraph, buildNpmGraph, buildYarnGraph, lockRequests, npmLockRequests } from '../ecosystems/npm/sources/lockfile';
+import { fixedFor } from '../core/osv';
+import { addToSection, locateDeps } from '../ecosystems/npm/manifest/packageJson';
+import { pickAtLeast, suggest } from '../ecosystems/npm/sources/registry';
+import { baseVersion, compare, diffKind, prefixOf } from '../ecosystems/npm/versions/semver';
 import { Vuln } from '../types/index';
 import { ScanResult, Settings } from '../types';
 
@@ -226,7 +226,7 @@ test('detectPm: lockfile, packageManager field, fallback; override section per m
   const fs = require('node:fs') as typeof import('node:fs');
   const os = require('node:os') as typeof import('node:os');
   const path = require('node:path') as typeof import('node:path');
-  const { detectPm } = require('../manifest/packageManager') as typeof import('../manifest/packageManager');
+  const { detectPm } = require('../ecosystems/npm/manifest/packageManager') as typeof import('../ecosystems/npm/manifest/packageManager');
   const mk = (file?: string) => {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), 'pg-'));
     if (file) fs.writeFileSync(path.join(d, file), '');
@@ -287,7 +287,7 @@ test('buildFindings: out-of-sync install offers to run the package manager', () 
 });
 
 test('fixEffect: install fix maps to an install effect', () => {
-  const { fixEffect } = require('../analysis/fixes') as typeof import('../analysis/fixes');
+  const { fixEffect } = require('../ecosystems/npm/fixes') as typeof import('../ecosystems/npm/fixes');
   const e = locateDeps(SYNC_PKG)[0];
   assert.deepEqual(fixEffect(SYNC_PKG, e, { type: 'install', title: 'x' }), { type: 'install' });
 });
@@ -296,7 +296,7 @@ test('scan: records node_modules versions and where each installed version came 
   const fs = require('node:fs') as typeof import('node:fs');
   const os = require('node:os') as typeof import('node:os');
   const path = require('node:path') as typeof import('node:path');
-  const { scan } = require('../analysis/scan') as typeof import('../analysis/scan');
+  const { scan } = require('../core/scan') as typeof import('../core/scan');
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'pg-'));
   fs.mkdirSync(path.join(d, 'node_modules', 'a'), { recursive: true });
   fs.writeFileSync(path.join(d, 'node_modules', 'a', 'package.json'), '{"version":"1.3.0"}');

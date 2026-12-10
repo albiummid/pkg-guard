@@ -1,4 +1,4 @@
-import { compare } from '../versions/semver';
+import { compare } from '../ecosystems/npm/versions/semver';
 import { Severity, Vuln } from '../types/index';
 
 const OSV = 'https://api.osv.dev/v1';

@@ -1,11 +1,11 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { buildFindings } from '@core/analysis/findings';
+import { buildFindings } from '@core/core/findings';
 import { Finding, ScanResult, Settings } from '@core/types';
-import { scan } from '@core/analysis/scan';
-import { NpmrcScope } from '@core/sources/npmrc';
-import { createScanLedger, pruneMissing } from '@core/analysis/scanLedger';
+import { scan } from '@core/core/scan';
+import { NpmrcScope } from '@core/ecosystems/npm/sources/npmrc';
+import { createScanLedger, pruneMissing } from '@core/core/scanLedger';
 
 export interface State {
   /** document version the scan was made from; -1 when scanned from disk */

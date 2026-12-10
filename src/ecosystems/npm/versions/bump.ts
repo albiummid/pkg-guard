@@ -1,5 +1,5 @@
 import { compare, isStable, parse } from './semver';
-import { BumpTargets } from '../types';
+import { BumpTargets } from '../../../types';
 
 function newest(vs: string[]): string | undefined {
   return vs.reduce<string | undefined>((a, b) => (!a || compare(b, a) > 0 ? b : a), undefined);

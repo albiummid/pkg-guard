@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fixEffect, rangeEdits, replaceAll } from '../analysis/fixes';
-import { locateDeps } from '../manifest/packageJson';
+import { fixEffect, rangeEdits, replaceAll } from '../ecosystems/npm/fixes';
+import { locateDeps } from '../ecosystems/npm/manifest/packageJson';
 import { handle } from '../server';
 
 const PKG = '{\n  "dependencies": {\n    "left-pad": "^1.0.0",\n    "zod": "3.1.0"\n  }\n}\n';

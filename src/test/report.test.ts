@@ -1,7 +1,7 @@
 import * as assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildFindings } from '../analysis/findings';
-import { buildUpgradeReport, compatKey, formatUpgradeReport } from '../analysis/report';
+import { buildFindings } from '../core/findings';
+import { buildUpgradeReport, compatKey, formatUpgradeReport } from '../core/report';
 import { CompatMap, CompatReport, Finding, Hit, Manifest, RegistryInfo, ScanResult, Settings, Severity } from '../types';
 import { OverrideAudit } from '../types/overrides';
 

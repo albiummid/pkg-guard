@@ -1,5 +1,5 @@
 import { compare, parse } from '../versions/semver';
-import { PackageMeta, RepoRef } from '../types';
+import { PackageMeta, RepoRef } from '../../../types';
 import { NpmrcScope, resolveRegistry } from './npmrc';
 
 /** Turns package.json `repository` values (string, object, git+https, git://, github: shorthand, ssh) into a browsable URL. */

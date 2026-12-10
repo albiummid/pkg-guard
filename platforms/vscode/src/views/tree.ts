@@ -1,12 +1,12 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { attentionSummary, needsAttention } from '@core/analysis/findings';
-import { bumpTargets } from '@core/versions/bump';
+import { attentionSummary, needsAttention } from '@core/core/findings';
+import { bumpTargets } from '@core/ecosystems/npm/versions/bump';
 import { BumpKind, BumpTargets, Finding, Section } from '@core/types';
-import { compare } from '@core/versions/semver';
-import { locateDeps } from '@core/manifest/packageJson';
-import { locateKeys } from '@core/manifest/edit';
-import { baseVersion } from '@core/versions/semver';
+import { compare } from '@core/ecosystems/npm/versions/semver';
+import { locateDeps } from '@core/ecosystems/npm/manifest/packageJson';
+import { locateKeys } from '@core/ecosystems/npm/manifest/edit';
+import { baseVersion } from '@core/ecosystems/npm/versions/semver';
 import { failures, findProjects, onDidChange, readText, scanUri, states } from '../services/store';
 
 export interface ProjectNode { kind: 'project'; uri: vscode.Uri; name: string; duplicate: boolean; solo: boolean }

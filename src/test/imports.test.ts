@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { importFindings } from '../imports/findings';
-import { locateImports, packageName } from '../imports/locate';
-import { locateDeps } from '../manifest/packageJson';
+import { importFindings } from '../core/imports';
+import { locateImports, packageName } from '../ecosystems/npm/imports/locate';
+import { locateDeps } from '../ecosystems/npm/manifest/packageJson';
 import { handle } from '../server';
 import { Finding, ManifestFindings } from '../types';
 

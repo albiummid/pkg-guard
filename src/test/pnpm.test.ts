@@ -4,10 +4,10 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { attribute } from '../sources/audit';
-import { buildPnpmGraph } from '../sources/pnpmLock';
-import { pinTarget } from '../analysis/fixes';
-import { scan } from '../analysis/scan';
+import { attribute } from '../ecosystems/npm/sources/audit';
+import { buildPnpmGraph } from '../ecosystems/npm/sources/pnpmLock';
+import { pinTarget } from '../ecosystems/npm/fixes';
+import { scan } from '../core/scan';
 import { Settings } from '../types';
 import { Vuln } from '../types/index';
 

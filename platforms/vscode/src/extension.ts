@@ -1,12 +1,12 @@
 import * as vscode from 'vscode';
 import { registerCommands } from './commands/commands';
-import { fixEffect } from '@core/analysis/fixes';
-import { buildFindings } from '@core/analysis/findings';
+import { fixEffect } from '@core/ecosystems/npm/fixes';
+import { buildFindings } from '@core/core/findings';
 import { Finding, Fix, ScanResult } from '@core/types';
 import { install, offerInstall } from './services/install';
-import { clearOsvCache } from '@core/sources/osv';
-import { clearRegistryCache } from '@core/sources/registry';
-import { scan } from '@core/analysis/scan';
+import { clearOsvCache } from '@core/core/osv';
+import { clearRegistryCache } from '@core/ecosystems/npm/sources/registry';
+import { scan } from '@core/core/scan';
 import { beginScan, cancelScans, commitScan, findProjects, onDidChange, output, pruneStates, scanUri, settings, states } from './services/store';
 import { PackagesTree } from './views/tree';
 import { registerImportWarnings } from './views/imports';

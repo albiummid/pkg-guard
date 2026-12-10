@@ -4,10 +4,10 @@ import * as fs from 'fs';
 import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
-import { clearRegistryCache, fetchInfo } from '../sources/registry';
-import { fetchMeta } from '../sources/changelog';
-import { resolveRegistry } from '../sources/npmrc';
-import { osvQuery } from '../sources/osv';
+import { clearRegistryCache, fetchInfo } from '../ecosystems/npm/sources/registry';
+import { fetchMeta } from '../ecosystems/npm/sources/changelog';
+import { resolveRegistry } from '../ecosystems/npm/sources/npmrc';
+import { osvQuery } from '../core/osv';
 
 const PUBLIC = 'https://registry.npmjs.org';
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });

@@ -1,4 +1,4 @@
-import { GNode, Graph } from '../types/index';
+import { GNode, Graph } from '../../../types/index';
 
 type Yaml = { [key: string]: Yaml | string };
 

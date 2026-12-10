@@ -1,5 +1,5 @@
 import { Finding, ImportFinding, ManifestFindings } from '../types';
-import { locateImports } from './locate';
+import { locateImports } from '../ecosystems/npm/imports/locate';
 
 const RANK: Record<Finding['level'], number> = { error: 3, warning: 2, info: 1 };
 

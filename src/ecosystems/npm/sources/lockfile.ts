@@ -1,4 +1,4 @@
-import { GNode, Graph } from '../types/index';
+import { GNode, Graph } from '../../../types/index';
 
 interface YarnPkg {
   name: string;

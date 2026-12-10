@@ -2,19 +2,19 @@
 // Replies are {"id":1,"result":...} or {"id":1,"error":"message"}. Anything else on stdout would corrupt the stream, so logs go to stderr.
 import * as path from 'path';
 import * as readline from 'readline';
-import { NpmrcScope } from './sources/npmrc';
-import { bumpTargets, newerVersions } from './versions/bump';
-import { formatReport } from './analysis/compat';
-import { generateUpgradeReport } from './analysis/report';
-import { compatFor, fixEffect, pinsEffect, latestStable, rangeEdits, replaceAll } from './analysis/fixes';
-import { buildFindings } from './analysis/findings';
-import { addSorted, locateKeys, removeDependency } from './manifest/edit';
-import { importFindings } from './imports/findings';
-import { clearOsvCache } from './sources/osv';
-import { clearRegistryCache, fetchInfo } from './sources/registry';
-import { changelogBetween, fetchMeta, npmUrl } from './sources/changelog';
-import { scan } from './analysis/scan';
-import { compare, isStable } from './versions/semver';
+import { NpmrcScope } from './ecosystems/npm/sources/npmrc';
+import { bumpTargets, newerVersions } from './ecosystems/npm/versions/bump';
+import { formatReport } from './ecosystems/npm/compat';
+import { generateUpgradeReport } from './core/report';
+import { compatFor, fixEffect, pinsEffect, latestStable, rangeEdits, replaceAll } from './ecosystems/npm/fixes';
+import { buildFindings } from './core/findings';
+import { addSorted, locateKeys, removeDependency } from './ecosystems/npm/manifest/edit';
+import { importFindings } from './core/imports';
+import { clearOsvCache } from './core/osv';
+import { clearRegistryCache, fetchInfo } from './ecosystems/npm/sources/registry';
+import { changelogBetween, fetchMeta, npmUrl } from './ecosystems/npm/sources/changelog';
+import { scan } from './core/scan';
+import { compare, isStable } from './ecosystems/npm/versions/semver';
 import { DepEntry, Fix, ManifestFindings, PinRequest, RangeUpdate, Settings, ScanResponse, CompatResponse, VersionsResponse, ChangelogResponse, RepoUrlResponse } from './types';
 
 type Params = Record<string, any>;

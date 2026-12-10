@@ -1,19 +1,19 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { formatReport } from '@core/analysis/compat';
+import { formatReport } from '@core/ecosystems/npm/compat';
 import { BumpKind, CompatReport, RangeUpdate, RegistryInfo } from '@core/types';
-import { compatFor, latestStable, pinTarget, rangeEdits } from '@core/analysis/fixes';
+import { compatFor, latestStable, pinTarget, rangeEdits } from '@core/ecosystems/npm/fixes';
 import { install, offerInstall, runScript } from '../services/install';
-import { addToSection, locateDeps } from '@core/manifest/packageJson';
-import { addSorted, removeDependency } from '@core/manifest/edit';
-import { detectPm } from '@core/manifest/packageManager';
-import { fetchInfo } from '@core/sources/registry';
-import { changelogBetween, fetchMeta, npmUrl } from '@core/sources/changelog';
-import { compare, diffKind, isStable } from '@core/versions/semver';
-import { generateUpgradeReport } from '@core/analysis/report';
+import { addToSection, locateDeps } from '@core/ecosystems/npm/manifest/packageJson';
+import { addSorted, removeDependency } from '@core/ecosystems/npm/manifest/edit';
+import { detectPm } from '@core/ecosystems/npm/manifest/packageManager';
+import { fetchInfo } from '@core/ecosystems/npm/sources/registry';
+import { changelogBetween, fetchMeta, npmUrl } from '@core/ecosystems/npm/sources/changelog';
+import { compare, diffKind, isStable } from '@core/ecosystems/npm/versions/semver';
+import { generateUpgradeReport } from '@core/core/report';
 import { findProjects, npmrcScope, readText, scanUri, settings, states } from '../services/store';
 import { ActionNode, DepNode, ProjectNode, ScriptNode, VersionNode } from '../views/tree';
-import { bumpTargets, newerVersions, previousVersion } from '@core/versions/bump';
+import { bumpTargets, newerVersions, previousVersion } from '@core/ecosystems/npm/versions/bump';
 
 type WithUri = { uri: vscode.Uri };
 

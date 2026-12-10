@@ -1,6 +1,6 @@
-import { baseVersion, gt, isStable } from '../versions/semver';
-import { isRange, satisfies } from '../versions/satisfies';
-import { Companion, CompatInput, CompatReport, Issue, Manifest } from '../types';
+import { baseVersion, gt, isStable } from './versions/semver';
+import { isRange, satisfies } from './versions/satisfies';
+import { Companion, CompatInput, CompatReport, Issue, Manifest } from '../../types';
 
 export function checkCompat(i: CompatInput): CompatReport {
   const issues: Issue[] = [];

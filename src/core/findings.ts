@@ -1,7 +1,7 @@
-import { pickAtLeast, suggest } from '../sources/registry';
+import { pickAtLeast, suggest } from '../ecosystems/npm/sources/registry';
 import { SKIP_RANGE } from './scan';
-import { satisfies } from '../versions/satisfies';
-import { baseVersion, compare, diffKind, gt, isTagRange, major, prefixOf } from '../versions/semver';
+import { satisfies } from '../ecosystems/npm/versions/satisfies';
+import { baseVersion, compare, diffKind, gt, isTagRange, major, prefixOf } from '../ecosystems/npm/versions/semver';
 import { Hit, SEVERITY_RANK, Severity, Vuln } from '../types/index';
 import { DepEntry, Finding, Fix, ScanResult, Settings } from '../types';
 

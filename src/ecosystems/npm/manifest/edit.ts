@@ -1,5 +1,5 @@
 import { countBraces, detectIndent } from './packageJson';
-import { KeyLoc } from '../types';
+import { KeyLoc } from '../../../types';
 
 function rewrite(text: string, obj: unknown): string {
   const eol = text.includes('\r\n') ? '\r\n' : '\n';

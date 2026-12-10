@@ -1,6 +1,6 @@
 import { compare, gt, isStable, major } from '../versions/semver';
 import { NpmrcScope, resolveRegistry } from './npmrc';
-import { Manifest, RegistryInfo, Suggestion } from '../types';
+import { Manifest, RegistryInfo, Suggestion } from '../../../types';
 
 const TTL = 60 * 60 * 1000;
 /** A failure that may be temporary (rate limit, timeout, 5xx) is only remembered briefly. */

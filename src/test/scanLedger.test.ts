@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createScanLedger, pruneMissing } from '../analysis/scanLedger';
+import { createScanLedger, pruneMissing } from '../core/scanLedger';
 
 test('scan ledger: an older scan never replaces a newer result', () => {
   const l = createScanLedger<string>();

@@ -1,6 +1,6 @@
 import * as assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { attentionSummary, needsAttention } from '../analysis/findings';
+import { attentionSummary, needsAttention } from '../core/findings';
 import { DepEntry, Finding, Section } from '../types';
 
 function entry(name: string, section: Section = 'dependencies'): DepEntry {

@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { PackageManager } from '../types';
+import { PackageManager } from '../../../types';
 
 const LOCKS: [string, PackageManager['name']][] = [
   ['pnpm-lock.yaml', 'pnpm'],

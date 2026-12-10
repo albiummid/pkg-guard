@@ -1,14 +1,14 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { attribute, runAudit } from '../sources/audit';
-import { buildBunGraph, buildNpmGraph, buildYarnGraph } from '../sources/lockfile';
-import { buildPnpmGraph } from '../sources/pnpmLock';
-import { osvQuery, Pkg } from '../sources/osv';
-import { locateDeps } from '../manifest/packageJson';
-import { fetchInfo } from '../sources/registry';
-import { baseVersion } from '../versions/semver';
-import { satisfies } from '../versions/satisfies';
-import { detectPm } from '../manifest/packageManager';
+import { attribute, runAudit } from '../ecosystems/npm/sources/audit';
+import { buildBunGraph, buildNpmGraph, buildYarnGraph } from '../ecosystems/npm/sources/lockfile';
+import { buildPnpmGraph } from '../ecosystems/npm/sources/pnpmLock';
+import { osvQuery, Pkg } from './osv';
+import { locateDeps } from '../ecosystems/npm/manifest/packageJson';
+import { fetchInfo } from '../ecosystems/npm/sources/registry';
+import { baseVersion } from '../ecosystems/npm/versions/semver';
+import { satisfies } from '../ecosystems/npm/versions/satisfies';
+import { detectPm } from '../ecosystems/npm/manifest/packageManager';
 import { Graph, LockKind } from '../types/index';
 import { PackageManager, ScanResult, Settings } from '../types';
 
