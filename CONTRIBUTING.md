@@ -66,6 +66,17 @@ pnpm cli build                                      # both (or: pnpm cli build v
 
 `pnpm cli vscode test [scenario]` downloads the minimum supported VS Code (`engines.vscode`; set `PKG_GUARD_VSCODE_VERSION=stable` to try another) into `platforms/vscode/.vscode-test/` and runs the Mocha suites in `platforms/vscode/src/test/` inside it. Each scenario (`workspace`, `empty`, `lone`) is its own VS Code window on a throwaway workspace, because the folder and the first activation event cannot change in a running window. VS Code treats every workspace as trusted while extension tests run, so the untrusted behaviour is checked at its seams: the restricted settings declared in the manifest and `settings(false)`. The scans stay offline. On Linux without a display, wrap it in `xvfb-run -a`. `extension.ts` returns a `TestApi` from `activate` for the tests; the extension itself does not use it.
 
+### Endpoint overrides and the mock server
+
+For tests and media capture the engine's endpoints can be pointed at a local server through environment variables. They are read only from the process environment of the engine (the sidecar the JetBrains plugin spawns, or the VS Code extension host), never from workspace or IDE settings, so an untrusted workspace cannot set them. Unset, nothing changes.
+
+| Variable | Replaces |
+|---|---|
+| `PKG_GUARD_OSV_URL` | the OSV API base URL, `https://api.osv.dev/v1` |
+| `PKG_GUARD_REGISTRY_NPM` | the default npm registry: the host's registry setting and a `registry=` in `.npmrc` (scoped registries mapped in `.npmrc` still apply) |
+
+Each new ecosystem adds its own `PKG_GUARD_REGISTRY_<ECOSYSTEM>`. `scripts/mock-server.js` is a dev-only server that answers these endpoints from recorded fixture files: `node scripts/mock-server.js src/test/fixtures/mock/npm` prints its URL and the variables to set. [src/test/fixtures/mock/README.md](src/test/fixtures/mock/README.md) describes the fixtures and how to re-record them.
+
 ### Versions
 
 Never edit versions by hand in `package.json` or `gradle.properties`. Change [`version.yml`](version.yml) and run `pnpm cli version`. Check with `pnpm cli version --check`. Version bumps are done by maintainers at release time, so don't include one in a feature PR.
