@@ -14,6 +14,8 @@ npm/
 
 The `npm` fixture has a direct Vulnerability (`lodash` 4.17.20), a Transitive vulnerability through the lockfile (`minimist` 0.0.8 under `mkdirp`), an available Update (`ms` 2.0.0) and a deprecation (`querystring`). `src/test/mockServer.test.ts` asserts the Findings a user sees for it.
 
+The `npm-showcase` fixture is the project the README and Marketplace media are captured from (`pnpm cli media capture`, see [docs/media/README.md](../../../../docs/media/README.md)): one `package.json` with direct Vulnerabilities (`lodash`, `axios`), Transitive vulnerabilities (`express`, `request`), a deprecation (`request`) and a React 17 to 19 major update whose peers (`react-dom`, `@testing-library/react`) need companion updates. `src/test/showcase.test.ts` checks that its recordings answer a whole scan. Re-record it like the others: `node scripts/mock-server.js record src/test/fixtures/mock/npm-showcase`, then recapture the media.
+
 ## Re-recording
 
 Re-record after changing a fixture project, or when you want fresher advisories:
