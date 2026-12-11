@@ -2,7 +2,7 @@
 
 Vulnerability warnings and update suggestions right inside your `package.json`, including **transitive** dependencies, with safe one-click fixes. Available for VS Code and the JetBrains IDEs (WebStorm, IntelliJ IDEA, …).
 
-![Pkg Guard in VS Code](docs/media/vscode-package-json-with-sidebar.png)
+![Pkg Guard in VS Code](docs/media/vscode-npm-sidebar-light.png)
 
 ## Features
 
@@ -34,8 +34,8 @@ Fixes only edit `package.json`; run your package manager afterwards to refresh t
 | [`src/`](src) | Shared TypeScript logic and the JSON-RPC sidecar used by every platform |
 | [`platforms/vscode/`](platforms/vscode) | VS Code extension |
 | [`platforms/jetbrains/`](platforms/jetbrains) | WebStorm / IntelliJ plugin (Kotlin) |
-| [`docs/media/`](docs/media) | Demo GIFs used in the READMEs |
-| [`examples/demo-project/`](examples/demo-project) | Intentionally out-of-date monorepo used to record those GIFs |
+| [`docs/media/`](docs/media) | Screenshots and GIFs used in the READMEs, captured with `pnpm cli media capture` |
+| [`examples/demo-project/`](examples/demo-project) | Intentionally out-of-date monorepo for trying Pkg Guard by hand |
 | `output/` | Build artifacts (git-ignored) |
 
 A new IDE or language gets its own folder under `platforms/` and reuses `src/`.
