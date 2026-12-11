@@ -94,6 +94,11 @@ jobs:
       - if: steps.reuse.outputs.reused != 'true'
         run: bash ./gradlew test buildPlugin verifyPlugin --no-daemon
         working-directory: platforms/jetbrains
+      # End-to-end UI tests in a sandbox IDE against the mock OSV / registry server, on the zip built above.
+      - name: JetBrains UI tests
+        if: steps.reuse.outputs.reused != 'true'
+        run: xvfb-run -a bash ./gradlew testUi --no-daemon
+        working-directory: platforms/jetbrains
       # OpenIDEA: the same pinned toolchain and packaging tool as CI. Skipped for tags from before the plugin existed.
       - name: Install the pinned Rust toolchain and openidea-plugin
         if: steps.reuse.outputs.reused != 'true' && hashFiles('platforms/openidea/Cargo.toml') != ''
