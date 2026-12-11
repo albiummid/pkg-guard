@@ -1,6 +1,7 @@
 import { compare, parse } from '../versions/semver';
 import { PackageMeta, RepoRef } from '../../../types';
-import { NpmrcScope, resolveRegistry } from './npmrc';
+import { resolveRegistry } from './npmrc';
+import type { RegistryScope } from '../../adapter';
 
 /** Turns package.json `repository` values (string, object, git+https, git://, github: shorthand, ssh) into a browsable URL. */
 export function normalizeRepo(r: unknown): RepoRef | null {
@@ -24,9 +25,9 @@ export function normalizeRepo(r: unknown): RepoRef | null {
   return gh ? { url: `https://github.com/${gh[1]}/${gh[2]}`, directory, host: 'github', owner: gh[1], repo: gh[2] } : { url: s, directory };
 }
 
-export async function fetchMeta(name: string, defaultRegistry: string, scope?: NpmrcScope): Promise<PackageMeta | null> {
+export async function fetchMeta(name: string, scope: RegistryScope): Promise<PackageMeta | null> {
   try {
-    const r = resolveRegistry(name, defaultRegistry, scope);
+    const r = resolveRegistry(name, scope.registry, scope);
     if (!r.registry) return null;
     const res = await fetch(`${r.registry.replace(/\/$/, '')}/${name.replace('/', '%2f')}/latest`, {
       headers: r.authorization ? { authorization: r.authorization } : {},

@@ -147,12 +147,17 @@ function tsType(text: string, seen = new Set<string>()): string {
 
 interface KotlinField extends Field { nullable: boolean }
 
+/** Kotlin `typealias` name -> the type it stands for. */
+const kotlinAliases = new Map<string, string>([...strip(fs.readFileSync(modelFile, 'utf8')).matchAll(/typealias (\w+) = ([^\n]+)/g)].map((m) => [m[1], m[2].trim()]));
+
 function kotlinType(text: string): string {
   const type = text.trim().replace(/\?$/, '');
   const list = /^List<([\s\S]+)>$/.exec(type);
   if (list) return `[${kotlinType(list[1])}]`;
   const map = /^Map<String,\s*([\s\S]+)>$/.exec(type);
   if (map) return `{${kotlinType(map[1])}}`;
+  const alias = kotlinAliases.get(type);
+  if (alias !== undefined) return kotlinType(alias);
   return TS_NAME[type] ?? type;
 }
 
@@ -207,6 +212,8 @@ test('the Kotlin protocol model matches the TypeScript types', () => {
 });
 
 test('a scan response names its ecosystem on both sides', () => {
+  assert.match(aliases.get('EcosystemId') ?? '', /'npm'/, 'src/types names the ecosystem ids in EcosystemId');
+  assert.equal(kotlinAliases.get('EcosystemId'), 'String', 'Model.kt keeps the EcosystemId alias');
   assert.deepEqual(tsShape('ScanResponse').ecosystem, { optional: false, type: 'String' });
   assert.deepEqual(kotlinClasses().get('ScanResponse')?.ecosystem, { nullable: false, optional: false, type: 'String' });
 });

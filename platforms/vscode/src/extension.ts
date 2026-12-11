@@ -1,13 +1,11 @@
 import * as vscode from 'vscode';
 import { registerCommands } from './commands/commands';
-import { fixEffect } from '@core/ecosystems/npm/fixes';
 import { buildFindings } from '@core/core/findings';
 import { Finding, Fix, ScanResult } from '@core/types';
 import { install, offerInstall } from './services/install';
-import { clearOsvCache } from '@core/core/osv';
-import { clearRegistryCache } from '@core/ecosystems/npm/sources/registry';
+import { clearCaches } from '@core/core/caches';
 import { scan } from '@core/core/scan';
-import { beginScan, cancelScans, commitScan, findProjects, onDidChange, output, pruneStates, scanUri, settings, states } from './services/store';
+import { adapterOf, beginScan, cancelScans, commitScan, findProjects, onDidChange, output, pruneStates, scanUri, settings, states } from './services/store';
 import { PackagesTree } from './views/tree';
 import { registerImportWarnings } from './views/imports';
 
@@ -151,7 +149,7 @@ function updateStatus(ed: vscode.TextEditor | undefined): void {
 }
 
 async function applyFix(doc: vscode.TextDocument, f: Finding, fx: Fix): Promise<void> {
-  const effect = fixEffect(doc.getText(), f.entry, fx, doc.uri.fsPath);
+  const effect = adapterOf(doc.uri).fixEffect(doc.getText(), f.entry, fx, doc.uri.fsPath);
   if (effect.type === 'setting') {
     const cfg = vscode.workspace.getConfiguration('pkgGuard');
     // only the workspace's own list: get() would merge in the user's list and copy it into shared workspace settings
@@ -229,8 +227,7 @@ export function activate(ctx: vscode.ExtensionContext): TestApi {
 
   const refreshAll = (clear: boolean) => {
     if (clear) {
-      clearOsvCache();
-      clearRegistryCache();
+      clearCaches();
     }
     const open = new Set<string>();
     for (const d of vscode.workspace.textDocuments) {
@@ -247,8 +244,7 @@ export function activate(ctx: vscode.ExtensionContext): TestApi {
     ctx,
     () => refreshAll(true),
     (uri) => {
-      clearOsvCache();
-      clearRegistryCache();
+      clearCaches();
       const doc = vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString());
       if (doc && isPackageJson(doc)) schedule(doc, 0);
       else void scanUri(uri);

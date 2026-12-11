@@ -47,8 +47,8 @@ export const npm: EcosystemAdapter = {
     }
   },
 
-  fetchInfo: (name, scope) => fetchInfo(name, scope.registry, { dir: scope.dir, trusted: scope.trusted }),
-  fetchMeta: (name, scope) => fetchMeta(name, scope.registry, { dir: scope.dir, trusted: scope.trusted }),
+  fetchInfo,
+  fetchMeta,
   packageUrl: npmUrl,
   changelogBetween,
   clearCache: clearRegistryCache,

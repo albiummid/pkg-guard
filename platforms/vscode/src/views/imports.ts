@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { importFindings } from '@core/core/imports';
+// npm only: Import warnings are for JS/TS files, whose imports resolve against the package.jsons above them
 import { createManifestLookup } from '@core/ecosystems/npm/imports/manifestLookup';
 import { npm } from '@core/ecosystems/npm';
 import { ImportFinding, ManifestFindings } from '@core/types';

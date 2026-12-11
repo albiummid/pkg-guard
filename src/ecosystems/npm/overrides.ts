@@ -3,6 +3,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { reportable } from '../../core/findings';
+import { tableCell as cell } from '../../core/markdown';
 import { findLock } from './project';
 import { isBerryLock, LockRequest, lockRequests, npmLockRequests } from './sources/lockfile';
 import { osvQuery } from '../../core/osv';
@@ -172,7 +173,7 @@ export async function auditOverrides(text: string, pkgFile: string, r: ScanResul
 
   const inputs = keys.map((k): JudgeInput => ({ ...k, requests: k.notChecked ? [] : requestsFor(k, reqs!) }));
   const names = [...new Set(inputs.filter((x) => !x.notChecked && x.requests.length).map((x) => x.name))];
-  const infos = new Map(await Promise.all(names.map(async (n) => [n, await fetchInfo(n, s.registry, { dir, trusted: s.trusted })] as const)));
+  const infos = new Map(await Promise.all(names.map(async (n) => [n, await fetchInfo(n, { registry: s.registry, dir, trusted: s.trusted })] as const)));
   for (const x of inputs) x.versions = infos.get(x.name)?.versions;
 
   // one OSV query over every version the requesters would get without the overrides
@@ -200,8 +201,6 @@ export async function auditOverrides(text: string, pkgFile: string, r: ScanResul
   }
   return audit(lockfile, inputs.map(judgeOverride));
 }
-
-const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\n/g, ' ');
 
 const VERDICT: Record<OverrideRow['verdict'], string> = {
   'still-needed': '🔒 still needed',

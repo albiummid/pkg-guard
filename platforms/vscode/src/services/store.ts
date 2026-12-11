@@ -4,7 +4,8 @@ import * as vscode from 'vscode';
 import { buildFindings } from '@core/core/findings';
 import { Finding, ScanResult, Settings } from '@core/types';
 import { scan } from '@core/core/scan';
-import { NpmrcScope } from '@core/ecosystems/npm/sources/npmrc';
+import { ecosystemFor } from '@core/ecosystems';
+import { EcosystemAdapter, RegistryScope } from '@core/ecosystems/adapter';
 import { createScanLedger, pruneMissing } from '@core/core/scanLedger';
 
 export interface State {
@@ -56,9 +57,14 @@ export function settings(trusted = vscode.workspace.isTrusted): Settings {
   };
 }
 
-/** Where a registry lookup for a manifest reads .npmrc from; the project's own file only counts in a trusted workspace. */
-export function npmrcScope(uri: vscode.Uri): NpmrcScope {
-  return { dir: path.dirname(uri.fsPath), trusted: vscode.workspace.isTrusted };
+/** The Ecosystem adapter of a manifest, picked by the ecosystem registry from its file name. */
+export function adapterOf(uri: vscode.Uri): EcosystemAdapter {
+  return ecosystemFor(uri.fsPath);
+}
+
+/** Where a registry lookup for a manifest comes from; the project's own registry settings (.npmrc) only count in a trusted workspace. */
+export function registryScope(uri: vscode.Uri): RegistryScope {
+  return { registry: settings().registry, dir: path.dirname(uri.fsPath), trusted: vscode.workspace.isTrusted };
 }
 
 /** Text of a package.json: the editor buffer when it is open (may be unsaved), else the file on disk. */

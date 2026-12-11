@@ -4,13 +4,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { registryOverride } from '../../../core/endpoints';
+import type { RegistryScope } from '../../adapter';
 
-/** Where a lookup happens: the folder of the manifest (to find the project .npmrc) and whether the workspace is trusted. */
-export interface NpmrcScope {
-  dir?: string;
-  /** Project .npmrc files are only read when this is true; the user's file is always read. */
-  trusted?: boolean;
-}
+/** The part of a RegistryScope that picks the .npmrc files: the manifest's folder, and whether its project .npmrc may be read. */
+type NpmrcScope = Omit<RegistryScope, 'registry'>;
 
 interface Credentials {
   token?: string;

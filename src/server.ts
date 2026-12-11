@@ -3,20 +3,20 @@
 // Each request goes to the Ecosystem adapter of its manifest (`pkgFile`); a request without one means npm.
 import * as path from 'path';
 import * as readline from 'readline';
-import { formatReport } from './core/compat';
+import { clearCaches } from './core/caches';
+import { formatCompatCheck } from './core/compatText';
 import { generateUpgradeReport } from './core/report';
 import { buildFindings } from './core/findings';
 import { importFindings } from './core/imports';
-import { clearOsvCache } from './core/osv';
 import { scan } from './core/scan';
-import { ecosystemFor, ecosystems } from './ecosystems';
+import { ecosystemFor } from './ecosystems';
 import { RegistryScope } from './ecosystems/adapter';
 import { BumpTargets, DepEntry, Fix, ManifestFindings, PinRequest, RangeUpdate, Settings, ScanResponse, CompatResponse, VersionsResponse, ChangelogResponse, RepoUrlResponse } from './types';
 
 type Params = Record<string, any>;
 
-/** The adapter of the request's manifest. */
-const eco = (p: Params) => ecosystemFor(p.pkgFile);
+/** The Ecosystem adapter of the request's manifest (`pkgFile`); npm when the request names none. */
+const adapterOf = (p: Params) => ecosystemFor(p.pkgFile);
 
 /** Where a lookup reads registry settings from: the manifest's folder when the host sends `pkgFile`, trusted only when the host says so. */
 function scopeOf(p: Params): RegistryScope {
@@ -26,7 +26,8 @@ function scopeOf(p: Params): RegistryScope {
 async function doScan(p: Params): Promise<ScanResponse> {
   const settings = p.settings as Settings;
   const result = await scan(p.text, p.pkgFile, settings);
-  const v = eco(p).versions;
+  const eco = adapterOf(p);
+  const v = eco.versions;
   const info: Record<string, { latest?: string; versions: string[]; deprecated: Record<string, string> }> = {};
   const bumps: Record<string, BumpTargets> = {};
   /** stable versions newer than the installed one, newest first: hosts never compare versions themselves */
@@ -44,7 +45,7 @@ async function doScan(p: Params): Promise<ScanResponse> {
     ecosystem: result.ecosystem,
     entries: result.entries,
     installed: Object.fromEntries(result.installed),
-    findings: buildFindings(result, settings),
+    findings: buildFindings(result, settings, eco),
     info,
     bumps,
     newer,
@@ -62,16 +63,16 @@ async function doUpgradeReport(p: Params) {
 }
 
 async function doCompat(p: Params): Promise<CompatResponse> {
-  const e = eco(p);
+  const e = adapterOf(p);
   const info = await e.fetchInfo(p.name, scopeOf(p));
   if (!info) throw new Error(`Could not read ${p.name} from the registry.`);
   const installed = new Map<string, string>(Object.entries(p.installed ?? {}));
   const report = await e.compat({ text: p.text, pkgFile: p.pkgFile, name: p.name, target: p.target, info, registry: p.registry, trusted: p.trusted, installed });
-  return { ...report, text: formatReport(p.name, installed.get(p.name), p.target, report) };
+  return { ...report, text: formatCompatCheck(p.name, installed.get(p.name), p.target, report) };
 }
 
 async function doVersions(p: Params): Promise<VersionsResponse | null> {
-  const e = eco(p);
+  const e = adapterOf(p);
   const v = e.versions;
   const info = await e.fetchInfo(p.name, scopeOf(p));
   if (!info) return null;
@@ -79,7 +80,7 @@ async function doVersions(p: Params): Promise<VersionsResponse | null> {
 }
 
 async function doChangelog(p: Params): Promise<ChangelogResponse> {
-  const e = eco(p);
+  const e = adapterOf(p);
   const meta = await e.fetchMeta(p.name, scopeOf(p));
   if (!meta?.repo) return { url: e.packageUrl(p.name) };
   const releases = meta.repo.host === 'github' ? `${meta.repo.url}/releases` : meta.repo.url;
@@ -88,7 +89,7 @@ async function doChangelog(p: Params): Promise<ChangelogResponse> {
 }
 
 async function doRepoUrl(p: Params): Promise<RepoUrlResponse> {
-  const e = eco(p);
+  const e = adapterOf(p);
   const meta = await e.fetchMeta(p.name, scopeOf(p));
   const url = meta?.repo ? (meta.repo.directory && meta.repo.host === 'github' ? `${meta.repo.url}/tree/HEAD/${meta.repo.directory}` : meta.repo.url) : meta?.homepage;
   return { url: url ?? null, npm: e.packageUrl(p.name) };
@@ -102,20 +103,19 @@ const methods: Record<string, (p: Params) => unknown | Promise<unknown>> = {
   versions: doVersions,
   changelog: doChangelog,
   repoUrl: doRepoUrl,
-  rangeEdits: (p) => eco(p).rangeEdits(p.text, p.updates as RangeUpdate[]),
-  addDependencyEdits: (p) => eco(p).addDependency(p.text, p.section, p.name, p.range),
-  removeDependencyEdits: (p) => eco(p).removeDependency(p.text, p.name),
-  scriptLocations: (p) => eco(p).scriptLocations?.(p.text) ?? [],
-  fixEffect: (p) => eco(p).fixEffect(p.text, p.entry as DepEntry, p.fix as Fix, p.pkgFile),
+  rangeEdits: (p) => adapterOf(p).rangeEdits(p.text, p.updates as RangeUpdate[]),
+  addDependencyEdits: (p) => adapterOf(p).addDependency(p.text, p.section, p.name, p.range),
+  removeDependencyEdits: (p) => adapterOf(p).removeDependency(p.text, p.name),
+  scriptLocations: (p) => adapterOf(p).scriptLocations?.(p.text) ?? [],
+  fixEffect: (p) => adapterOf(p).fixEffect(p.text, p.entry as DepEntry, p.fix as Fix, p.pkgFile),
   pinsEffect: (p) => {
-    const pin = eco(p).pin;
-    if (!pin) throw new Error(`${eco(p).id} has no Pin`);
-    return pin.effect(p.text, p.pins as PinRequest[], p.pkgFile);
+    const eco = adapterOf(p);
+    if (!eco.pin) throw new Error(`${eco.id} has no Pin`);
+    return eco.pin.effect(p.text, p.pins as PinRequest[], p.pkgFile);
   },
-  importFindings: (p) => importFindings(p.text, p.manifests as ManifestFindings[], eco(p)),
+  importFindings: (p) => importFindings(p.text, p.manifests as ManifestFindings[], adapterOf(p)),
   clearCache: () => {
-    clearOsvCache();
-    for (const e of ecosystems()) e.clearCache();
+    clearCaches();
     return true;
   },
 };

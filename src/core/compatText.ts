@@ -1,7 +1,7 @@
 import { CompatReport } from '../types';
 
 /** The text of a Compatibility check result, as the hosts show it. */
-export function formatReport(name: string, from: string | undefined, to: string, r: CompatReport): string {
+export function formatCompatCheck(name: string, from: string | undefined, to: string, r: CompatReport): string {
   const icon = { error: '✖', warning: '⚠', info: 'ℹ' } as const;
   const lines = [`${name} ${from ?? '?'} → ${to}`, ''];
   if (!r.issues.length) lines.push('✔ No compatibility problems found.');

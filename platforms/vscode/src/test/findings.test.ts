@@ -32,7 +32,7 @@ suite('findings against the mock server', () => {
     assert.deepStrictEqual(st.result.notes, []);
   });
 
-  test('diagnostics sit on the expected dependency lines', async () => {
+  test('Findings sit on the expected dependency lines', async () => {
     const uri = manifestUri();
     const doc = await openInEditor(uri);
     await until('the lodash Vulnerability', () => onLine(uri, lineOf(doc, 'lodash')).some((d) => d.severity === vscode.DiagnosticSeverity.Error));

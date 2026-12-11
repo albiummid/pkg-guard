@@ -1,6 +1,7 @@
 // The ecosystem registry: every Ecosystem adapter the engine has, with its status. The core finds adapters only through here.
 import * as path from 'path';
 import { EcosystemAdapter } from './adapter';
+import { EcosystemId } from '../types';
 import { npm } from './npm';
 
 /**
@@ -15,9 +16,9 @@ export function ecosystems(): readonly EcosystemAdapter[] {
  * The ecosystem a request means when it names none: npm, the only one hosts knew before ecosystems existed. Sidecar requests that
  * carry no manifest file (rangeEdits, importFindings, ...) keep meaning npm.
  */
-const DEFAULT_ECOSYSTEM = 'npm';
+const DEFAULT_ECOSYSTEM: EcosystemId = 'npm';
 
-export function ecosystemById(id: string): EcosystemAdapter {
+export function ecosystemById(id: EcosystemId): EcosystemAdapter {
   const eco = ecosystems().find((e) => e.id === id);
   if (!eco) throw new Error(`unknown ecosystem: ${id}`);
   return eco;

@@ -1,7 +1,7 @@
 import * as assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { checkCompat, findCompanion } from '../ecosystems/npm/compat';
-import { formatReport } from '../core/compat';
+import { formatCompatCheck } from '../core/compatText';
 import { addSorted, locateKeys, removeDependency } from '../ecosystems/npm/manifest/edit';
 import { normalizeRepo, sliceChangelog, tagVersion } from '../ecosystems/npm/sources/changelog';
 import { isRange, satisfies } from '../ecosystems/npm/versions/satisfies';
@@ -56,8 +56,8 @@ test('checkCompat: peers, node engines, dependents with companion updates', () =
   assert.deepEqual(r.companions.map((c) => `${c.name} ${c.from}->${c.to}`), ['@nestjs/jwt 11.0.2->12.0.3']);
   assert.deepEqual(r.issues.find((x) => x.text.startsWith('needs peer @nestjs/core'))?.peer, { name: '@nestjs/core', range: '^12.0.0' });
   assert.deepEqual(r.issues.find((x) => x.text.startsWith('@nestjs/jwt'))?.dependent, { name: '@nestjs/jwt', range: '^10.0.0 || ^11.0.0' });
-  assert.match(formatReport('@nestjs/common', '11.2.3', '12.2.0', r), /Companion updates:/);
-  assert.match(formatReport('x', '1.0.0', '1.0.1', { issues: [], companions: [] }), /No compatibility problems/);
+  assert.match(formatCompatCheck('@nestjs/common', '11.2.3', '12.2.0', r), /Companion updates:/);
+  assert.match(formatCompatCheck('x', '1.0.0', '1.0.1', { issues: [], companions: [] }), /No compatibility problems/);
 });
 
 test('checkCompat: problems the Installed version already has are info, already the case; new ones keep their Level', () => {

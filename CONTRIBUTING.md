@@ -28,6 +28,8 @@ Incorrect or missing advisories come from [OSV.dev](https://osv.dev), so report 
 
 Inside `src/`, code is grouped by role: `types/`, `core/` (ecosystem-neutral), `ecosystems/` (the Ecosystem adapter interface, the ecosystem registry, and one folder per adapter, such as `ecosystems/npm/`), plus `server.ts` and `test/`. Keep the dependency direction in mind: `core/` imports an ecosystem only through `ecosystems/index.ts` and `ecosystems/adapter.ts` (`src/test/ecosystems.test.ts` checks this); an adapter may import from `core/` and `types/`. See the layout section of [README.md](README.md).
 
+The VS Code extension runs the engine in-process. It reaches an ecosystem through core and the ecosystem registry too (`adapterOf(uri)` in `platforms/vscode/src/services/store.ts`), and imports from `ecosystems/npm/` only for UI that exists for npm alone: the package manager it installs with and runs scripts with, Pins written to the workspace root's `resolutions` / `overrides`, the dependency list read from the `package.json` text before a scan finishes, and Import warnings in JS/TS files.
+
 The TypeScript types in `src/types/` (replies the plugin reads are in `src/types/protocol.ts`) are the source of truth for the JSON the sidecar returns. If you add or change a sidecar method, change those types, then update the Kotlin mirror in `platforms/jetbrains/src/main/kotlin/dev/pkgguard/Model.kt` to match. `src/test/protocol.test.ts` (part of `pnpm cli core test`, so part of CI) parses both and fails with the differing fields when a name, type or optionality disagrees; a Kotlin class named differently from its TypeScript type, or a TypeScript field the plugin ignores on purpose, is listed at the top of that test.
 
 ## Setup

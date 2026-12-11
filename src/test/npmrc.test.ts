@@ -49,9 +49,9 @@ test('npmrc: a scoped package goes to the registry its scope maps to, with that 
   await withNpmrc('@corp:registry=https://npm.corp.example/repo/\n//npm.corp.example/repo/:_authToken=sekret\n', '', async (dir) => {
     const seen: { url: string; auth?: string }[] = [];
     await withFetch((url, init) => { seen.push({ url, auth: init?.headers?.authorization }); return json(doc); }, async () => {
-      assert.equal((await fetchInfo('@corp/lib', PUBLIC, { dir, trusted: true }))!.latest, '1.0.0');
-      await fetchInfo('left-pad', PUBLIC, { dir, trusted: true });
-      await fetchMeta('@corp/lib', PUBLIC, { dir, trusted: true });
+      assert.equal((await fetchInfo('@corp/lib', { registry: PUBLIC, dir, trusted: true }))!.latest, '1.0.0');
+      await fetchInfo('left-pad', { registry: PUBLIC, dir, trusted: true });
+      await fetchMeta('@corp/lib', { registry: PUBLIC, dir, trusted: true });
     });
     assert.deepEqual(seen[0], { url: 'https://npm.corp.example/repo/@corp%2flib', auth: 'Bearer sekret' });
     assert.deepEqual(seen[1], { url: `${PUBLIC}/left-pad`, auth: undefined });
@@ -64,8 +64,8 @@ test('npmrc: credentials never reach OSV.dev or a registry they do not belong to
     const seen: { url: string; auth?: string }[] = [];
     await withFetch((url, init) => { seen.push({ url, auth: init?.headers?.authorization }); return json({ results: [] }); }, async () => {
       await osvQuery([{ name: 'a', version: '1.0.0' }], npm);
-      await fetchInfo('plain', PUBLIC, { dir, trusted: true });
-      await fetchInfo('@corp/x', PUBLIC, { dir, trusted: true });
+      await fetchInfo('plain', { registry: PUBLIC, dir, trusted: true });
+      await fetchInfo('@corp/x', { registry: PUBLIC, dir, trusted: true });
     });
     assert.ok(seen[0].url.includes('osv.dev'));
     assert.deepEqual(seen.map((s) => s.auth), [undefined, undefined, 'Basic dTpw']);
@@ -91,8 +91,8 @@ test('npmrc: a private scope is never looked up on the public registry', async (
   await withNpmrc('@corp:registry=not a url\n', '', async (dir) => {
     let calls = 0;
     await withFetch(() => { calls++; return json(doc); }, async () => {
-      assert.equal(await fetchInfo('@corp/lib', PUBLIC, { dir, trusted: true }), null);
-      assert.equal(await fetchMeta('@corp/lib', PUBLIC, { dir, trusted: true }), null);
+      assert.equal(await fetchInfo('@corp/lib', { registry: PUBLIC, dir, trusted: true }), null);
+      assert.equal(await fetchMeta('@corp/lib', { registry: PUBLIC, dir, trusted: true }), null);
     });
     assert.equal(calls, 0);
   });
@@ -100,7 +100,7 @@ test('npmrc: a private scope is never looked up on the public registry', async (
   await withNpmrc('@corp:registry=https://npm.corp.example/\n', '', async (dir) => {
     const urls: string[] = [];
     await withFetch((url) => { urls.push(url); return json({}, 401); }, async () => {
-      assert.equal(await fetchInfo('@corp/lib', PUBLIC, { dir, trusted: true }), null);
+      assert.equal(await fetchInfo('@corp/lib', { registry: PUBLIC, dir, trusted: true }), null);
     });
     assert.deepEqual(urls, ['https://npm.corp.example/@corp%2flib']);
   });
@@ -158,7 +158,7 @@ test('npmrc: a redirect to another origin does not carry the registry credential
   try {
     await withNpmrc(`//127.0.0.1:${originPort}/:_authToken=sekret
 `, '', async (dir) => {
-      assert.equal((await fetchInfo('x', registry, { dir, trusted: true }))?.latest, '1.0.0');
+      assert.equal((await fetchInfo('x', { registry, dir, trusted: true }))?.latest, '1.0.0');
     });
   } finally {
     origin.close();

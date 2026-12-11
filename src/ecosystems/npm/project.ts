@@ -70,7 +70,7 @@ async function hasNodeModules(dir: string, stopAt?: string): Promise<boolean> {
 export async function readProject(text: string, pkgFile: string, stopAt?: string): Promise<ProjectState> {
   const notes: string[] = [];
   const entries = locateDeps(text);
-  const state: ProjectState = { entries, pm: detectPm(path.dirname(pkgFile), undefined, stopAt), notes, readable: false, graph: null, onDisk: new Map(), hasNodeModules: false };
+  const state: ProjectState = { entries, pm: detectPm(path.dirname(pkgFile), undefined, stopAt), notes, readable: false, graph: null, onDisk: new Map(), hasInstallFolder: false };
   let pkg: any;
   try {
     pkg = JSON.parse(text);
@@ -127,7 +127,7 @@ export async function readProject(text: string, pkgFile: string, stopAt?: string
     }
     if (!state.graph) notes.push('lockfile format not supported (package-lock v1? a pnpm-lock.yaml with no lockfileVersion? bun.lock?); transitive checks disabled');
   }
-  state.hasNodeModules = await hasNodeModules(dir, stopAt);
+  state.hasInstallFolder = await hasNodeModules(dir, stopAt);
   // one read per dependency, all at once, instead of one blocking read after another
   const disks = await Promise.all(entries.map((e) => installedFromNodeModules(dir, e.name, stopAt)));
   for (const [i, e] of entries.entries()) if (disks[i]) state.onDisk.set(e.name, disks[i]!);

@@ -1,19 +1,16 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { formatReport } from '@core/core/compat';
-import { BumpKind, CompatReport, RangeUpdate, RegistryInfo } from '@core/types';
-import { compatFor, latestStable, pinTarget, rangeEdits } from '@core/ecosystems/npm/fixes';
-import { install, offerInstall, runScript } from '../services/install';
-import { addToSection, locateDeps } from '@core/ecosystems/npm/manifest/packageJson';
-import { addSorted, removeDependency } from '@core/ecosystems/npm/manifest/edit';
-import { detectPm } from '@core/ecosystems/npm/manifest/packageManager';
-import { fetchInfo } from '@core/ecosystems/npm/sources/registry';
-import { changelogBetween, fetchMeta, npmUrl } from '@core/ecosystems/npm/sources/changelog';
-import { compare, diffKind, isStable } from '@core/ecosystems/npm/versions/semver';
+import { formatCompatCheck } from '@core/core/compatText';
+import { BumpKind, CompatReport, RangeUpdate, RegistryInfo, Section, TextEdit } from '@core/types';
+import { VersionScheme } from '@core/ecosystems/adapter';
 import { generateUpgradeReport } from '@core/core/report';
-import { findProjects, npmrcScope, readText, scanUri, settings, states } from '../services/store';
+// npm only: the package manager (install, scripts), and Pins written to the workspace root's resolutions / overrides
+import { pinTarget } from '@core/ecosystems/npm/fixes';
+import { addToSection, locateDeps } from '@core/ecosystems/npm/manifest/packageJson';
+import { detectPm } from '@core/ecosystems/npm/manifest/packageManager';
+import { install, offerInstall, runScript } from '../services/install';
+import { adapterOf, findProjects, readText, registryScope, scanUri, settings, states } from '../services/store';
 import { ActionNode, DepNode, ProjectNode, ScriptNode, VersionNode } from '../views/tree';
-import { bumpTargets, newerVersions, previousVersion } from '@core/ecosystems/npm/versions/bump';
 
 type WithUri = { uri: vscode.Uri };
 
@@ -49,15 +46,25 @@ async function showMarkdown(md: string): Promise<void> {
   await vscode.commands.executeCommand('markdown.showPreview', doc.uri);
 }
 
-/** Rewrites dependency ranges in package.json (keeps ^ / ~ style). Returns the document, or undefined if nothing matched. */
-async function setRanges(uri: vscode.Uri, updates: RangeUpdate[]): Promise<vscode.TextDocument | undefined> {
+/** The newest stable version below `v`, for "this version's notes only". */
+function previousVersion(v: string, versions: string[], scheme: VersionScheme): string | undefined {
+  return versions.filter((x) => scheme.isStable(x) && scheme.compare(x, v) < 0).sort((a, b) => scheme.compare(b, a))[0];
+}
+
+async function applyEdits(uri: vscode.Uri, edits: TextEdit[]): Promise<vscode.TextDocument> {
   const doc = await openDoc(uri);
-  const edits = rangeEdits(doc.getText(), updates);
-  if (!edits.length) return undefined;
   const we = new vscode.WorkspaceEdit();
-  for (const e of edits) we.replace(uri, new vscode.Range(e.startLine, e.startChar, e.endLine, e.endChar), e.newText);
+  for (const e of edits) we.replace(uri, doc.validateRange(new vscode.Range(e.startLine, e.startChar, e.endLine, e.endChar)), e.newText);
   await vscode.workspace.applyEdit(we);
   return doc;
+}
+
+/** Rewrites dependency ranges in the manifest (keeps ^ / ~ style). Returns the document, or undefined if nothing matched. */
+async function setRanges(uri: vscode.Uri, updates: RangeUpdate[]): Promise<vscode.TextDocument | undefined> {
+  const doc = await openDoc(uri);
+  const edits = adapterOf(uri).rangeEdits(doc.getText(), updates);
+  if (!edits.length) return undefined;
+  return applyEdits(uri, edits);
 }
 
 async function replaceWhole(uri: vscode.Uri, text: string): Promise<vscode.TextDocument> {
@@ -69,7 +76,7 @@ async function replaceWhole(uri: vscode.Uri, text: string): Promise<vscode.TextD
 }
 
 function compatForNode(node: DepNode, info: RegistryInfo, target: string): Promise<CompatReport> {
-  return compatFor({
+  return adapterOf(node.uri).compat({
     text: readText(node.uri).text,
     pkgFile: node.uri.fsPath,
     name: node.name,
@@ -82,12 +89,13 @@ function compatForNode(node: DepNode, info: RegistryInfo, target: string): Promi
 }
 
 async function pickVersion(node: DepNode, info: RegistryInfo, installed?: string): Promise<string | undefined> {
-  const latest = latestStable(info);
-  const stable = info.versions.filter(isStable).sort((a, b) => compare(b, a)).slice(0, 80);
-  const items = stable.map((v) => {
-    const kind = installed ? diffKind(installed, v) : null;
-    const tags = [v === latest ? 'latest' : '', v === installed ? 'installed' : '', info.deprecated[v] ? 'deprecated' : '', kind && kind !== 'patch' ? kind : kind ?? ''].filter(Boolean);
-    return { label: v, description: tags.join(' · '), v };
+  const v = adapterOf(node.uri).versions;
+  const latest = v.latestStable(info);
+  const stable = info.versions.filter(v.isStable).sort((a, b) => v.compare(b, a)).slice(0, 80);
+  const items = stable.map((ver) => {
+    const kind = installed ? v.diffKind(installed, ver) : null;
+    const tags = [ver === latest ? 'latest' : '', ver === installed ? 'installed' : '', info.deprecated[ver] ? 'deprecated' : '', kind && kind !== 'patch' ? kind : kind ?? ''].filter(Boolean);
+    return { label: ver, description: tags.join(' · '), v: ver };
   });
   const pick = await vscode.window.showQuickPick(items, { placeHolder: `Version of ${node.name} (installed ${installed ?? '?'})`, matchOnDescription: true });
   return pick?.v;
@@ -96,14 +104,15 @@ async function pickVersion(node: DepNode, info: RegistryInfo, installed?: string
 async function updateFlow(node: DepNode, target: string | undefined, onlyReport = false): Promise<void> {
   const st = states.get(node.uri.toString()) ?? (await scanUri(node.uri));
   const installed = st?.result.installed.get(node.name);
-  const info = await fetchInfo(node.name, settings().registry, npmrcScope(node.uri));
+  const eco = adapterOf(node.uri);
+  const info = await eco.fetchInfo(node.name, registryScope(node.uri));
   if (!info) return void vscode.window.showErrorMessage(`Could not read ${node.name} from the registry.`);
   const to = target ?? (await pickVersion(node, info, installed));
   if (!to) return;
-  if (installed && compare(to, installed) === 0) return void vscode.window.showInformationMessage(`${node.name} is already at ${to}.`);
+  if (installed && eco.versions.compare(to, installed) === 0) return void vscode.window.showInformationMessage(`${node.name} is already at ${to}.`);
 
   const report = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Checking ${node.name}@${to} compatibility…` }, () => compatForNode(node, info, to));
-  const text = formatReport(node.name, installed, to, report);
+  const text = formatCompatCheck(node.name, installed, to, report);
   if (onlyReport) return showMarkdown('```text\n' + text + '\n```');
 
   const problems = report.issues.some((i) => i.level === 'error' || i.level === 'warning');
@@ -124,7 +133,7 @@ async function updateFlow(node: DepNode, target: string | undefined, onlyReport 
 }
 
 async function openRepo(node: DepNode): Promise<void> {
-  const meta = await fetchMeta(node.name, settings().registry, npmrcScope(node.uri));
+  const meta = await adapterOf(node.uri).fetchMeta(node.name, registryScope(node.uri));
   const url = meta?.repo ? (meta.repo.directory && meta.repo.host === 'github' ? `${meta.repo.url}/tree/HEAD/${meta.repo.directory}` : meta.repo.url) : meta?.homepage;
   if (!url) return void vscode.window.showWarningMessage(`${node.name} does not declare a repository.`);
   await openWeb(url);
@@ -132,11 +141,12 @@ async function openRepo(node: DepNode): Promise<void> {
 
 /** Release notes for versions in (from, to] of one package, shown as a Markdown preview. */
 async function showNotes(uri: vscode.Uri, name: string, from: string, to: string, title: string): Promise<void> {
-  const meta = await fetchMeta(name, settings().registry, npmrcScope(uri));
-  if (!meta?.repo) return void openWeb(npmUrl(name));
+  const eco = adapterOf(uri);
+  const meta = await eco.fetchMeta(name, registryScope(uri));
+  if (!meta?.repo) return void openWeb(eco.packageUrl(name));
   const repo = meta.repo;
   const releases = repo.host === 'github' ? `${repo.url}/releases` : repo.url;
-  const res = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Fetching ${name} release notes…` }, () => changelogBetween(name, repo, from, to));
+  const res = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Fetching ${name} release notes…` }, () => eco.changelogBetween(name, repo, from, to));
   if (!res) {
     const open = 'Open releases page';
     const pick = await vscode.window.showInformationMessage(`No release notes found for ${title}.`, open);
@@ -150,11 +160,12 @@ async function showNotes(uri: vscode.Uri, name: string, from: string, to: string
 async function changelog(node: DepNode): Promise<void> {
   const st = states.get(node.uri.toString()) ?? (await scanUri(node.uri));
   const installed = st?.result.installed.get(node.name);
-  const info = await fetchInfo(node.name, settings().registry, npmrcScope(node.uri));
-  const versions = info ? newerVersions(installed, info.versions) : [];
+  const eco = adapterOf(node.uri);
+  const info = await eco.fetchInfo(node.name, registryScope(node.uri));
+  const versions = info ? eco.versions.newerVersions(installed, info.versions) : [];
   if (!info || !installed || !versions.length) {
-    const meta = await fetchMeta(node.name, settings().registry, npmrcScope(node.uri));
-    const url = meta?.repo ? (meta.repo.host === 'github' ? `${meta.repo.url}/releases` : meta.repo.url) : npmUrl(node.name);
+    const meta = await eco.fetchMeta(node.name, registryScope(node.uri));
+    const url = meta?.repo ? (meta.repo.host === 'github' ? `${meta.repo.url}/releases` : meta.repo.url) : eco.packageUrl(node.name);
     return void openWeb(url);
   }
   const latest = versions[0];
@@ -163,8 +174,8 @@ async function changelog(node: DepNode): Promise<void> {
     { label: `$(list-flat) Everything since ${installed}`, description: `up to ${latest}`, from: installed, to: latest },
     { label: 'Single versions', kind: vscode.QuickPickItemKind.Separator },
     ...versions.slice(0, 60).map((v): Item => {
-      const kind = diffKind(installed, v);
-      return { label: v, description: [v === latest ? 'latest' : '', kind ?? ''].filter(Boolean).join(' · '), from: previousVersion(v, info.versions) ?? installed, to: v };
+      const kind = eco.versions.diffKind(installed, v);
+      return { label: v, description: [v === latest ? 'latest' : '', kind ?? ''].filter(Boolean).join(' · '), from: previousVersion(v, info.versions, eco.versions) ?? installed, to: v };
     }),
   ];
   const pick = await vscode.window.showQuickPick(items, { placeHolder: `Changelog of ${node.name} (installed ${installed})`, matchOnDescription: true });
@@ -181,8 +192,9 @@ function asDep(n: VersionNode): DepNode {
 async function updateBump(node: DepNode, kind: BumpKind): Promise<void> {
   const st = states.get(node.uri.toString()) ?? (await scanUri(node.uri));
   const installed = st?.result.installed.get(node.name);
-  const info = await fetchInfo(node.name, settings().registry, npmrcScope(node.uri));
-  const target = installed && info ? bumpTargets(installed, info.versions)[kind] : undefined;
+  const eco = adapterOf(node.uri);
+  const info = await eco.fetchInfo(node.name, registryScope(node.uri));
+  const target = installed && info ? eco.versions.bumpTargets(installed, info.versions)[kind] : undefined;
   if (!target) return void vscode.window.showInformationMessage(`No ${kind} update available for ${node.name}.`);
   await updateFlow(node, target);
 }
@@ -194,6 +206,7 @@ async function updateAll(uri: vscode.Uri, level: BumpKind): Promise<void> {
   const updates: RangeUpdate[] = [];
   const lines: string[] = [];
   const seen = new Set<string>();
+  const v = adapterOf(uri).versions;
   for (const e of locateDeps(readText(uri).text)) {
     const installed = st.result.installed.get(e.name);
     const info = st.result.info.get(e.name);
@@ -201,11 +214,11 @@ async function updateAll(uri: vscode.Uri, level: BumpKind): Promise<void> {
     const id = `${e.section}|${e.name}`;
     if (seen.has(id) || !installed || !info) continue;
     seen.add(id);
-    const t = bumpTargets(installed, info.versions);
+    const t = v.bumpTargets(installed, info.versions);
     const pick = level === 'patch' ? t.patch : level === 'minor' ? (t.minor ?? t.patch) : (t.major ?? t.minor ?? t.patch);
     if (!pick) continue;
     updates.push({ name: e.name, version: pick, section: e.section });
-    lines.push(`• ${e.name}  ${installed} → ${pick}  (${diffKind(installed, pick)})`);
+    lines.push(`• ${e.name}  ${installed} → ${pick}  (${v.diffKind(installed, pick)})`);
   }
   if (!updates.length) return void vscode.window.showInformationMessage(`No ${level} updates available.`);
   const warn = level === 'major' ? '\n\nMajor updates can contain breaking changes. Check single packages first with "Check compatibility".' : '';
@@ -286,12 +299,13 @@ async function fixVulns(uri: vscode.Uri): Promise<void> {
 async function addDependency(uri: vscode.Uri): Promise<void> {
   const name = (await vscode.window.showInputBox({ prompt: 'Package to add', placeHolder: 'e.g. zod', validateInput: (v) => (v.trim() ? undefined : 'Enter a package name') }))?.trim();
   if (!name) return;
-  const info = await fetchInfo(name, settings().registry, npmrcScope(uri));
-  const latest = info && latestStable(info);
+  const eco = adapterOf(uri);
+  const info = await eco.fetchInfo(name, registryScope(uri));
+  const latest = info && eco.versions.latestStable(info);
   if (!latest) return void vscode.window.showErrorMessage(`Package "${name}" was not found in the registry.`);
-  const section = await vscode.window.showQuickPick(['dependencies', 'devDependencies'], { placeHolder: `Add ${name}@^${latest} to…` });
+  const section = (await vscode.window.showQuickPick(['dependencies', 'devDependencies'], { placeHolder: `Add ${name}@^${latest} to…` })) as Section | undefined;
   if (!section) return;
-  const doc = await replaceWhole(uri, addSorted(readText(uri).text, section, name, `^${latest}`));
+  const doc = await applyEdits(uri, eco.addDependency(readText(uri).text, section, name, `^${latest}`));
   await offerInstall(doc, pmFor(uri));
 }
 
@@ -299,7 +313,7 @@ async function remove(node: DepNode): Promise<void> {
   const ok = 'Remove';
   const pick = await vscode.window.showWarningMessage(`Remove ${node.name} from package.json?`, { modal: true }, ok);
   if (pick !== ok) return;
-  const doc = await replaceWhole(node.uri, removeDependency(readText(node.uri).text, node.name));
+  const doc = await applyEdits(node.uri, adapterOf(node.uri).removeDependency(readText(node.uri).text, node.name));
   await offerInstall(doc, pmFor(node.uri));
 }
 
@@ -335,12 +349,13 @@ export function registerCommands(ctx: vscode.ExtensionContext, refresh: () => vo
     if (e) await reveal(n.uri, e.line);
   });
 
-  reg('pkgGuard.openNpm', (n: DepNode) => openWeb(npmUrl(n.name)));
+  reg('pkgGuard.openNpm', (n: DepNode) => openWeb(adapterOf(n.uri).packageUrl(n.name)));
   reg('pkgGuard.openRepo', openRepo);
   reg('pkgGuard.changelog', changelog);
   reg('pkgGuard.updateLatest', async (n: DepNode) => {
-    const info = await fetchInfo(n.name, settings().registry, npmrcScope(n.uri));
-    const latest = info && latestStable(info);
+    const eco = adapterOf(n.uri);
+    const info = await eco.fetchInfo(n.name, registryScope(n.uri));
+    const latest = info && eco.versions.latestStable(info);
     if (!latest) return void vscode.window.showErrorMessage(`Could not read ${n.name} from the registry.`);
     await updateFlow(n, latest);
   });
@@ -349,7 +364,7 @@ export function registerCommands(ctx: vscode.ExtensionContext, refresh: () => vo
   reg('pkgGuard.updateMajor', (n: DepNode) => updateBump(n, 'major'));
   reg('pkgGuard.updateVersion', (n: VersionNode) => updateFlow(asDep(n), n.version));
   reg('pkgGuard.versionChangelog', (n: VersionNode) => showNotes(n.uri, n.name, n.installed, n.version, `${n.name} ${n.installed} → ${n.version}`));
-  reg('pkgGuard.versionChangelogOnly', (n: VersionNode) => showNotes(n.uri, n.name, previousVersion(n.version, states.get(n.uri.toString())?.result.info.get(n.name)?.versions ?? []) ?? n.installed, n.version, `${n.name} ${n.version}`));
+  reg('pkgGuard.versionChangelogOnly', (n: VersionNode) => showNotes(n.uri, n.name, previousVersion(n.version, states.get(n.uri.toString())?.result.info.get(n.name)?.versions ?? [], adapterOf(n.uri).versions) ?? n.installed, n.version, `${n.name} ${n.version}`));
   reg('pkgGuard.updateTo', (n: DepNode) => updateFlow(n, undefined));
   reg('pkgGuard.checkCompat', (n: DepNode) => updateFlow(n, undefined, true));
   reg('pkgGuard.remove', remove);

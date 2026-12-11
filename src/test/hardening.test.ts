@@ -201,11 +201,11 @@ test('a transient registry failure is retried soon while a missing package is re
       return calls === 1 ? json({}, 429) : json({ 'dist-tags': { latest: '1.0.0' }, versions: { '1.0.0': {} } });
     },
     async () => {
-      assert.equal(await fetchInfo('flaky', 'https://registry.example'), null);
-      assert.equal(await fetchInfo('flaky', 'https://registry.example'), null); // still inside the short back-off
+      assert.equal(await fetchInfo('flaky', { registry: 'https://registry.example' }), null);
+      assert.equal(await fetchInfo('flaky', { registry: 'https://registry.example' }), null); // still inside the short back-off
       assert.equal(calls, 1);
       clearRegistryCache();
-      assert.equal((await fetchInfo('flaky', 'https://registry.example'))!.latest, '1.0.0');
+      assert.equal((await fetchInfo('flaky', { registry: 'https://registry.example' }))!.latest, '1.0.0');
     },
   );
   clearRegistryCache();
@@ -216,8 +216,8 @@ test('a transient registry failure is retried soon while a missing package is re
       return json({}, 404);
     },
     async () => {
-      await fetchInfo('ghost', 'https://registry.example');
-      await fetchInfo('ghost', 'https://registry.example');
+      await fetchInfo('ghost', { registry: 'https://registry.example' });
+      await fetchInfo('ghost', { registry: 'https://registry.example' });
       assert.equal(notFound, 1);
     },
   );
@@ -235,7 +235,7 @@ test('a registry lookup is retried once after a timeout, network error or 5xx', 
     await withFetch(
       () => (++calls === 1 ? first() : ok()),
       async () => {
-        assert.equal((await fetchInfo('big', 'https://registry.example'))?.latest, '2.0.0');
+        assert.equal((await fetchInfo('big', { registry: 'https://registry.example' }))?.latest, '2.0.0');
         assert.equal(calls, 2);
       },
     );
@@ -248,9 +248,9 @@ test('a registry lookup is retried once after a timeout, network error or 5xx', 
       return Promise.reject(new TypeError('fetch failed'));
     },
     async () => {
-      assert.equal(await fetchInfo('down', 'https://registry.example'), null);
+      assert.equal(await fetchInfo('down', { registry: 'https://registry.example' }), null);
       assert.equal(calls, 2);
-      assert.equal(await fetchInfo('down', 'https://registry.example'), null); // the failure is remembered briefly
+      assert.equal(await fetchInfo('down', { registry: 'https://registry.example' }), null); // the failure is remembered briefly
       assert.equal(calls, 2);
     },
   );
@@ -303,7 +303,7 @@ test('an update title counts only the advisories its version fixes', () => {
 
 test('a dist-tag range is not reported as out of sync', () => {
   const text = '{\n  "dependencies": {\n    "react": "canary"\n  }\n}\n';
-  const r = result({ entries: locateDeps(text), installed: new Map([['react', '19.0.0']]), installedFrom: new Map([['react', 'lock']]), onDisk: new Map([['react', '19.0.0']]), hasNodeModules: true });
+  const r = result({ entries: locateDeps(text), installed: new Map([['react', '19.0.0']]), installedFrom: new Map([['react', 'lock']]), onDisk: new Map([['react', '19.0.0']]), hasInstallFolder: true });
   assert.equal(buildFindings(r, settings).filter((f) => f.kind === 'unsynced').length, 0);
 });
 

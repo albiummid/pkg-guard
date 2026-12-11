@@ -261,9 +261,9 @@ function syncScan(over: Partial<ScanResult> = {}): ScanResult {
     ecosystem: 'npm',
     entries: locateDeps(SYNC_PKG),
     installed: new Map([['lodash', '4.17.21'], ['exact', '4.17.15'], ['same', '1.0.0'], ['guessed', '2.1.0'], ['missing', '1.0.0'], ['old', '4.1.0'], ['drift', '1.2.0']]),
-    installedFrom: new Map([['lodash', 'lock'], ['exact', 'lock'], ['same', 'node_modules'], ['guessed', 'floor'], ['missing', 'lock'], ['old', 'lock'], ['drift', 'lock']]),
+    installedFrom: new Map([['lodash', 'lock'], ['exact', 'lock'], ['same', 'installFolder'], ['guessed', 'floor'], ['missing', 'lock'], ['old', 'lock'], ['drift', 'lock']]),
     onDisk: new Map([['lodash', '4.17.21'], ['exact', '4.17.15'], ['same', '1.0.0'], ['guessed', '2.1.0'], ['old', '3.0.0'], ['drift', '1.1.0']]),
-    hasNodeModules: true,
+    hasInstallFolder: true,
     hits: [], info: new Map(), lock: 'yarn',
     pm: { name: 'yarn', installCmd: 'yarn install', overrideSection: 'resolutions' },
     source: 'none', notes: [],
@@ -286,7 +286,7 @@ test('buildFindings: out-of-sync install offers to run the package manager', () 
   assert.match(by.get('old')!.message, /has 3\.0\.0 installed, which doesn't satisfy \^4\.0\.0/);
   assert.match(by.get('drift')!.message, /1\.1\.0 in node_modules but 1\.2\.0 in the lockfile/);
   assert.deepEqual(by.get('missing')!.fixes, [{ type: 'install', title: 'Run `yarn install`' }]);
-  assert.equal(buildFindings(syncScan({ hasNodeModules: false }), settings).filter((x) => x.kind === 'unsynced').length, 0);
+  assert.equal(buildFindings(syncScan({ hasInstallFolder: false }), settings).filter((x) => x.kind === 'unsynced').length, 0);
 });
 
 test('fixEffect: install fix maps to an install effect', () => {
@@ -305,9 +305,9 @@ test('scan: records node_modules versions and where each installed version came 
   fs.writeFileSync(path.join(d, 'node_modules', 'a', 'package.json'), '{"version":"1.3.0"}');
   const text = '{\n  "dependencies": {\n    "a": "^1.0.0",\n    "b": "^2.0.0"\n  }\n}';
   const r = await scan(text, path.join(d, 'package.json'), { ...settings, enableVulnerabilities: false, enableOutdated: false });
-  assert.equal(r.hasNodeModules, true);
+  assert.equal(r.hasInstallFolder, true);
   assert.equal(r.onDisk!.get('a'), '1.3.0');
-  assert.equal(r.installedFrom!.get('a'), 'node_modules');
+  assert.equal(r.installedFrom!.get('a'), 'installFolder');
   assert.equal(r.installedFrom!.get('b'), 'floor');
   const kinds = buildFindings(r, settings).map((x) => `${x.entry.name}:${x.kind}`);
   assert.deepEqual(kinds, ['a:stale', 'b:unsynced']);

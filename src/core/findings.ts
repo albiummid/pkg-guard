@@ -1,5 +1,5 @@
 import { ecosystemById } from '../ecosystems';
-import { VersionScheme } from '../ecosystems/adapter';
+import { EcosystemAdapter, VersionScheme } from '../ecosystems/adapter';
 import { DepEntry, Finding, Fix, Hit, ScanResult, SEVERITY_RANK, Settings, Severity, Vuln } from '../types';
 
 const LABEL: Record<Severity, string> = { critical: 'CRITICAL', high: 'HIGH', moderate: 'MODERATE', low: 'LOW', unknown: 'UNKNOWN' };
@@ -62,8 +62,8 @@ export function reportable(s: Settings): (v: Vuln) => boolean {
   return (v) => (v.severity === 'unknown' || SEVERITY_RANK[v.severity] >= minRank) && !ignored.has(v.id) && !v.aliases?.some((a) => ignored.has(a));
 }
 
-export function buildFindings(r: ScanResult, s: Settings): Finding[] {
-  const eco = ecosystemById(r.ecosystem);
+/** `eco` is the scan's Ecosystem adapter; a caller that already holds it passes it instead of having it looked up again. */
+export function buildFindings(r: ScanResult, s: Settings, eco: EcosystemAdapter = ecosystemById(r.ecosystem)): Finding[] {
   const scheme = eco.versions;
   const { compare } = scheme;
   const out: Finding[] = [];
@@ -92,7 +92,7 @@ export function buildFindings(r: ScanResult, s: Settings): Finding[] {
         fixes.push({ type: 'setVersion', range, title: `Update ${e.name} to ${range} (fixes ${fixed} ${fixed === 1 ? 'advisory' : 'advisories'})` });
       }
       for (const id of new Set(direct.map((v) => v.id))) fixes.push({ type: 'ignoreAdvisory', id, title: `Ignore advisory ${id}` });
-      // without a lockfile or node_modules nothing is installed: the versions checked are the published ones the range allows
+      // without a lockfile or install folder nothing is installed: the versions checked are the published ones the range allows
       const guessed = r.installedFrom?.get(e.name) === 'floor';
       const count = `${direct.length} known ${direct.length === 1 ? 'vulnerability' : 'vulnerabilities'}`;
       out.push({
@@ -149,13 +149,13 @@ export function buildFindings(r: ScanResult, s: Settings): Finding[] {
       });
     }
 
-    // --- node_modules / lockfile out of step with the declared range
+    // --- install folder / lockfile out of step with the declared range
     if (s.checkSync && !s.ignoredPackages.includes(e.name) && eco.checkable(e.range) && !scheme.isTag(e.range)) {
       const disk = r.onDisk?.get(e.name);
       const from = r.installedFrom?.get(e.name);
       const locked = from === 'lock' ? installed : undefined;
       const why =
-        !r.hasNodeModules || e.section === 'optionalDependencies' ? undefined
+        !r.hasInstallFolder || e.section === 'optionalDependencies' ? undefined
         : !disk ? 'is not installed'
         : !scheme.satisfies(disk, e.range) ? `has ${disk} installed, which doesn't satisfy ${e.range}`
         : locked && !scheme.satisfies(locked, e.range) ? `is locked at ${locked}, which doesn't satisfy ${e.range}`
@@ -171,7 +171,7 @@ export function buildFindings(r: ScanResult, s: Settings): Finding[] {
           inline: disk ? `⟳ ${disk} installed` : '⟳ not installed',
           fixes: [{ type: 'install', title: `Run \`${r.pm.installCmd}\`` }],
         });
-      } else if (installed && base && (prefix === '^' || prefix === '~') && (from === 'lock' || from === 'node_modules') && compare(installed, base) > 0 && scheme.satisfies(installed, e.range)) {
+      } else if (installed && base && (prefix === '^' || prefix === '~') && (from === 'lock' || from === 'installFolder') && compare(installed, base) > 0 && scheme.satisfies(installed, e.range)) {
         out.push({
           kind: 'stale',
           entry: e,

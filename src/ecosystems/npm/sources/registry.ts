@@ -1,5 +1,6 @@
 import { compare, gt, isStable, major } from '../versions/semver';
-import { NpmrcScope, resolveRegistry } from './npmrc';
+import { resolveRegistry } from './npmrc';
+import type { RegistryScope } from '../../adapter';
 import { Manifest, RegistryInfo, Suggestion } from '../../../types';
 
 const TTL = 60 * 60 * 1000;
@@ -12,9 +13,9 @@ export function clearRegistryCache(): void {
   cache.clear();
 }
 
-/** `registry` is the configured default; a scope mapped in .npmrc wins over it, and .npmrc credentials go only to the registry they belong to. */
-export function fetchInfo(name: string, registry: string, scope?: NpmrcScope): Promise<RegistryInfo | null> {
-  const r = resolveRegistry(name, registry, scope);
+/** `scope.registry` is the configured default; a scope mapped in .npmrc wins over it, and .npmrc credentials go only to the registry they belong to. */
+export function fetchInfo(name: string, scope: RegistryScope): Promise<RegistryInfo | null> {
+  const r = resolveRegistry(name, scope.registry, scope);
   if (!r.registry) return Promise.resolve(null);
   const key = `${r.registry}|${r.authorization ? 'auth|' : ''}${name}`;
   const hit = cache.get(key);

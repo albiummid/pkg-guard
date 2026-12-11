@@ -1,12 +1,14 @@
 // The seam between the ecosystem-neutral core (src/core) and an Ecosystem adapter (src/ecosystems/<id>). Core modules reach an
-// ecosystem only through this interface and the ecosystem registry (./index.ts). Every member is used by the core or the sidecar
-// today; an ecosystem that lacks a capability leaves the optional member out.
+// ecosystem only through this interface and the ecosystem registry (./index.ts). Every member except `status` is used by the core
+// or the sidecar today; an ecosystem that lacks a capability leaves the optional member out. `status` records each adapter's
+// maturity (#74) but nothing reads it yet: no setting turns preview ecosystems on or off until a second adapter exists.
 import type {
   BumpKind,
   BumpTargets,
   CompatContext,
   CompatReport,
   DepEntry,
+  EcosystemId,
   Fix,
   FixEffect,
   Graph,
@@ -58,10 +60,12 @@ export interface VersionScheme {
   latestStable(info: RegistryInfo): string | undefined;
 }
 
-/** Where a registry lookup comes from: the configured registry, and the manifest's folder when the host trusts it. */
+/** Where a registry lookup comes from: the configured default registry, and the manifest's folder for project registry settings. */
 export interface RegistryScope {
   registry: string;
+  /** folder of the manifest, where the ecosystem's project registry settings are looked up (npm: the project .npmrc) */
   dir?: string;
+  /** project registry settings are only read when this is true; the user's own settings always are */
   trusted?: boolean;
 }
 
@@ -80,7 +84,7 @@ export interface ProjectState {
   /** Installed versions found in the install folder (node_modules for npm) */
   onDisk: Map<string, string>;
   /** an install folder exists, so Out-of-sync installs can be told */
-  hasNodeModules: boolean;
+  hasInstallFolder: boolean;
   rootDeclared?: Set<string>;
   projectNode?: string;
 }
@@ -101,8 +105,8 @@ export interface PinSupport {
 
 export interface EcosystemAdapter {
   /** also the ecosystem's name in OSV */
-  readonly id: string;
-  /** preview ecosystems are off unless the user enables them */
+  readonly id: EcosystemId;
+  /** the adapter's maturity; meant to keep preview ecosystems off unless the user enables them, which nothing does yet */
   readonly status: 'preview' | 'stable';
   /** manifest file names this adapter handles */
   readonly manifests: readonly string[];

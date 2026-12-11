@@ -1,6 +1,7 @@
 // Editor-independent upgrade report shared by the VS Code extension and the JetBrains sidecar (server.ts). No `vscode` imports here.
 import * as path from 'path';
 import { reportedHits } from './findings';
+import { tableCell as cell } from './markdown';
 import { ecosystemById } from '../ecosystems';
 import { EcosystemAdapter, VersionScheme } from '../ecosystems/adapter';
 import { Bucket, BumpKind, CompatMap, CompatReport, DeprecatedRow, Finding, Hit, Issue, ReportRow, SEVERITY_RANK, ScanResult, Settings, UncheckedDep, UpgradeReport, VulnRow } from '../types';
@@ -236,8 +237,16 @@ function describeFixes(r: ScanResult, findings: Finding[], groups: Map<string, V
   }
 }
 
-export function buildUpgradeReport(r: ScanResult, findings: Finding[], s: Settings, title = 'project', compat?: CompatMap, overrides?: OverrideAudit): UpgradeReport {
-  const eco = ecosystemById(r.ecosystem);
+/** `eco` is the scan's Ecosystem adapter; callers that already hold it pass it, so it is looked up once per report. */
+export function buildUpgradeReport(
+  r: ScanResult,
+  findings: Finding[],
+  s: Settings,
+  title = 'project',
+  compat?: CompatMap,
+  overrides?: OverrideAudit,
+  eco: EcosystemAdapter = ecosystemById(r.ecosystem),
+): UpgradeReport {
   const scheme = eco.versions;
   const { compare } = scheme;
   const rows: ReportRow[] = [];
@@ -334,21 +343,20 @@ export function buildUpgradeReport(r: ScanResult, findings: Finding[], s: Settin
 }
 
 /** Every upgrade the report could show, before patch rows are folded into minor rows (which ones survive depends on the check). */
-function candidates(r: ScanResult, s: Settings): { name: string; kind: BumpKind; target: string }[] {
+function candidates(r: ScanResult, s: Settings, scheme: VersionScheme): { name: string; kind: BumpKind; target: string }[] {
   if (!s.enableOutdated) return [];
   return r.entries.flatMap((e) => {
     const installed = r.installed.get(e.name);
     const info = r.info.get(e.name);
     if (s.ignoredPackages.includes(e.name) || !installed || !info) return [];
-    const targets = ecosystemById(r.ecosystem).versions.bumpTargets(installed, info.versions);
+    const targets = scheme.bumpTargets(installed, info.versions);
     return (['patch', 'minor', 'major'] as BumpKind[]).flatMap((kind) => (targets[kind] ? [{ name: e.name, kind, target: targets[kind]! }] : []));
   });
 }
 
 /** Run the peer / engines compatibility check for each candidate upgrade (network + node_modules); failures just leave that row unchecked. */
-export async function collectCompat(text: string, pkgFile: string, r: ScanResult, s: Settings): Promise<CompatMap> {
-  const eco = ecosystemById(r.ecosystem);
-  const jobs = candidates(r, s);
+export async function collectCompat(text: string, pkgFile: string, r: ScanResult, s: Settings, eco: EcosystemAdapter = ecosystemById(r.ecosystem)): Promise<CompatMap> {
+  const jobs = candidates(r, s, eco.versions);
   const out: CompatMap = new Map();
   let i = 0;
   await Promise.all(
@@ -372,12 +380,10 @@ export async function collectCompat(text: string, pkgFile: string, r: ScanResult
 export async function generateUpgradeReport(text: string, pkgFile: string, r: ScanResult, findings: Finding[], s: Settings) {
   const eco = ecosystemById(r.ecosystem);
   const title = eco.projectName(text) ?? path.basename(path.dirname(pkgFile));
-  const [compat, overrides] = await Promise.all([collectCompat(text, pkgFile, r, s), eco.pin?.audit(text, pkgFile, r, s).catch(() => undefined)]);
-  const report = buildUpgradeReport(r, findings, s, title, compat, overrides);
-  return { report, markdown: formatUpgradeReport(report) };
+  const [compat, overrides] = await Promise.all([collectCompat(text, pkgFile, r, s, eco), eco.pin?.audit(text, pkgFile, r, s).catch(() => undefined)]);
+  const report = buildUpgradeReport(r, findings, s, title, compat, overrides, eco);
+  return { report, markdown: formatUpgradeReport(report, eco) };
 }
-
-const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\n/g, ' ');
 
 function table(rows: ReportRow[]): string[] {
   const out = ['| Package | Current | Target | Type | Notes |', '| --- | --- | --- | --- | --- |'];
@@ -388,8 +394,7 @@ function table(rows: ReportRow[]): string[] {
   return out;
 }
 
-export function formatUpgradeReport(r: UpgradeReport): string {
-  const eco = ecosystemById(r.ecosystem);
+export function formatUpgradeReport(r: UpgradeReport, eco: EcosystemAdapter = ecosystemById(r.ecosystem)): string {
   const L: string[] = [`# Upgrade report: ${r.title}`, ''];
   const { safe, caution, major, security, deprecated, vulnerabilities } = r.summary;
   if (!r.rows.length && !r.deprecated.length && !r.vulns.length) {

@@ -9,7 +9,7 @@ import { Graph, ScanResult, Settings } from '../types';
 
 /** Seams for tests. */
 export interface ScanOptions {
-  /** The highest folder searched for lockfiles, node_modules and the package manager; unset searches up to the filesystem root. */
+  /** The highest folder searched for lockfiles, the install folder and the package manager; unset searches up to the filesystem root. */
   stopAt?: string;
 }
 
@@ -31,7 +31,7 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
   for (const n of g.nodes.values()) result.copies.set(n.name, [...(result.copies.get(n.name) ?? []), n.version]);
   const from = (result.installedFrom = new Map());
   result.onDisk = project.onDisk;
-  result.hasNodeModules = project.hasNodeModules;
+  result.hasInstallFolder = project.hasInstallFolder;
   /** Declared range of each dependency checked at its Floor version (nothing installed). */
   const floorRanges = new Map<string, string>();
   for (const e of entries) {
@@ -42,7 +42,7 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
     const installed = locked || disk || floor;
     if (installed) {
       result.installed.set(e.name, installed);
-      from.set(e.name, locked ? 'lock' : disk ? 'node_modules' : 'floor');
+      from.set(e.name, locked ? 'lock' : disk ? 'installFolder' : 'floor');
     }
     if (!rid && installed) {
       // no lockfile: synthesize a root node so the vulnerability lookup still works
