@@ -36,11 +36,15 @@ It needs JDK 21 (as the plugin build does) and Node 24 on the `PATH`. It runs th
 
 The screenshots are taken of the IDE window as it is on screen, so the IDE must be on a display nothing covers: on a desktop the capture takes over the keyboard and mouse while it runs, so prefer the Media workflow or `xvfb-run` on Linux. A failing step is saved as `platforms/jetbrains/build/media/jetbrains-<eco>-<theme>-failure.png`, and the IDE logs are under `out/perf-startup/tests/media-<eco>-<theme>/`. A plain `./gradlew testUi` skips the capture.
 
-GIFs are made from frames of the same story with [ffmpeg](https://ffmpeg.org), in the dark theme only. Without `ffmpeg` on `PATH` (or `FFMPEG` set to its path), the command says so and writes the PNGs only.
+### GIFs
+
+A GIF is not a screen recording. While the story runs (in the dark theme only), the capturer also saves a screenshot at each step it wants in a GIF, as a numbered frame with how long it stays on screen (`<framesDir>/<ide>-<eco>-<gif>/<n>-<ms>.png`). Afterwards `scripts/media.js` joins each folder of frames into `<ide>-<eco>-<gif>.gif` with [ffmpeg](https://ffmpeg.org) (10 fps, 960 px wide, one shared palette), so a GIF is as repeatable as the screenshots and shows each step for a fixed time. Without `ffmpeg` on `PATH` (or `FFMPEG` set to its path), the command says so and writes the PNGs only.
 
 ## Files
 
-Files are named `<ide>-<ecosystem>-<shot>`, with the theme last on PNGs:
+Files are named `<ide>-<ecosystem>-<shot>`. PNGs end in `-<theme>` (`-light` or `-dark`), one per theme; GIFs have no theme suffix, since they are made in the dark theme only.
+
+These are committed and linked from the READMEs (captured locally with `pnpm cli media capture vscode npm --no-gifs`):
 
 | File | Shows |
 |---|---|
@@ -49,6 +53,11 @@ Files are named `<ide>-<ecosystem>-<shot>`, with the theme last on PNGs:
 | `vscode-npm-quickfix-{light,dark}.png` | The quick fix menu (`Ctrl+.`) with the Update to the fixed version |
 | `vscode-npm-sidebar-{light,dark}.png` | The manifest with the sidebar and its Needs attention list. **Hero image** of the root README and the VS Code listing |
 | `vscode-npm-compat-{light,dark}.png` | The sidebar and a Compatibility check report with its companion updates |
+
+These are not committed yet. The first run of the Media workflow produces them (the GIFs need its ffmpeg, the JetBrains images its display), and its pull request adds them; until then no README links to them:
+
+| File | Shows |
+|---|---|
 | `vscode-npm-inline.gif` | Steps 1 to 3 |
 | `vscode-npm-sidebar.gif` | Steps 4 and 5 |
 | `jetbrains-npm-editor-{light,dark}.png` | The manifest with its annotations |
@@ -57,6 +66,8 @@ Files are named `<ide>-<ecosystem>-<shot>`, with the theme last on PNGs:
 | `jetbrains-npm-tour.gif` | JetBrains steps 1 to 4 |
 
 The showcase projects are mock fixtures: `src/test/fixtures/mock/<ecosystem>-showcase/` (see [its README](../../src/test/fixtures/mock/README.md) to re-record one). The npm showcase is a single `package.json` with direct and Transitive vulnerabilities, a deprecated package and a React major update whose peers need companion updates.
+
+Every IDE's capturer reads the showcase of each ecosystem from `scripts/showcases.json` (the JetBrains `MediaSetupTest` checks it too): `fixture` (the folder under `src/test/fixtures/mock/`), `projectName` (the name the copied project folder opens as), `manifest` (the file the story opens), `vulnerable` (a dependency with a direct Vulnerability, for the hover and the Fix), and `compat` with `compatSection` (the dependency the VS Code Compatibility check runs on, and the sidebar section it is listed under).
 
 Other files here:
 
@@ -69,7 +80,9 @@ The VS Code README links to the images through `raw.githubusercontent.com/albium
 
 ## The Media workflow
 
-**Actions > Media > Run workflow** (`.github/workflows/media.yml`) captures the media in a pinned Linux container (the Playwright image by digest, with fixed versions of ffmpeg and the DejaVu fonts), compares each PNG with the committed one, and opens a pull request with the PNGs that differ by more than the tolerance (0.2 % of the pixels, each by more than a small colour threshold), together with the GIFs of the same IDE and ecosystem. Set **check_stable** to capture twice and fail when the two runs differ, to check that a capture is deterministic.
+**Actions > Media > Run workflow** (`.github/workflows/media.yml`) captures the media in a pinned Linux container (the Playwright image by digest, with fixed versions of ffmpeg and the DejaVu fonts), compares each PNG with the committed one, and opens a pull request with the PNGs that differ by more than the tolerance (0.2 % of the pixels, each by more than a small colour threshold), together with the GIFs of the same IDE and ecosystem.
+
+**check_stable** is on by default: the workflow captures a second time and fails, before any pull request is opened, when the two runs differ by more than the tolerance. A capture that is not deterministic would otherwise propose images that change on every run. Turn it off only to save time on a rerun of a capture already known to be stable.
 
 Run it after a UI change, and before a release. Captures made on another OS or with other fonts differ from the container's, so commit the workflow's images rather than local ones. To compare locally:
 
@@ -80,5 +93,5 @@ pnpm cli media compare docs/media /tmp/media --apply    # copy them (and their G
 
 ## Adding an IDE or an ecosystem
 
-- **Ecosystem:** add a showcase fixture under `src/test/fixtures/mock/` and its entry to `showcases` in `platforms/vscode/scripts/media.js` and `platforms/jetbrains/scripts/media.js`. The story is the same for every ecosystem.
+- **Ecosystem:** add a showcase fixture under `src/test/fixtures/mock/` and its entry to `scripts/showcases.json` (if its workspace copy needs files the fixture does not hold, add a `prepares` entry in `platforms/vscode/scripts/media.js`). The story is the same for every ecosystem.
 - **IDE:** add a capturer to `IDES` in `scripts/media.js`. It writes `<ide>-<eco>-<shot>-<theme>.png` and the GIF frames described at the top of that file; the command turns the frames into GIFs. Then add the IDE to the `ide` choices of the Media workflow, with any setup it needs.

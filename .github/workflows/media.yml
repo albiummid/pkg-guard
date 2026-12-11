@@ -16,9 +16,9 @@ on:
         type: string
         default: ''
       check_stable:
-        description: Capture twice and fail when the two runs differ by more than the tolerance
+        description: Capture twice and fail, before a pull request is opened, when the two runs differ by more than the tolerance
         type: boolean
-        default: false
+        default: true
 
 concurrency:
   group: media-${{ inputs.ide }}
