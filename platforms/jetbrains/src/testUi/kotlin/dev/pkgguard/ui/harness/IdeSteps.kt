@@ -53,23 +53,27 @@ fun Driver.waitForHighlights(path: String, timeout: Duration = 90.seconds, what:
     return last
 }
 
-/**
- * Puts the caret at 0-based [line] / [column] of the focused code editor, presses Alt+Enter and clicks the intention titled
- * [title] in the popup.
- */
-fun Driver.applyIntention(line: Int, column: Int, title: String) {
+/** Puts the caret at 0-based [line] / [column] of the focused code editor and presses Alt+Enter, which opens its intentions popup. */
+fun Driver.showIntentions(line: Int, column: Int) {
     ideFrame {
         val editor = codeEditor()
         editor.setFocus()
         withContext(OnDispatcher.EDT) { editor.editor.getCaretModel().moveToLogicalPosition(logicalPosition(line, column)) }
         editor.keyboard { hotKey(KeyEvent.VK_ALT, KeyEvent.VK_ENTER) }
     }
-    val item = waitForText(title, 30.seconds)
-    item.click()
+}
+
+/**
+ * Puts the caret at 0-based [line] / [column] of the focused code editor, presses Alt+Enter and clicks the intention titled
+ * [title] in the popup.
+ */
+fun Driver.applyIntention(line: Int, column: Int, title: String) {
+    showIntentions(line, column)
+    waitForPopupItem(title, 30.seconds).click()
 }
 
 /** Waits for a list item or label whose text contains [text] anywhere in the IDE's windows (popups included) and returns it. */
-private fun Driver.waitForText(text: String, timeout: Duration): UiText {
+fun Driver.waitForPopupItem(text: String, timeout: Duration = 30.seconds): UiText {
     var found: UiText? = null
     waitFor(timeout, 500.milliseconds, "\"$text\" on screen") {
         found = ui.xx("//div[@class='JBList' or @class='MyList' or @class='HeavyWeightWindow']").list()

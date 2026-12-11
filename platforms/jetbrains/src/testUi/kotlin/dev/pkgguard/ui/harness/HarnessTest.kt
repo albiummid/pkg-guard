@@ -23,6 +23,13 @@ class HarnessTest {
             val res = client.send(HttpRequest.newBuilder(URI("${mock.env.getValue("PKG_GUARD_REGISTRY_NPM")}/lodash")).build(), HttpResponse.BodyHandlers.ofString())
             assertEquals(200, res.statusCode())
             assertTrue(res.body().contains("\"4.18.1\""), res.body().take(200))
+            assertEquals(emptyList<String>(), mock.misses)
+
+            val missing = client.send(HttpRequest.newBuilder(URI("${mock.env.getValue("PKG_GUARD_REGISTRY_NPM")}/no-such-package")).build(), HttpResponse.BodyHandlers.ofString())
+            assertEquals(404, missing.statusCode())
+            val deadline = System.currentTimeMillis() + 5_000
+            while (mock.misses.isEmpty() && System.currentTimeMillis() < deadline) Thread.sleep(50)
+            assertEquals(listOf("npm packument no-such-package"), mock.misses)
         }
     }
 
