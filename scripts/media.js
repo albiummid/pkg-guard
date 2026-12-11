@@ -33,6 +33,12 @@ const IDES = {
     build: () => execSync('pnpm --filter pkg-guard compile', { cwd: root, stdio: 'inherit' }),
     capture: (options) => require('../platforms/vscode/scripts/media').capture(options),
   },
+  // IntelliJ IDEA Community at the plugin's oldest supported build; `./gradlew testUi` builds the plugin, so `build` has nothing to do
+  jetbrains: {
+    ecosystems: () => Object.keys(require('../platforms/jetbrains/scripts/media').showcases),
+    build: () => {},
+    capture: (options) => require('../platforms/jetbrains/scripts/media').capture(options),
+  },
 };
 
 /** The ffmpeg to encode GIFs with (FFMPEG, or ffmpeg on PATH), or undefined when there is none. */
