@@ -77,6 +77,10 @@ For tests and media capture the engine's endpoints can be pointed at a local ser
 
 Each new ecosystem adds its own `PKG_GUARD_REGISTRY_<ECOSYSTEM>`. `scripts/mock-server.js` is a dev-only server that answers these endpoints from recorded fixture files: `node scripts/mock-server.js src/test/fixtures/mock/npm` prints its URL and the variables to set. [src/test/fixtures/mock/README.md](src/test/fixtures/mock/README.md) describes the fixtures and how to re-record them.
 
+### UI tests (JetBrains)
+
+`./gradlew testUi` (in `platforms/jetbrains`, JDK 21, Node 24 on the `PATH`) builds the plugin, then [IDE Starter](https://github.com/JetBrains/intellij-ide-starter) downloads the oldest supported IDE (`pkgguard.ideaVersion`) into `out/` at the repository root, installs the plugin and drives it with the Driver framework. The suites in `platforms/jetbrains/src/testUi/` open a copy of a mock-server fixture project in that IDE, with the mock server's endpoint overrides in the IDE's environment, and check the annotations, an Alt+Enter Fix and the tool window. The task needs a display: on Linux without one, wrap it in `xvfb-run -a`. On a desktop it takes over the keyboard while it runs. `./gradlew testUi --tests 'dev.pkgguard.ui.harness.*'` runs only the harness checks, which start no IDE. CI runs the UI tests on `master` pushes and in the release workflow, not on pull requests.
+
 ### Versions
 
 Never edit versions by hand in `package.json` or `gradle.properties`. Change [`version.yml`](version.yml) and run `pnpm cli version`. Check with `pnpm cli version --check`. Version bumps are done by maintainers at release time, so don't include one in a feature PR.
