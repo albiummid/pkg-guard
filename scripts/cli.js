@@ -606,7 +606,7 @@ async function main() {
   const [command, ...args] = process.argv.slice(2);
   if (!command) { process.exitCode = await interactive(); return; }
   if (command === '--help' || command === '-h') {
-    console.log('Usage: pnpm cli [version|changelog|core|build|vscode|jetbrains|release] [arguments]\nRun without arguments to choose a task interactively.');
+    console.log('Usage: pnpm cli [version|changelog|core|build|vscode|jetbrains|media|release] [arguments]\nRun without arguments to choose a task interactively.');
     return;
   }
   const status = command === 'version' ? editVersionFiles(args)
@@ -615,6 +615,7 @@ async function main() {
         : command === 'build' ? runBuild(args)
         : command === 'vscode' ? runVscode(args)
         : command === 'jetbrains' ? runJetbrains(args)
+        : command === 'media' ? await require('./media').main(args)
       : command === 'release' ? prepareRelease(args) : undefined;
   if (status === undefined) throw new Error(`Unknown task: ${command}`);
   process.exitCode = status;
