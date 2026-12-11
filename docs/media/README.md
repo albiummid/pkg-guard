@@ -20,6 +20,22 @@ It downloads the minimum supported VS Code (as `pnpm cli vscode test` does), ope
 
 On Linux without a display, wrap it in `xvfb-run -a -s "-screen 0 1920x1080x24"`. If the mock server gets a request it has no recording for, the capture fails, and a screenshot of the failing step is saved as `platforms/vscode/.vscode-test/media-<eco>-<theme>-failure.png`.
 
+### JetBrains
+
+```bash
+pnpm cli media capture jetbrains         # every ecosystem with a showcase project
+pnpm cli media capture jetbrains npm --out /tmp/media
+```
+
+It needs JDK 21 (as the plugin build does) and Node 24 on the `PATH`. It runs the UI test `dev.pkgguard.ui.media.MediaCapture` through `./gradlew testUi`, which builds the plugin, and IDE Starter downloads the oldest supported IntelliJ IDEA Community into `out/` (see the UI tests in [CONTRIBUTING.md](../../CONTRIBUTING.md)). For each theme it opens a copy of the showcase in a new IDE whose config sets the New UI Light or Dark theme, its editor color scheme and JetBrains Mono 14 (the IDE ships both fonts), resizes the window to 1280 × 800 and runs a scripted story:
+
+1. opens the manifest and waits for its annotations;
+2. presses Alt+Enter on a direct Vulnerability, with the popup showing its Update;
+3. shows the Pkg Guard tool window, expanded;
+4. applies the Update from Alt+Enter.
+
+The screenshots are taken of the IDE window as it is on screen, so the IDE must be on a display nothing covers: on a desktop the capture takes over the keyboard and mouse while it runs, so prefer the Media workflow or `xvfb-run` on Linux. A failing step is saved as `platforms/jetbrains/build/media/jetbrains-<eco>-<theme>-failure.png`, and the IDE logs are under `out/perf-startup/tests/media-<eco>-<theme>/`. A plain `./gradlew testUi` skips the capture.
+
 GIFs are made from frames of the same story with [ffmpeg](https://ffmpeg.org), in the dark theme only. Without `ffmpeg` on `PATH` (or `FFMPEG` set to its path), the command says so and writes the PNGs only.
 
 ## Files
@@ -35,13 +51,17 @@ Files are named `<ide>-<ecosystem>-<shot>`, with the theme last on PNGs:
 | `vscode-npm-compat-{light,dark}.png` | The sidebar and a Compatibility check report with its companion updates |
 | `vscode-npm-inline.gif` | Steps 1 to 3 |
 | `vscode-npm-sidebar.gif` | Steps 4 and 5 |
+| `jetbrains-npm-editor-{light,dark}.png` | The manifest with its annotations |
+| `jetbrains-npm-quickfix-{light,dark}.png` | The Alt+Enter popup with the Update to the fixed version |
+| `jetbrains-npm-toolwindow-{light,dark}.png` | The manifest with the Pkg Guard tool window |
+| `jetbrains-npm-tour.gif` | JetBrains steps 1 to 4 |
 
 The showcase projects are mock fixtures: `src/test/fixtures/mock/<ecosystem>-showcase/` (see [its README](../../src/test/fixtures/mock/README.md) to re-record one). The npm showcase is a single `package.json` with direct and Transitive vulnerabilities, a deprecated package and a React major update whose peers need companion updates.
 
 Other files here:
 
 - `vscode-package-json-with-sidebar.png` is the hero image of VS Code releases up to 0.2.1, whose Marketplace listings link to it on `master`. Keep it until no listing shows those versions.
-- `jetbrains-*.png` are still recorded by hand; JetBrains capture is not automated yet.
+- `jetbrains-package-json-with-sidebar.png`, `jetbrains-inline-highlighting.png` and `jetbrains-package-context-menu.png` were recorded by hand. The JetBrains README shows the first until the Media workflow has committed the `jetbrains-npm-*` images; then point it at `jetbrains-npm-toolwindow-light.png` and keep the old files while a published listing links to them.
 
 ## Links
 
@@ -60,5 +80,5 @@ pnpm cli media compare docs/media /tmp/media --apply    # copy them (and their G
 
 ## Adding an IDE or an ecosystem
 
-- **Ecosystem:** add a showcase fixture under `src/test/fixtures/mock/` and its entry to `showcases` in `platforms/vscode/scripts/media.js`. The story is the same for every ecosystem.
+- **Ecosystem:** add a showcase fixture under `src/test/fixtures/mock/` and its entry to `showcases` in `platforms/vscode/scripts/media.js` and `platforms/jetbrains/scripts/media.js`. The story is the same for every ecosystem.
 - **IDE:** add a capturer to `IDES` in `scripts/media.js`. It writes `<ide>-<eco>-<shot>-<theme>.png` and the GIF frames described at the top of that file; the command turns the frames into GIFs. Then add the IDE to the `ide` choices of the Media workflow, with any setup it needs.
