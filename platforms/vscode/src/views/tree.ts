@@ -1,13 +1,10 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { attentionSummary, needsAttention } from '@core/analysis/findings';
-import { bumpTargets } from '@core/versions/bump';
+import { attentionSummary, needsAttention } from '@core/core/findings';
 import { BumpKind, BumpTargets, Finding, Section } from '@core/types';
-import { compare } from '@core/versions/semver';
-import { locateDeps } from '@core/manifest/packageJson';
-import { locateKeys } from '@core/manifest/edit';
-import { baseVersion } from '@core/versions/semver';
-import { failures, findProjects, onDidChange, readText, scanUri, states } from '../services/store';
+// npm only: the tree lists dependencies from the package.json text, also before the first scan has finished
+import { locateDeps } from '@core/ecosystems/npm/manifest/packageJson';
+import { adapterOf, failures, findProjects, onDidChange, readText, scanUri, states } from '../services/store';
 
 export interface ProjectNode { kind: 'project'; uri: vscode.Uri; name: string; duplicate: boolean; solo: boolean }
 export interface GroupNode { kind: 'group'; id: 'scripts' | 'attention' | 'deps' | 'actions'; uri: vscode.Uri; label: string; section?: Section; count: number; description?: string }
@@ -26,7 +23,7 @@ function updatesFor(uri: vscode.Uri, name: string): { installed?: string; target
   const st = states.get(uri.toString());
   const installed = st?.result.installed.get(name);
   const info = st?.result.info.get(name);
-  return { installed, targets: installed && info ? bumpTargets(installed, info.versions) : {} };
+  return { installed, targets: installed && info ? adapterOf(uri).versions.bumpTargets(installed, info.versions) : {} };
 }
 
 const SECTION_LABEL: Record<Section, string> = {
@@ -99,7 +96,7 @@ export class PackagesTree implements vscode.TreeDataProvider<Node>, vscode.Dispo
     const need = fixTarget && fixTarget.type === 'setVersion' ? fixTarget.range.replace(/^[\^~]/, '') : undefined;
     return (['patch', 'minor', 'major'] as BumpKind[])
       .filter((k) => targets[k])
-      .map((k) => ({ kind: 'version', uri: d.uri, name: d.name, section: d.section, version: targets[k]!, bump: k, installed, fixesVuln: !!need && compare(targets[k]!, need) >= 0 }) as VersionNode);
+      .map((k) => ({ kind: 'version', uri: d.uri, name: d.name, section: d.section, version: targets[k]!, bump: k, installed, fixesVuln: !!need && adapterOf(d.uri).versions.compare(targets[k]!, need) >= 0 }) as VersionNode);
   }
 
   private projectChildren(p: ProjectNode): Node[] {
@@ -131,7 +128,7 @@ export class PackagesTree implements vscode.TreeDataProvider<Node>, vscode.Dispo
     const pkg = this.load(g.uri);
     if (!pkg) return [];
     if (g.id === 'scripts') {
-      const lines = new Map(locateKeys(text, 'scripts').map((k) => [k.key, k.line]));
+      const lines = new Map((adapterOf(g.uri).scriptLocations?.(text) ?? []).map((k) => [k.key, k.line]));
       return Object.entries<string>(pkg.scripts ?? {}).map(([name, command]) => ({ kind: 'script', uri: g.uri, name, command, line: lines.get(name) ?? 0 }));
     }
     if (g.id === 'actions') {
@@ -224,7 +221,7 @@ export class PackagesTree implements vscode.TreeDataProvider<Node>, vscode.Dispo
     const has = (['patch', 'minor', 'major'] as BumpKind[]).filter((k) => targets[k]);
     const it = new vscode.TreeItem(n.name, has.length ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
     it.id = `${n.uri.toString()}|${n.section}|${n.name}`;
-    const shown = installed && installed !== baseVersion(n.range) ? `${n.range} (${installed})` : n.range;
+    const shown = installed && installed !== adapterOf(n.uri).versions.floor(n.range) ? `${n.range} (${installed})` : n.range;
     const hints = mine.map((f) => f.inline).join('  ');
     it.description = hints ? `${shown}   ${hints}` : shown;
     const lvl = level(mine);

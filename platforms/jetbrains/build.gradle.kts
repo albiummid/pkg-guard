@@ -27,6 +27,15 @@ dependencies {
         pluginVerifier()
     }
     testImplementation(files(junit4Jar))
+
+    // End-to-end UI tests (src/testUi): the IntelliJ Platform Gradle Plugin adds the Starter + Driver framework for the base IDE's
+    // build (242) to this source set; these are the libraries it expects the test itself to bring.
+    "testUiImplementation"("org.junit.jupiter:junit-jupiter:5.10.3")
+    "testUiRuntimeOnly"("org.junit.platform:junit-platform-launcher:1.10.3")
+    "testUiImplementation"("org.jetbrains.kotlin:kotlin-stdlib:1.9.24")
+    "testUiImplementation"("org.kodein.di:kodein-di-jvm:7.20.2")
+    "testUiImplementation"("org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.1")
+    "testUiImplementation"("com.google.code.gson:gson:2.10.1")
 }
 
 kotlin {
@@ -117,3 +126,24 @@ val copyToOutput = tasks.register<Copy>("copyToOutput") {
     into(file("../../output/jetbrains"))
 }
 tasks.buildPlugin { finalizedBy(copyToOutput) }
+
+// End-to-end UI tests (src/testUi): `./gradlew testUi` builds the plugin, then IDE Starter downloads the base IDE
+// (pkgguard.ideaVersion, the oldest supported build), installs the plugin and drives the IDE with the Driver framework, while
+// scripts/mock-server.js answers OSV and registry requests from src/test/fixtures/mock. Needs Node.js 24 on the PATH (or
+// -Dpkgguard.node=<path>) and a display (xvfb-run on Linux CI). Not part of `test` or `check`.
+tasks.named<Test>("testUi") {
+    systemProperty("pkgguard.repoRoot", repoRoot.absolutePath)
+    providers.systemProperty("pkgguard.node").orNull?.let { systemProperty("pkgguard.node", it) }
+    // The media capture (pnpm cli media capture jetbrains, dev.pkgguard.ui.media.MediaCapture) is asked for with -Dpkgguard.media.*;
+    // it screenshots the IDE's window from this JVM, which therefore needs the display too.
+    systemProperties(providers.systemPropertiesPrefixedBy("pkgguard.media.").get())
+    systemProperty("java.awt.headless", "false")
+    // the test JVM only drives the IDE, which runs in its own process
+    maxParallelForks = 1
+    testLogging {
+        events("passed", "skipped", "failed", "standard_error")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+    // Every run re-checks the IDE: the result depends on the downloaded IDE and the mock fixtures, not only on the inputs Gradle sees.
+    outputs.upToDateWhen { false }
+}

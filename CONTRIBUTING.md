@@ -26,7 +26,9 @@ Incorrect or missing advisories come from [OSV.dev](https://osv.dev), so report 
 | `platforms/vscode/` | VS Code extension (UI only; calls into `src/`). |
 | `platforms/jetbrains/` | JetBrains plugin in Kotlin (UI only; talks to the sidecar). |
 
-Inside `src/`, code is grouped by role: `types/`, `versions/`, `manifest/`, `sources/`, `analysis/`, plus `server.ts` and `test/`. Keep the dependency direction in mind: `sources/` and `analysis/` may import from `types/`, `versions/` and `manifest/`, never the reverse. See the layout section of [README.md](README.md).
+Inside `src/`, code is grouped by role: `types/`, `core/` (ecosystem-neutral), `ecosystems/` (the Ecosystem adapter interface, the ecosystem registry, and one folder per adapter, such as `ecosystems/npm/`), plus `server.ts` and `test/`. Keep the dependency direction in mind: `core/` imports an ecosystem only through `ecosystems/index.ts` and `ecosystems/adapter.ts` (`src/test/ecosystems.test.ts` checks this); an adapter may import from `core/` and `types/`. See the layout section of [README.md](README.md).
+
+The VS Code extension runs the engine in-process. It reaches an ecosystem through core and the ecosystem registry too (`adapterOf(uri)` in `platforms/vscode/src/services/store.ts`), and imports from `ecosystems/npm/` only for UI that exists for npm alone: the package manager it installs with and runs scripts with, Pins written to the workspace root's `resolutions` / `overrides`, the dependency list read from the `package.json` text before a scan finishes, and Import warnings in JS/TS files.
 
 The TypeScript types in `src/types/` (replies the plugin reads are in `src/types/protocol.ts`) are the source of truth for the JSON the sidecar returns. If you add or change a sidecar method, change those types, then update the Kotlin mirror in `platforms/jetbrains/src/main/kotlin/dev/pkgguard/Model.kt` to match. `src/test/protocol.test.ts` (part of `pnpm cli core test`, so part of CI) parses both and fails with the differing fields when a name, type or optionality disagrees; a Kotlin class named differently from its TypeScript type, or a TypeScript field the plugin ignores on purpose, is listed at the top of that test.
 
@@ -41,6 +43,8 @@ pnpm cli core lint                                   # lint the shared core and 
 pnpm cli vscode typecheck                           # VS Code extension
 pnpm cli vscode test                                # in-editor tests (downloads VS Code, see below)
 pnpm cli jetbrains run                              # sandbox IDE with the plugin
+pnpm cli media capture vscode                       # README and Marketplace screenshots (docs/media/README.md)
+pnpm cli media capture jetbrains                    # the same for JetBrains (JDK 21; takes over the desktop, see there)
 ```
 
 Build artifacts land in `output/` (git-ignored):
@@ -64,7 +68,22 @@ pnpm cli build                                      # both (or: pnpm cli build v
 
 ### In-editor tests (VS Code)
 
-`pnpm cli vscode test [scenario]` downloads the minimum supported VS Code (`engines.vscode`; set `PKG_GUARD_VSCODE_VERSION=stable` to try another) into `platforms/vscode/.vscode-test/` and runs the Mocha suites in `platforms/vscode/src/test/` inside it. Each scenario (`workspace`, `empty`, `lone`) is its own VS Code window on a throwaway workspace, because the folder and the first activation event cannot change in a running window. VS Code treats every workspace as trusted while extension tests run, so the untrusted behaviour is checked at its seams: the restricted settings declared in the manifest and `settings(false)`. The scans stay offline. On Linux without a display, wrap it in `xvfb-run -a`. `extension.ts` returns a `TestApi` from `activate` for the tests; the extension itself does not use it.
+`pnpm cli vscode test [scenario]` downloads the minimum supported VS Code (`engines.vscode`; set `PKG_GUARD_VSCODE_VERSION=stable` to try another) into `platforms/vscode/.vscode-test/` and runs the Mocha suites in `platforms/vscode/src/test/` inside it. Each scenario (`workspace`, `empty`, `lone`, `findings`) is its own VS Code window on a throwaway workspace, because the folder and the first activation event cannot change in a running window. VS Code treats every workspace as trusted while extension tests run, so the untrusted behaviour is checked at its seams: the restricted settings declared in the manifest and `settings(false)`. The scans stay offline: the first three turn vulnerability and update checks off, and `findings` turns them on against the mock server (see below) on a copy of the recorded npm fixture. After its in-editor tests, `findings` drives a second window with Playwright (`playwright-core` driving VS Code's Electron) for what the extension API cannot see: the status bar, the sidebar, and the hover and its Fix links. `platforms/vscode/scripts/e2e/harness.js` holds the shared launch code (`launchVSCode` opens VS Code on a fixture with the mock server and returns the Playwright page), for further UI checks and screenshots. On Linux without a display, wrap it in `xvfb-run -a`. `extension.ts` returns a `TestApi` from `activate` for the tests; the extension itself does not use it.
+
+### Endpoint overrides and the mock server
+
+For tests and media capture the engine's endpoints can be pointed at a local server through environment variables. They are read only from the process environment of the engine (the sidecar the JetBrains plugin spawns, or the VS Code extension host), never from workspace or IDE settings, so an untrusted workspace cannot set them. Unset, nothing changes.
+
+| Variable | Replaces |
+|---|---|
+| `PKG_GUARD_OSV_URL` | the OSV API base URL, `https://api.osv.dev/v1` |
+| `PKG_GUARD_REGISTRY_NPM` | the default npm registry: the host's registry setting and a `registry=` in `.npmrc` (scoped registries mapped in `.npmrc` still apply) |
+
+Each new ecosystem adds its own `PKG_GUARD_REGISTRY_<ECOSYSTEM>`. `scripts/mock-server.js` is a dev-only server that answers these endpoints from recorded fixture files: `node scripts/mock-server.js src/test/fixtures/mock/npm` prints its URL and the variables to set. [src/test/fixtures/mock/README.md](src/test/fixtures/mock/README.md) describes the fixtures and how to re-record them.
+
+### UI tests (JetBrains)
+
+`./gradlew testUi` (in `platforms/jetbrains`, JDK 21, Node 24 on the `PATH`) builds the plugin, then [IDE Starter](https://github.com/JetBrains/intellij-ide-starter) downloads the oldest supported IDE (`pkgguard.ideaVersion`) into `out/` at the repository root, installs the plugin and drives it with the Driver framework. The suites in `platforms/jetbrains/src/testUi/` open a copy of a mock-server fixture project in that IDE, with the mock server's endpoint overrides in the IDE's environment, and check the annotations, an Alt+Enter Fix and the tool window. The task needs a display: on Linux without one, wrap it in `xvfb-run -a`. On a desktop it takes over the keyboard while it runs. `./gradlew testUi --tests 'dev.pkgguard.ui.harness.*'` runs only the harness checks, which start no IDE. CI runs the UI tests on `master` pushes and in the release workflow, not on pull requests.
 
 ### Versions
 

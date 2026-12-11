@@ -2,13 +2,14 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { attribute, parseNpmAudit, parseYarnAudit } from '../sources/audit';
-import { buildFindings } from '../analysis/findings';
-import { buildBunGraph, buildNpmGraph, buildYarnGraph, lockRequests, npmLockRequests } from '../sources/lockfile';
-import { fixedFor } from '../sources/osv';
-import { addToSection, locateDeps } from '../manifest/packageJson';
-import { pickAtLeast, suggest } from '../sources/registry';
-import { baseVersion, compare, diffKind, prefixOf } from '../versions/semver';
+import { parseNpmAudit, parseYarnAudit } from '../ecosystems/npm/sources/audit';
+import { attribute } from '../core/attribute';
+import { buildFindings } from '../core/findings';
+import { buildBunGraph, buildNpmGraph, buildYarnGraph, lockRequests, npmLockRequests } from '../ecosystems/npm/sources/lockfile';
+import { fixedFor } from '../core/osv';
+import { addToSection, locateDeps } from '../ecosystems/npm/manifest/packageJson';
+import { pickAtLeast, suggest } from '../ecosystems/npm/sources/registry';
+import { baseVersion, compare, diffKind, prefixOf } from '../ecosystems/npm/versions/semver';
 import { Vuln } from '../types/index';
 import { ScanResult, Settings } from '../types';
 
@@ -173,9 +174,9 @@ test('npm lock graph skips workspace members instead of producing nameless packa
 
 test('fixedFor picks the fix of the range containing the version', () => {
   const affected = [{ package: { name: 'm' }, ranges: [{ type: 'SEMVER', events: [{ introduced: '0' }, { fixed: '1.5.0' }, { introduced: '2.0.0' }, { fixed: '2.3.0' }] }] }];
-  assert.equal(fixedFor(affected, 'm', '1.2.0'), '1.5.0');
-  assert.equal(fixedFor(affected, 'm', '2.1.0'), '2.3.0');
-  assert.equal(fixedFor(affected, 'm', '3.0.0'), undefined);
+  assert.equal(fixedFor(affected, 'm', '1.2.0', compare), '1.5.0');
+  assert.equal(fixedFor(affected, 'm', '2.1.0', compare), '2.3.0');
+  assert.equal(fixedFor(affected, 'm', '3.0.0', compare), undefined);
 });
 
 test('registry suggestions stay in major, flag next major, and pick fixes in the right major', () => {
@@ -198,6 +199,7 @@ test('yarn/npm audit output parsing', () => {
 test('buildFindings: direct vuln gets an update fix, transitive gets an override, outdated is informational', () => {
   const entries = locateDeps(PKG);
   const result: ScanResult = {
+    ecosystem: 'npm',
     entries,
     installed: new Map([['lodash', '4.17.21'], ['@nestjs/core', '11.0.0']]),
     hits: [
@@ -226,7 +228,7 @@ test('detectPm: lockfile, packageManager field, fallback; override section per m
   const fs = require('node:fs') as typeof import('node:fs');
   const os = require('node:os') as typeof import('node:os');
   const path = require('node:path') as typeof import('node:path');
-  const { detectPm } = require('../manifest/packageManager') as typeof import('../manifest/packageManager');
+  const { detectPm } = require('../ecosystems/npm/manifest/packageManager') as typeof import('../ecosystems/npm/manifest/packageManager');
   const mk = (file?: string) => {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), 'pg-'));
     if (file) fs.writeFileSync(path.join(d, file), '');
@@ -256,11 +258,12 @@ const SYNC_PKG = `{
 
 function syncScan(over: Partial<ScanResult> = {}): ScanResult {
   return {
+    ecosystem: 'npm',
     entries: locateDeps(SYNC_PKG),
     installed: new Map([['lodash', '4.17.21'], ['exact', '4.17.15'], ['same', '1.0.0'], ['guessed', '2.1.0'], ['missing', '1.0.0'], ['old', '4.1.0'], ['drift', '1.2.0']]),
-    installedFrom: new Map([['lodash', 'lock'], ['exact', 'lock'], ['same', 'node_modules'], ['guessed', 'floor'], ['missing', 'lock'], ['old', 'lock'], ['drift', 'lock']]),
+    installedFrom: new Map([['lodash', 'lock'], ['exact', 'lock'], ['same', 'installFolder'], ['guessed', 'floor'], ['missing', 'lock'], ['old', 'lock'], ['drift', 'lock']]),
     onDisk: new Map([['lodash', '4.17.21'], ['exact', '4.17.15'], ['same', '1.0.0'], ['guessed', '2.1.0'], ['old', '3.0.0'], ['drift', '1.1.0']]),
-    hasNodeModules: true,
+    hasInstallFolder: true,
     hits: [], info: new Map(), lock: 'yarn',
     pm: { name: 'yarn', installCmd: 'yarn install', overrideSection: 'resolutions' },
     source: 'none', notes: [],
@@ -283,11 +286,11 @@ test('buildFindings: out-of-sync install offers to run the package manager', () 
   assert.match(by.get('old')!.message, /has 3\.0\.0 installed, which doesn't satisfy \^4\.0\.0/);
   assert.match(by.get('drift')!.message, /1\.1\.0 in node_modules but 1\.2\.0 in the lockfile/);
   assert.deepEqual(by.get('missing')!.fixes, [{ type: 'install', title: 'Run `yarn install`' }]);
-  assert.equal(buildFindings(syncScan({ hasNodeModules: false }), settings).filter((x) => x.kind === 'unsynced').length, 0);
+  assert.equal(buildFindings(syncScan({ hasInstallFolder: false }), settings).filter((x) => x.kind === 'unsynced').length, 0);
 });
 
 test('fixEffect: install fix maps to an install effect', () => {
-  const { fixEffect } = require('../analysis/fixes') as typeof import('../analysis/fixes');
+  const { fixEffect } = require('../ecosystems/npm/fixes') as typeof import('../ecosystems/npm/fixes');
   const e = locateDeps(SYNC_PKG)[0];
   assert.deepEqual(fixEffect(SYNC_PKG, e, { type: 'install', title: 'x' }), { type: 'install' });
 });
@@ -296,15 +299,15 @@ test('scan: records node_modules versions and where each installed version came 
   const fs = require('node:fs') as typeof import('node:fs');
   const os = require('node:os') as typeof import('node:os');
   const path = require('node:path') as typeof import('node:path');
-  const { scan } = require('../analysis/scan') as typeof import('../analysis/scan');
+  const { scan } = require('../core/scan') as typeof import('../core/scan');
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'pg-'));
   fs.mkdirSync(path.join(d, 'node_modules', 'a'), { recursive: true });
   fs.writeFileSync(path.join(d, 'node_modules', 'a', 'package.json'), '{"version":"1.3.0"}');
   const text = '{\n  "dependencies": {\n    "a": "^1.0.0",\n    "b": "^2.0.0"\n  }\n}';
   const r = await scan(text, path.join(d, 'package.json'), { ...settings, enableVulnerabilities: false, enableOutdated: false });
-  assert.equal(r.hasNodeModules, true);
+  assert.equal(r.hasInstallFolder, true);
   assert.equal(r.onDisk!.get('a'), '1.3.0');
-  assert.equal(r.installedFrom!.get('a'), 'node_modules');
+  assert.equal(r.installedFrom!.get('a'), 'installFolder');
   assert.equal(r.installedFrom!.get('b'), 'floor');
   const kinds = buildFindings(r, settings).map((x) => `${x.entry.name}:${x.kind}`);
   assert.deepEqual(kinds, ['a:stale', 'b:unsynced']);

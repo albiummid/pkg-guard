@@ -4,16 +4,18 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { attribute, auditInvocation, parseNpmAudit, parseYarnAudit } from '../sources/audit';
-import { buildFindings } from '../analysis/findings';
-import { buildNpmGraph, buildYarnGraph, lockRequests } from '../sources/lockfile';
-import { clearOsvCache, cvssScore, osvQuery, severityOf, toVuln } from '../sources/osv';
-import { clearRegistryCache, fetchInfo } from '../sources/registry';
-import { addToSection, locateDeps } from '../manifest/packageJson';
-import { fixEffect, pinsEffect } from '../analysis/fixes';
-import { scan } from '../analysis/scan';
+import { auditInvocation, parseNpmAudit, parseYarnAudit } from '../ecosystems/npm/sources/audit';
+import { attribute } from '../core/attribute';
+import { buildFindings } from '../core/findings';
+import { buildNpmGraph, buildYarnGraph, lockRequests } from '../ecosystems/npm/sources/lockfile';
+import { clearOsvCache, cvssScore, osvQuery, severityOf, toVuln } from '../core/osv';
+import { clearRegistryCache, fetchInfo } from '../ecosystems/npm/sources/registry';
+import { addToSection, locateDeps } from '../ecosystems/npm/manifest/packageJson';
+import { fixEffect, pinsEffect } from '../ecosystems/npm/fixes';
+import { scan } from '../core/scan';
 import { ScanResult, Settings } from '../types';
 import { Vuln } from '../types/index';
+import { npm } from '../ecosystems/npm';
 
 const settings: Settings = {
   enableVulnerabilities: true, checkTransitive: true, enableOutdated: true, showMajorUpdates: true, checkSync: true,
@@ -120,7 +122,7 @@ test('severity: rated value first, malware is critical, CVSS v3 vectors are scor
 });
 
 test('toVuln keeps the advisory aliases', () => {
-  assert.deepEqual(toVuln({ id: 'GHSA-x', aliases: ['CVE-2024-1'] }, 'p', '1.0.0').aliases, ['CVE-2024-1']);
+  assert.deepEqual(toVuln({ id: 'GHSA-x', aliases: ['CVE-2024-1'] }, 'p', '1.0.0', npm.versions.compare).aliases, ['CVE-2024-1']);
 });
 
 // ---------------------------------------------------------------- OSV lookup
@@ -138,9 +140,9 @@ test('a failed advisory detail request is retried by the next scan instead of ca
       return detailCalls === 1 ? json({}, 503) : json(DETAIL);
     },
     async () => {
-      const first = (await osvQuery([{ name: 'p', version: '1.0.0' }])).get('p@1.0.0')!;
+      const first = (await osvQuery([{ name: 'p', version: '1.0.0' }], npm)).get('p@1.0.0')!;
       assert.equal(first[0].severity, 'unknown');
-      const second = (await osvQuery([{ name: 'p', version: '1.0.0' }])).get('p@1.0.0')!;
+      const second = (await osvQuery([{ name: 'p', version: '1.0.0' }], npm)).get('p@1.0.0')!;
       assert.equal(second[0].severity, 'high');
       assert.equal(second[0].fixedIn, '1.1.0');
     },
@@ -160,7 +162,7 @@ test('concurrent scans share one OSV request for the same package', async () => 
     },
     async () => {
       const q = { name: 'p', version: '1.0.0' };
-      const [a, b] = await Promise.all([osvQuery([q]), osvQuery([q])]);
+      const [a, b] = await Promise.all([osvQuery([q], npm), osvQuery([q], npm)]);
       assert.equal(batches, 1);
       assert.equal(a.get('p@1.0.0')!.length, 1);
       assert.equal(b.get('p@1.0.0')!.length, 1);
@@ -183,7 +185,7 @@ test('paged OSV results are followed to the end', async () => {
       return json({ ...DETAIL, id: url.split('/').pop() });
     },
     async () => {
-      const out = (await osvQuery([{ name: 'p', version: '1.0.0' }])).get('p@1.0.0')!;
+      const out = (await osvQuery([{ name: 'p', version: '1.0.0' }], npm)).get('p@1.0.0')!;
       assert.deepEqual(out.map((v) => v.id).sort(), ['GHSA-aaa', 'GHSA-bbb']);
       assert.deepEqual(pages, [null, 'T2']);
     },
@@ -199,11 +201,11 @@ test('a transient registry failure is retried soon while a missing package is re
       return calls === 1 ? json({}, 429) : json({ 'dist-tags': { latest: '1.0.0' }, versions: { '1.0.0': {} } });
     },
     async () => {
-      assert.equal(await fetchInfo('flaky', 'https://registry.example'), null);
-      assert.equal(await fetchInfo('flaky', 'https://registry.example'), null); // still inside the short back-off
+      assert.equal(await fetchInfo('flaky', { registry: 'https://registry.example' }), null);
+      assert.equal(await fetchInfo('flaky', { registry: 'https://registry.example' }), null); // still inside the short back-off
       assert.equal(calls, 1);
       clearRegistryCache();
-      assert.equal((await fetchInfo('flaky', 'https://registry.example'))!.latest, '1.0.0');
+      assert.equal((await fetchInfo('flaky', { registry: 'https://registry.example' }))!.latest, '1.0.0');
     },
   );
   clearRegistryCache();
@@ -214,8 +216,8 @@ test('a transient registry failure is retried soon while a missing package is re
       return json({}, 404);
     },
     async () => {
-      await fetchInfo('ghost', 'https://registry.example');
-      await fetchInfo('ghost', 'https://registry.example');
+      await fetchInfo('ghost', { registry: 'https://registry.example' });
+      await fetchInfo('ghost', { registry: 'https://registry.example' });
       assert.equal(notFound, 1);
     },
   );
@@ -233,7 +235,7 @@ test('a registry lookup is retried once after a timeout, network error or 5xx', 
     await withFetch(
       () => (++calls === 1 ? first() : ok()),
       async () => {
-        assert.equal((await fetchInfo('big', 'https://registry.example'))?.latest, '2.0.0');
+        assert.equal((await fetchInfo('big', { registry: 'https://registry.example' }))?.latest, '2.0.0');
         assert.equal(calls, 2);
       },
     );
@@ -246,9 +248,9 @@ test('a registry lookup is retried once after a timeout, network error or 5xx', 
       return Promise.reject(new TypeError('fetch failed'));
     },
     async () => {
-      assert.equal(await fetchInfo('down', 'https://registry.example'), null);
+      assert.equal(await fetchInfo('down', { registry: 'https://registry.example' }), null);
       assert.equal(calls, 2);
-      assert.equal(await fetchInfo('down', 'https://registry.example'), null); // the failure is remembered briefly
+      assert.equal(await fetchInfo('down', { registry: 'https://registry.example' }), null); // the failure is remembered briefly
       assert.equal(calls, 2);
     },
   );
@@ -260,6 +262,7 @@ test('a registry lookup is retried once after a timeout, network error or 5xx', 
 const PKG = '{\n  "dependencies": {\n    "p": "^1.0.0"\n  }\n}\n';
 function result(over: Partial<ScanResult> = {}): ScanResult {
   return {
+    ecosystem: 'npm',
     entries: locateDeps(PKG), installed: new Map([['p', '1.0.0']]), installedFrom: new Map([['p', 'lock']]),
     hits: [], info: new Map(), lock: 'npm',
     pm: { name: 'npm', installCmd: 'npm install', overrideSection: 'overrides' },
@@ -300,7 +303,7 @@ test('an update title counts only the advisories its version fixes', () => {
 
 test('a dist-tag range is not reported as out of sync', () => {
   const text = '{\n  "dependencies": {\n    "react": "canary"\n  }\n}\n';
-  const r = result({ entries: locateDeps(text), installed: new Map([['react', '19.0.0']]), installedFrom: new Map([['react', 'lock']]), onDisk: new Map([['react', '19.0.0']]), hasNodeModules: true });
+  const r = result({ entries: locateDeps(text), installed: new Map([['react', '19.0.0']]), installedFrom: new Map([['react', 'lock']]), onDisk: new Map([['react', '19.0.0']]), hasInstallFolder: true });
   assert.equal(buildFindings(r, settings).filter((f) => f.kind === 'unsynced').length, 0);
 });
 
@@ -315,6 +318,7 @@ test('a range with a pinned major keeps its operator in the update', () => {
 const TRANSITIVE_PKG = '{\n  "dependencies": {\n    "express": "^4.0.0",\n    "debug": "^4.0.0"\n  }\n}\n';
 function transitive(copies: Record<string, string[]>, over: Partial<ScanResult> = {}): ScanResult {
   return {
+    ecosystem: 'npm',
     entries: locateDeps(TRANSITIVE_PKG),
     installed: new Map([['express', '4.0.0'], ['debug', '4.1.0']]),
     installedFrom: new Map([['express', 'lock'], ['debug', 'lock']]),

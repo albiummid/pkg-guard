@@ -4,10 +4,11 @@ import * as fs from 'fs';
 import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
-import { clearRegistryCache, fetchInfo } from '../sources/registry';
-import { fetchMeta } from '../sources/changelog';
-import { resolveRegistry } from '../sources/npmrc';
-import { osvQuery } from '../sources/osv';
+import { clearRegistryCache, fetchInfo } from '../ecosystems/npm/sources/registry';
+import { fetchMeta } from '../ecosystems/npm/sources/changelog';
+import { resolveRegistry } from '../ecosystems/npm/sources/npmrc';
+import { osvQuery } from '../core/osv';
+import { npm } from '../ecosystems/npm';
 
 const PUBLIC = 'https://registry.npmjs.org';
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
@@ -48,9 +49,9 @@ test('npmrc: a scoped package goes to the registry its scope maps to, with that 
   await withNpmrc('@corp:registry=https://npm.corp.example/repo/\n//npm.corp.example/repo/:_authToken=sekret\n', '', async (dir) => {
     const seen: { url: string; auth?: string }[] = [];
     await withFetch((url, init) => { seen.push({ url, auth: init?.headers?.authorization }); return json(doc); }, async () => {
-      assert.equal((await fetchInfo('@corp/lib', PUBLIC, { dir, trusted: true }))!.latest, '1.0.0');
-      await fetchInfo('left-pad', PUBLIC, { dir, trusted: true });
-      await fetchMeta('@corp/lib', PUBLIC, { dir, trusted: true });
+      assert.equal((await fetchInfo('@corp/lib', { registry: PUBLIC, dir, trusted: true }))!.latest, '1.0.0');
+      await fetchInfo('left-pad', { registry: PUBLIC, dir, trusted: true });
+      await fetchMeta('@corp/lib', { registry: PUBLIC, dir, trusted: true });
     });
     assert.deepEqual(seen[0], { url: 'https://npm.corp.example/repo/@corp%2flib', auth: 'Bearer sekret' });
     assert.deepEqual(seen[1], { url: `${PUBLIC}/left-pad`, auth: undefined });
@@ -62,9 +63,9 @@ test('npmrc: credentials never reach OSV.dev or a registry they do not belong to
   await withNpmrc('//other.example/:_authToken=other\n@corp:registry=https://npm.corp.example/\n//npm.corp.example/:_auth=dTpw\n', '', async (dir) => {
     const seen: { url: string; auth?: string }[] = [];
     await withFetch((url, init) => { seen.push({ url, auth: init?.headers?.authorization }); return json({ results: [] }); }, async () => {
-      await osvQuery([{ name: 'a', version: '1.0.0' }]);
-      await fetchInfo('plain', PUBLIC, { dir, trusted: true });
-      await fetchInfo('@corp/x', PUBLIC, { dir, trusted: true });
+      await osvQuery([{ name: 'a', version: '1.0.0' }], npm);
+      await fetchInfo('plain', { registry: PUBLIC, dir, trusted: true });
+      await fetchInfo('@corp/x', { registry: PUBLIC, dir, trusted: true });
     });
     assert.ok(seen[0].url.includes('osv.dev'));
     assert.deepEqual(seen.map((s) => s.auth), [undefined, undefined, 'Basic dTpw']);
@@ -90,8 +91,8 @@ test('npmrc: a private scope is never looked up on the public registry', async (
   await withNpmrc('@corp:registry=not a url\n', '', async (dir) => {
     let calls = 0;
     await withFetch(() => { calls++; return json(doc); }, async () => {
-      assert.equal(await fetchInfo('@corp/lib', PUBLIC, { dir, trusted: true }), null);
-      assert.equal(await fetchMeta('@corp/lib', PUBLIC, { dir, trusted: true }), null);
+      assert.equal(await fetchInfo('@corp/lib', { registry: PUBLIC, dir, trusted: true }), null);
+      assert.equal(await fetchMeta('@corp/lib', { registry: PUBLIC, dir, trusted: true }), null);
     });
     assert.equal(calls, 0);
   });
@@ -99,7 +100,7 @@ test('npmrc: a private scope is never looked up on the public registry', async (
   await withNpmrc('@corp:registry=https://npm.corp.example/\n', '', async (dir) => {
     const urls: string[] = [];
     await withFetch((url) => { urls.push(url); return json({}, 401); }, async () => {
-      assert.equal(await fetchInfo('@corp/lib', PUBLIC, { dir, trusted: true }), null);
+      assert.equal(await fetchInfo('@corp/lib', { registry: PUBLIC, dir, trusted: true }), null);
     });
     assert.deepEqual(urls, ['https://npm.corp.example/@corp%2flib']);
   });
@@ -128,6 +129,21 @@ test('npmrc: credentials match a registry by path prefix and the default registr
   });
 });
 
+test('npmrc: PKG_GUARD_REGISTRY_NPM replaces the default registry and registry=, while a scope mapping still applies', async () => {
+  const old = process.env.PKG_GUARD_REGISTRY_NPM;
+  process.env.PKG_GUARD_REGISTRY_NPM = 'http://127.0.0.1:4873/registry/npm/';
+  try {
+    await withNpmrc('registry=https://mirror.example/npm/\n@corp:registry=https://corp.example/\n', '', async () => {
+      assert.equal(resolveRegistry('x', PUBLIC).registry, 'http://127.0.0.1:4873/registry/npm');
+      assert.equal(resolveRegistry('x', 'https://custom.example/').registry, 'http://127.0.0.1:4873/registry/npm');
+      assert.equal(resolveRegistry('@corp/x', PUBLIC).registry, 'https://corp.example/');
+    });
+  } finally {
+    if (old === undefined) delete process.env.PKG_GUARD_REGISTRY_NPM;
+    else process.env.PKG_GUARD_REGISTRY_NPM = old;
+  }
+});
+
 test('npmrc: a redirect to another origin does not carry the registry credentials', async () => {
   const seen: { host: string; auth?: string }[] = [];
   const serve = (handler: (res: http.ServerResponse) => void) => new Promise<http.Server>((resolve) => {
@@ -142,7 +158,7 @@ test('npmrc: a redirect to another origin does not carry the registry credential
   try {
     await withNpmrc(`//127.0.0.1:${originPort}/:_authToken=sekret
 `, '', async (dir) => {
-      assert.equal((await fetchInfo('x', registry, { dir, trusted: true }))?.latest, '1.0.0');
+      assert.equal((await fetchInfo('x', { registry, dir, trusted: true }))?.latest, '1.0.0');
     });
   } finally {
     origin.close();

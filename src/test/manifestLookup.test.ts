@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { createManifestLookup } from '../imports/manifestLookup';
+import { createManifestLookup } from '../ecosystems/npm/imports/manifestLookup';
 
 /** Paths are written with '/' and resolved so the tests also run on Windows. */
 const resolveAll = (...ps: string[]) => ps.map((p) => path.resolve(p));

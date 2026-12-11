@@ -2,6 +2,9 @@ package dev.pkgguard
 
 // JSON shapes of the Node sidecar (src/server.ts). The TypeScript types in src/types are the source of truth; src/test/protocol.test.ts fails when this file disagrees with them. Optional fields are nullable because Gson leaves missing ones null.
 
+/** The id of an Ecosystem adapter, also its OSV name (`npm`). TypeScript's `EcosystemId` lists the ids; here it stays a String so a newer sidecar's ids still parse. */
+typealias EcosystemId = String
+
 data class Entry(
     val name: String,
     val range: String,
@@ -53,6 +56,8 @@ data class VersionInfo(val latest: String? = null, val versions: List<String> = 
 data class Bump(val patch: String? = null, val minor: String? = null, val major: String? = null)
 
 data class ScanResponse(
+    /** The Ecosystem of the scanned manifest: `npm`. */
+    val ecosystem: EcosystemId,
     val entries: List<Entry>,
     val installed: Map<String, String>,
     val findings: List<Finding>,

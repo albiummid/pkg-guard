@@ -2,12 +2,15 @@ import type { DepEntry, PackageManager } from './manifest';
 import type { RegistryInfo } from './registry';
 import type { Hit, Graph } from './vulnerability';
 
+/** The id of an Ecosystem adapter, which is also the Ecosystem's name in OSV. One member per adapter in src/ecosystems. */
+export type EcosystemId = 'npm';
+
 export interface Settings {
   enableVulnerabilities: boolean;
   checkTransitive: boolean;
   enableOutdated: boolean;
   showMajorUpdates: boolean;
-  /** compare node_modules / lockfile against the declared ranges */
+  /** compare the install folder / lockfile against the declared ranges (Out-of-sync installs) */
   checkSync: boolean;
   minSeverity: 'low' | 'moderate' | 'high' | 'critical';
   auditFallback: boolean;
@@ -19,14 +22,16 @@ export interface Settings {
 }
 
 export interface ScanResult {
+  /** the Ecosystem adapter that scanned the manifest */
+  ecosystem: EcosystemId;
   entries: DepEntry[];
   installed: Map<string, string>;
   /** where each installed version came from; floor = guessed from the range */
-  installedFrom?: Map<string, 'lock' | 'node_modules' | 'floor'>;
-  /** version actually present in node_modules */
+  installedFrom?: Map<string, 'lock' | 'installFolder' | 'floor'>;
+  /** version actually present in the install folder (node_modules for npm) */
   onDisk?: Map<string, string>;
-  /** a node_modules folder exists next to package.json or in a parent */
-  hasNodeModules?: boolean;
+  /** an install folder exists next to the manifest or in a parent (node_modules for npm) */
+  hasInstallFolder?: boolean;
   hits: Hit[];
   /** every version of each package found in the lockfile graph, to tell whether a Pin would hit several copies */
   copies?: Map<string, string[]>;

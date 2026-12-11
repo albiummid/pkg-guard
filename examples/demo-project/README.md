@@ -1,6 +1,6 @@
 # Pkg Guard demo project
 
-An intentionally out-of-date npm monorepo used to record the GIFs in [`docs/media/`](../../docs/media). **Do not use these dependencies in real projects**: they carry known vulnerabilities on purpose.
+An intentionally out-of-date npm monorepo for trying Pkg Guard by hand, and for recording the JetBrains GIFs. The VS Code screenshots and GIFs in [`docs/media/`](../../docs/media) are captured automatically with `pnpm cli media capture` (see its README). **Do not use these dependencies in real projects**: they carry known vulnerabilities on purpose.
 
 It is not part of the repository's pnpm workspace, so `pnpm install`, CI and the typecheck ignore it.
 
@@ -52,19 +52,7 @@ To test unreleased code instead, use `code --extensionDevelopmentPath=platforms/
 
 - About 800 px wide, under 5 MB, 10 to 15 seconds, ~12 fps. Hide notifications and personal tabs first.
 - Any screen recorder that exports GIF works (for example ScreenToGif on Windows); `gifsicle -O3 --lossy=80` shrinks the file.
-- Save with the exact names in [`docs/media/README.md`](../../docs/media/README.md) and push them to `master`, because the VS Code README links to `raw.githubusercontent.com`.
-
-### `vscode-inline.gif`
-1. Open `packages/api/package.json` and wait for the hints (a vulnerability hint with the fixed version on `lodash`, `↑ …` on `typescript`).
-2. Hover `lodash` to show the advisory list.
-3. Press `Ctrl+.` on `lodash` and choose the update to the fixed version.
-4. Scroll to `express`, hover the transitive warning, and apply the `overrides` pin.
-
-### `vscode-sidebar.gif`
-1. Open **Pkg Guard** in the activity bar: both projects (`api`, `web`) appear, with **Scripts** and **Needs attention**.
-2. Click ▶ on a script to run it in a terminal.
-3. On `react`, choose *Check compatibility* to show `react-dom` and `@testing-library/react` as companion updates.
-4. Show *Changelog* for a dependency, then *Update to latest*.
+- Save them in [`docs/media/`](../../docs/media) with the names below.
 
 ### `jetbrains-inline.gif`
 1. Open `packages/api/package.json` in the sandbox IDE.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fixEffect, rangeEdits, replaceAll } from '../analysis/fixes';
-import { locateDeps } from '../manifest/packageJson';
+import { fixEffect, rangeEdits, replaceAll } from '../ecosystems/npm/fixes';
+import { locateDeps } from '../ecosystems/npm/manifest/packageJson';
 import { handle } from '../server';
 
 const PKG = '{\n  "dependencies": {\n    "left-pad": "^1.0.0",\n    "zod": "3.1.0"\n  }\n}\n';
@@ -63,6 +63,15 @@ test('server: scan offline returns findings, installed versions and pm', async (
   assert.equal(r.result.installed['left-pad'], '1.0.0');
   assert.deepEqual(r.result.findings, []);
   assert.equal(r.result.pm.name, 'npm');
+});
+
+test('server: a scan response names the npm ecosystem, and a manifest no ecosystem handles is refused', async () => {
+  const settings = { enableVulnerabilities: false, checkTransitive: false, enableOutdated: false, showMajorUpdates: false, minSeverity: 'low', auditFallback: false, registry: 'https://registry.npmjs.org', ignoredAdvisories: [], ignoredPackages: [] };
+  const text = PKG.replace('{\n', '{\n  "packageManager": "npm@10.0.0",\n');
+  const ok = JSON.parse(await handle(JSON.stringify({ id: 5, method: 'scan', params: { text, pkgFile: 'D:/nowhere/package.json', settings } })));
+  assert.equal(ok.result.ecosystem, 'npm');
+  const refused = JSON.parse(await handle(JSON.stringify({ id: 6, method: 'scan', params: { text, pkgFile: 'D:/nowhere/unknown.manifest', settings } })));
+  assert.match(refused.error, /no ecosystem handles unknown\.manifest/);
 });
 
 const call = async (method: string, params: unknown) => JSON.parse(await handle(JSON.stringify({ id: 9, method, params })));

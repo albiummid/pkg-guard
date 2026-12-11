@@ -1,6 +1,6 @@
 import * as assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bumpTargets, newerVersions, previousVersion } from '../versions/bump';
+import { bumpTargets, newerVersions, previousVersion } from '../ecosystems/npm/versions/bump';
 
 const versions = ['4.17.20', '4.17.21', '4.17.22', '4.17.23', '4.18.0', '4.18.1', '4.19.0-beta.1', '5.0.0', '5.1.0', '6.0.0-rc.1'];
 

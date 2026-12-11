@@ -4,11 +4,12 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { buildFindings } from '../analysis/findings';
-import { scan } from '../analysis/scan';
-import { clearOsvCache, fixedFor, isAffected } from '../sources/osv';
-import { clearRegistryCache } from '../sources/registry';
+import { buildFindings } from '../core/findings';
+import { scan } from '../core/scan';
+import { clearOsvCache, fixedFor, isAffected } from '../core/osv';
+import { clearRegistryCache } from '../ecosystems/npm/sources/registry';
 import { Settings } from '../types';
+import { compare } from '../ecosystems/npm/versions/semver';
 
 const settings: Settings = {
   enableVulnerabilities: true, checkTransitive: true, enableOutdated: true, showMajorUpdates: true, checkSync: true,
@@ -53,7 +54,7 @@ async function scanFloor(declared: string, advisories: any[], o: ScanFloorOption
     if (url.endsWith('/querybatch')) {
       const body = JSON.parse(init.body);
       queries.push(...body.queries);
-      const hits = (q: any) => advisories.filter((a) => q.version === undefined || isAffected(a.affected, q.package.name, q.version));
+      const hits = (q: any) => advisories.filter((a) => q.version === undefined || isAffected(a.affected, q.package.name, q.version, compare));
       return json({ results: body.queries.map((q: any) => ({ vulns: hits(q).map((a) => ({ id: a.id })) })) });
     }
     if (url.includes('/vulns/')) {
@@ -126,23 +127,23 @@ test('an affected version with no fix leaves the Finding without a fixed version
 
 test('OSV ranges are matched in version order, with last_affected and explicit versions', () => {
   const affected = [{ package: { name: 'p' }, ranges: [{ type: 'SEMVER', events: [{ fixed: '1.1.0' }, { introduced: '0' }, { introduced: '1.5.0' }, { last_affected: '1.6.0' }] }] }];
-  assert.equal(isAffected(affected, 'p', '1.0.0'), true);
-  assert.equal(isAffected(affected, 'p', '1.1.0'), false);
-  assert.equal(isAffected(affected, 'p', '1.6.0'), true);
-  assert.equal(isAffected(affected, 'p', '1.6.1'), false);
-  assert.equal(isAffected(affected, 'other', '1.0.0'), false);
-  assert.equal(isAffected([{ package: { name: 'p' }, versions: ['3.0.0'] }], 'p', '3.0.0'), true);
+  assert.equal(isAffected(affected, 'p', '1.0.0', compare), true);
+  assert.equal(isAffected(affected, 'p', '1.1.0', compare), false);
+  assert.equal(isAffected(affected, 'p', '1.6.0', compare), true);
+  assert.equal(isAffected(affected, 'p', '1.6.1', compare), false);
+  assert.equal(isAffected(affected, 'other', '1.0.0', compare), false);
+  assert.equal(isAffected([{ package: { name: 'p' }, versions: ['3.0.0'] }], 'p', '3.0.0', compare), true);
 });
 
 test('the fixed version of a version comes from the same ordered walk as whether it is affected', () => {
   const affected = [{ package: { name: 'p' }, ranges: [{ type: 'SEMVER', events: [{ fixed: '1.1.0' }, { introduced: '1.5.0' }, { introduced: '0' }, { fixed: '1.7.0' }] }] }];
-  assert.equal(fixedFor(affected, 'p', '1.0.0'), '1.1.0');
-  assert.equal(fixedFor(affected, 'p', '1.6.0'), '1.7.0');
-  assert.equal(fixedFor(affected, 'p', '1.2.0'), undefined, 'not affected, so nothing fixes it');
+  assert.equal(fixedFor(affected, 'p', '1.0.0', compare), '1.1.0');
+  assert.equal(fixedFor(affected, 'p', '1.6.0', compare), '1.7.0');
+  assert.equal(fixedFor(affected, 'p', '1.2.0', compare), undefined, 'not affected, so nothing fixes it');
   // a range closed by last_affected names no fix
   const last = [{ package: { name: 'p' }, ranges: [{ type: 'SEMVER', events: [{ introduced: '0' }, { last_affected: '1.6.0' }, { introduced: '2.0.0' }, { fixed: '2.1.0' }] }] }];
-  assert.equal(fixedFor(last, 'p', '1.0.0'), undefined);
-  assert.equal(fixedFor(last, 'p', '2.0.0'), '2.1.0');
+  assert.equal(fixedFor(last, 'p', '1.0.0', compare), undefined);
+  assert.equal(fixedFor(last, 'p', '2.0.0', compare), '2.1.0');
 });
 
 test('a version named only in the explicit versions list does not erase the fix known from the ranges', async () => {

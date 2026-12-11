@@ -1,6 +1,7 @@
 import type { BumpKind } from './bump';
 import type { CompatReport } from './compat';
 import type { Section, PackageManager } from './manifest';
+import type { EcosystemId } from './scan';
 import type { Severity } from './vulnerability';
 import type { OverrideAudit } from './overrides';
 
@@ -56,6 +57,8 @@ export interface DeprecatedRow {
 
 export interface UpgradeReport {
   title: string;
+  /** the Ecosystem of the scanned manifest (see ScanResult.ecosystem) */
+  ecosystem: EcosystemId;
   pm: PackageManager['name'];
   rows: ReportRow[];
   /** every Vulnerability the scan's Findings report, one row per package@version */

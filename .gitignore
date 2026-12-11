@@ -14,3 +14,5 @@ output/
 .gradle/
 .intellijPlatform/
 .kotlin/
+# IDE Starter (JetBrains UI tests): downloaded IDEs and test runs
+out/

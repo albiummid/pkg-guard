@@ -1,7 +1,7 @@
 import * as assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildFindings } from '../analysis/findings';
-import { buildUpgradeReport, compatKey, formatUpgradeReport } from '../analysis/report';
+import { buildFindings } from '../core/findings';
+import { buildUpgradeReport, compatKey, formatUpgradeReport } from '../core/report';
 import { CompatMap, CompatReport, Finding, Hit, Manifest, RegistryInfo, ScanResult, Settings, Severity } from '../types';
 import { OverrideAudit } from '../types/overrides';
 
@@ -11,6 +11,7 @@ type Dep = { name: string; installed: string; versions: string[]; deprecated?: R
 
 function scanOf(deps: Dep[], pm: 'npm' | 'yarn' = 'npm', overrides: Partial<ScanResult> = {}): ScanResult {
   return {
+    ecosystem: 'npm',
     entries: deps.map((d, i) => ({ name: d.name, range: '^' + d.installed, section: d.section ?? 'dependencies', line: i, nameStart: 0, end: 0, versionStart: 0, versionEnd: 0 })),
     installed: new Map(deps.map((d) => [d.name, d.installed])),
     hits: [],

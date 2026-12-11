@@ -1,13 +1,11 @@
 import * as vscode from 'vscode';
 import { registerCommands } from './commands/commands';
-import { fixEffect } from '@core/analysis/fixes';
-import { buildFindings } from '@core/analysis/findings';
+import { buildFindings } from '@core/core/findings';
 import { Finding, Fix, ScanResult } from '@core/types';
 import { install, offerInstall } from './services/install';
-import { clearOsvCache } from '@core/sources/osv';
-import { clearRegistryCache } from '@core/sources/registry';
-import { scan } from '@core/analysis/scan';
-import { beginScan, cancelScans, commitScan, findProjects, onDidChange, output, pruneStates, scanUri, settings, states } from './services/store';
+import { clearCaches } from '@core/core/caches';
+import { scan } from '@core/core/scan';
+import { adapterOf, beginScan, cancelScans, commitScan, findProjects, onDidChange, output, pruneStates, scanUri, settings, states } from './services/store';
 import { PackagesTree } from './views/tree';
 import { registerImportWarnings } from './views/imports';
 
@@ -151,7 +149,7 @@ function updateStatus(ed: vscode.TextEditor | undefined): void {
 }
 
 async function applyFix(doc: vscode.TextDocument, f: Finding, fx: Fix): Promise<void> {
-  const effect = fixEffect(doc.getText(), f.entry, fx, doc.uri.fsPath);
+  const effect = adapterOf(doc.uri).fixEffect(doc.getText(), f.entry, fx, doc.uri.fsPath);
   if (effect.type === 'setting') {
     const cfg = vscode.workspace.getConfiguration('pkgGuard');
     // only the workspace's own list: get() would merge in the user's list and copy it into shared workspace settings
@@ -229,8 +227,7 @@ export function activate(ctx: vscode.ExtensionContext): TestApi {
 
   const refreshAll = (clear: boolean) => {
     if (clear) {
-      clearOsvCache();
-      clearRegistryCache();
+      clearCaches();
     }
     const open = new Set<string>();
     for (const d of vscode.workspace.textDocuments) {
@@ -247,8 +244,7 @@ export function activate(ctx: vscode.ExtensionContext): TestApi {
     ctx,
     () => refreshAll(true),
     (uri) => {
-      clearOsvCache();
-      clearRegistryCache();
+      clearCaches();
       const doc = vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString());
       if (doc && isPackageJson(doc)) schedule(doc, 0);
       else void scanUri(uri);
@@ -277,7 +273,10 @@ export function activate(ctx: vscode.ExtensionContext): TestApi {
       const f = states.get(uri)?.findings.find((x) => x.entry.line === line && x.kind === kind && x.message === message);
       if (f) await applyFix(doc, f, fx);
     }),
-    vscode.commands.registerCommand('pkgGuard.applyFix', async (uri: string, line: number, kind: string, message: string, fx: Fix) => {
+    vscode.commands.registerCommand('pkgGuard.applyFix', async (link: string, line: number, kind: string, message: string, fx: Fix) => {
+      // VS Code decodes a command link's arguments once more than they were encoded ("c%3A" arrives as "c:" on Windows),
+      // so the URI is normalised before it is used as a state key
+      const uri = vscode.Uri.parse(link).toString();
       const f = states.get(uri)?.findings.find((x) => x.entry.line === line && x.kind === kind && x.message === message);
       if (!f) return void vscode.window.showWarningMessage('The findings changed since this hover was shown. Hover the line again.');
       await applyFix(await vscode.workspace.openTextDocument(vscode.Uri.parse(uri)), f, fx);

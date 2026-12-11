@@ -2,7 +2,7 @@
 
 Vulnerability warnings and update suggestions right inside your `package.json`, including **transitive** dependencies, with safe one-click fixes. Available for VS Code and the JetBrains IDEs (WebStorm, IntelliJ IDEA, …).
 
-![Pkg Guard in VS Code](docs/media/vscode-package-json-with-sidebar.png)
+![Pkg Guard in VS Code](docs/media/vscode-npm-sidebar-light.png)
 
 ## Features
 
@@ -34,8 +34,8 @@ Fixes only edit `package.json`; run your package manager afterwards to refresh t
 | [`src/`](src) | Shared TypeScript logic and the JSON-RPC sidecar used by every platform |
 | [`platforms/vscode/`](platforms/vscode) | VS Code extension |
 | [`platforms/jetbrains/`](platforms/jetbrains) | WebStorm / IntelliJ plugin (Kotlin) |
-| [`docs/media/`](docs/media) | Demo GIFs used in the READMEs |
-| [`examples/demo-project/`](examples/demo-project) | Intentionally out-of-date monorepo used to record those GIFs |
+| [`docs/media/`](docs/media) | Screenshots and GIFs used in the READMEs, captured with `pnpm cli media capture` |
+| [`examples/demo-project/`](examples/demo-project) | Intentionally out-of-date monorepo for trying Pkg Guard by hand |
 | `output/` | Build artifacts (git-ignored) |
 
 A new IDE or language gets its own folder under `platforms/` and reuses `src/`.
@@ -44,13 +44,13 @@ A new IDE or language gets its own folder under `platforms/` and reuses `src/`.
 
 | Folder | Purpose |
 |---|---|
-| `types/` | Shared type definitions, one file per domain |
-| `versions/` | Semver, range matching and bump targets (pure, no I/O) |
-| `manifest/` | package.json parsing and editing, package-manager detection |
-| `sources/` | npm registry, changelog, OSV, audit output and lockfile graphs |
-| `analysis/` | Scan, findings, compatibility, fixes and the upgrade report |
-| `imports/` | Locating package imports in JS/TS source and matching them to findings |
+| `types/` | Shared type definitions, one file per domain; the sidecar's protocol types |
+| `core/` | Ecosystem-neutral logic: the scan pipeline, Findings and Levels, Suppressions, Needs attention, the upgrade report, the scan ledger, the OSV client and import warnings |
+| `ecosystems/` | The Ecosystem adapter interface (`adapter.ts`) and the ecosystem registry (`index.ts`), which lists every adapter with its `preview` or `stable` status |
+| `ecosystems/npm/` | The npm adapter: package.json parsing and editing, lockfiles, node_modules, the npm registry and `.npmrc`, semver, Pins, Syncs, compatibility rules and the JS/TS import locator |
 | `test/` | Unit tests |
+
+The core reaches an ecosystem only through the registry and the adapter interface; adapters may use the core.
 
 - `src/server.ts` is a Node sidecar speaking line-delimited JSON-RPC over stdin/stdout (`scan`, `fixEffect`, `rangeEdits`, `importFindings`, `compat`, `changelog`, `repoUrl`, `clearCache`). A new IDE or language integration only needs to spawn it and speak this protocol.
 - `pnpm cli core build:server` writes the bundled sidecar to `dist/sidecar/server.js`; `pnpm cli core test` runs the unit tests.
