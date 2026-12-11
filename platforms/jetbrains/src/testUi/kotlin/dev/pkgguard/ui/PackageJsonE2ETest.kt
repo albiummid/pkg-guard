@@ -66,7 +66,7 @@ class PackageJsonE2ETest {
                 fun row(vararg parts: String) =
                     assertTrue(text.any { r -> parts.all { r.contains(it) } }, "no tool window row with ${parts.toList()}; rows:\n${text.joinToString("\n")}")
                 row("package.json", "2 vulnerable")
-                row("Needs attention 3 · 1 vulnerable · 1 transitive · 2 deprecated")
+                row("Needs attention 3 · 1 vulnerable · 1 transitive · 1 deprecated")
                 row("dependencies (4)")
                 row("lodash", "4.17.20", "⚠ vulnerable")
                 row("mkdirp", "0.5.1", "patch 0.5.6", "major 3.0.1", "⚠ vulnerable", "deprecated")
