@@ -7,7 +7,7 @@ import java.nio.file.Path
  * `-Dpkgguard.media.<key>=…` system properties, and the `testUi` task hands every `pkgguard.media.*` property on to the test JVM.
  *
  * The showcase (the mock fixture, the name its project opens as, its manifest and the dependency with a direct Vulnerability
- * whose Fix the story shows) comes from the `showcases` table of that script, so the ecosystems are listed in one place.
+ * whose Fix the story shows) comes from `scripts/showcases.json`, so the ecosystems are listed in one place for every IDE.
  */
 data class MediaOptions(
     val eco: String,
@@ -35,7 +35,7 @@ data class MediaOptions(
             return MediaOptions(
                 eco = required("eco"),
                 fixture = required("fixture"),
-                projectName = required("project"),
+                projectName = required("projectName"),
                 manifest = required("manifest"),
                 vulnerable = required("vulnerable"),
                 themes = (value("themes") ?: "light,dark").split(',').map { MediaTheme.of(it.trim()) },

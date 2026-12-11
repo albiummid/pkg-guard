@@ -54,22 +54,12 @@ function npmInstalled(fixture) {
   };
 }
 
-/**
- * The showcase project of each ecosystem: its mock fixture (src/test/fixtures/mock/<fixture>), the folder name it opens as, the
- * manifest the story opens, the dependency the hover and quick fix shots use (one with a direct Vulnerability) and the one the
- * Compatibility check runs on (shown under `compatSection` in the sidebar), and `prepare` for the workspace copy.
- * A new ecosystem adds its entry here; the story is the same.
- */
-const showcases = {
-  npm: {
-    fixture: 'npm-showcase',
-    folderName: 'acme-storefront',
-    manifest: 'package.json',
-    vulnerable: 'lodash',
-    compat: 'react',
-    compatSection: 'dependencies',
-    prepare: npmInstalled('npm-showcase'),
-  },
+/** The showcase project of each ecosystem, shared with the JetBrains capturer (see docs/media/README.md). */
+const showcases = require('../../../scripts/showcases.json');
+
+/** What each ecosystem's workspace copy needs before VS Code opens it; an ecosystem without an entry needs nothing. */
+const prepares = {
+  npm: (s) => npmInstalled(s.fixture),
 };
 
 /** Screenshots of the page, as PNG shots and GIF frames. */
@@ -211,8 +201,8 @@ async function capture({ eco, themes, outDir, framesDir, gifTheme }) {
     console.log(`\n== vscode ${eco}, ${theme} theme (VS Code ${h.vscodeVersion}) ==`);
     const vs = await h.launchVSCode({
       fixture: s.fixture,
-      folderName: s.folderName,
-      prepare: s.prepare,
+      folderName: s.projectName,
+      prepare: prepares[eco]?.(s),
       name: `media-${eco}-${theme}`,
       size: SIZE,
       args: ['--force-device-scale-factor=1'],

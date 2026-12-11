@@ -1,5 +1,7 @@
 package dev.pkgguard.ui.media
 
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import dev.pkgguard.ui.harness.Repo
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -13,14 +15,20 @@ import javax.imageio.ImageIO
 
 /** The parts of the media capture that start no IDE. */
 class MediaSetupTest {
-    private val props = mapOf(
-        "pkgguard.media.out" to "/tmp/media",
-        "pkgguard.media.eco" to "npm",
-        "pkgguard.media.fixture" to "npm-showcase",
-        "pkgguard.media.project" to "acme-storefront",
-        "pkgguard.media.manifest" to "package.json",
-        "pkgguard.media.vulnerable" to "lodash",
+    /** `scripts/showcases.json`, the showcase of each ecosystem that platforms/jetbrains/scripts/media.js passes on as properties. */
+    private val showcases: Map<String, Map<String, String>> = Gson().fromJson(
+        Files.readString(Repo.root.resolve("scripts/showcases.json")),
+        object : TypeToken<Map<String, Map<String, String>>>() {}.type,
     )
+
+    /** The properties media.js sets for `eco`, as `-Dpkgguard.media.<key>`. */
+    private fun propsFor(eco: String): Map<String, String> {
+        val s = showcases.getValue(eco)
+        return mapOf("out" to "/tmp/media", "eco" to eco, "fixture" to s.getValue("fixture"), "projectName" to s.getValue("projectName"), "manifest" to s.getValue("manifest"), "vulnerable" to s.getValue("vulnerable"))
+            .mapKeys { MediaOptions.PREFIX + it.key }
+    }
+
+    private val props = propsFor("npm")
 
     @Test
     fun `the options come from the pkgguard media properties, and are absent without an output folder`() {
@@ -38,10 +46,14 @@ class MediaSetupTest {
     }
 
     @Test
-    fun `the showcase fixture the capture script names exists`() {
-        val o = MediaOptions.from { props[it] }!!
-        assertTrue(Files.exists(Repo.mockFixture(o.fixture).resolve("project").resolve(o.manifest)))
-        assertTrue(Files.readString(Repo.mockFixture(o.fixture).resolve("project").resolve(o.manifest)).contains("\"${o.vulnerable}\""))
+    fun `the showcase fixture of every ecosystem in showcases json exists`() {
+        assertTrue(showcases.isNotEmpty())
+        for (eco in showcases.keys) {
+            val o = MediaOptions.from { propsFor(eco)[it] }!!
+            val manifest = Repo.mockFixture(o.fixture).resolve("project").resolve(o.manifest)
+            assertTrue(Files.exists(manifest), "$manifest")
+            assertTrue(Files.readString(manifest).contains("\"${o.vulnerable}\""), "${o.vulnerable} in $manifest")
+        }
     }
 
     @Test

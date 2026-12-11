@@ -9,14 +9,8 @@ const path = require('node:path');
 const pkgDir = path.resolve(__dirname, '..');
 const TEST = 'dev.pkgguard.ui.media.MediaCapture';
 
-/**
- * The showcase project of each ecosystem: its mock fixture (src/test/fixtures/mock/<fixture>), the name its project opens as, the
- * manifest the story opens and the dependency with a direct Vulnerability whose Alt+Enter Fix it shows.
- * A new ecosystem adds its entry here; the story is the same.
- */
-const showcases = {
-  npm: { fixture: 'npm-showcase', project: 'acme-storefront', manifest: 'package.json', vulnerable: 'lodash' },
-};
+/** The showcase project of each ecosystem, shared with the VS Code capturer and MediaSetupTest (see docs/media/README.md). */
+const showcases = require('../../../scripts/showcases.json');
 
 /** The Gradle command line that captures `eco` in `themes` (see MediaOptions.kt for the properties). */
 function gradleArgs({ eco, themes, outDir, framesDir, gifTheme }) {
@@ -24,7 +18,7 @@ function gradleArgs({ eco, themes, outDir, framesDir, gifTheme }) {
   const props = {
     eco,
     fixture: s.fixture,
-    project: s.project,
+    projectName: s.projectName,
     manifest: s.manifest,
     vulnerable: s.vulnerable,
     themes: themes.join(','),

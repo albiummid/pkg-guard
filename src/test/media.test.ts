@@ -12,6 +12,8 @@ const jetbrains = require(path.join(root, 'platforms/jetbrains/scripts/media.js'
 test('media: JetBrains is a capturer, with an ecosystem per showcase whose fixture exists', () => {
   assert.ok(media.IDES.jetbrains);
   assert.deepEqual(media.IDES.jetbrains.ecosystems(), Object.keys(jetbrains.showcases));
+  // one showcase definition for every IDE
+  assert.equal(jetbrains.showcases, require(path.join(root, 'scripts/showcases.json')));
   for (const s of Object.values<any>(jetbrains.showcases)) {
     const manifest = path.join(root, 'src/test/fixtures/mock', s.fixture, 'project', s.manifest);
     assert.ok(fs.readFileSync(manifest, 'utf8').includes(`"${s.vulnerable}"`), `${s.vulnerable} in ${manifest}`);
@@ -28,7 +30,7 @@ test('media: the JetBrains capture runs only the MediaCapture UI test, with its 
     '-Dpkgguard.media.gifTheme=dark',
     '-Dpkgguard.media.manifest=package.json',
     '-Dpkgguard.media.out=/tmp/out',
-    '-Dpkgguard.media.project=acme-storefront',
+    '-Dpkgguard.media.projectName=acme-storefront',
     '-Dpkgguard.media.themes=light,dark',
     '-Dpkgguard.media.vulnerable=lodash',
   ]);
