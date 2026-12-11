@@ -1,0 +1,43 @@
+package dev.pkgguard.ui.harness
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.file.Files
+
+/** The parts of the harness that need no IDE: quick to run anywhere, including on a machine with no display. */
+class HarnessTest {
+    private val fixture = Repo.mockFixture("npm")
+
+    @Test
+    fun `the mock server serves the recordings and names the endpoint overrides`() {
+        MockServer.start(fixture).use { mock ->
+            assertEquals(setOf("PKG_GUARD_OSV_URL", "PKG_GUARD_REGISTRY_NPM"), mock.env.keys.filter { it.startsWith("PKG_GUARD_") }.toSet())
+            assertTrue(mock.env.getValue("PKG_GUARD_REGISTRY_NPM").startsWith(mock.url))
+            val client = HttpClient.newHttpClient()
+            val res = client.send(HttpRequest.newBuilder(URI("${mock.env.getValue("PKG_GUARD_REGISTRY_NPM")}/lodash")).build(), HttpResponse.BodyHandlers.ofString())
+            assertEquals(200, res.statusCode())
+            assertTrue(res.body().contains("\"4.18.1\""), res.body().take(200))
+        }
+    }
+
+    @Test
+    fun `a sandbox project is a copy outside the repository with the module and the plugin settings`() {
+        val project = SandboxProject.fromFixture(fixture)
+        assertFalse(project.dir.toAbsolutePath().startsWith(Repo.root), "${project.dir} is inside the repository")
+        assertEquals(Files.readString(fixture.resolve("project/package.json")), project.read("package.json"))
+        assertTrue(Files.exists(project.dir.resolve("package-lock.json")))
+        assertTrue(project.read("e2e.iml").contains("<content url=\"file://\$MODULE_DIR\$\" />"))
+        assertTrue(project.read(".idea/modules.xml").contains("\$PROJECT_DIR\$/e2e.iml"))
+        val settings = project.read(".idea/pkgGuard.xml")
+        assertTrue(settings.contains("<component name=\"PkgGuardSettings\">"))
+        assertTrue(settings.contains("<option name=\"checkSync\" value=\"false\" />"))
+        assertTrue(settings.contains("<option name=\"installAfterFix\" value=\"never\" />"))
+        assertFalse(project.ideaPath("package.json").contains('\\'))
+    }
+}

@@ -83,6 +83,21 @@ jobs:
       # across the oldest supported IDE, 2025.2 and the newest release.
       - run: bash ./gradlew test buildPlugin verifyPlugin --no-daemon
         working-directory: platforms/jetbrains
+      # End-to-end UI tests in a sandbox IDE against the mock OSV / registry server. They download a full IDE, so they run on
+      # master pushes and releases only, not on pull requests.
+      - name: JetBrains UI tests
+        if: github.event_name == 'push'
+        run: xvfb-run -a bash ./gradlew testUi --no-daemon
+        working-directory: platforms/jetbrains
+      - name: Upload the UI test IDE logs
+        if: failure() && github.event_name == 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          name: jetbrains-ui-test-logs
+          path: |
+            out/perf-startup/tests/**/log/
+            platforms/jetbrains/build/reports/tests/testUi/
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         with:
           name: jetbrains-zip

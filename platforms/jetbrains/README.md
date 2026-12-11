@@ -41,6 +41,8 @@ Download the plugin `.zip`, then *Settings | Plugins | ⚙ | Install Plugin from
 pnpm cli jetbrains build    # zip lands in output/jetbrains/
 pnpm cli jetbrains run      # sandbox IDE
 pnpm cli jetbrains verify   # plugin verifier
+# End-to-end UI tests in a sandbox IDE against the mock OSV / registry server (needs a display; xvfb-run -a on Linux CI).
+cd platforms/jetbrains && ./gradlew testUi
 ```
 
 The plugin bundles the shared scanner (`src/`) as a Node sidecar; the Gradle build runs `pnpm cli core build:server` from the repository root. See the [repository README](../../README.md) for the layout and versioning.
