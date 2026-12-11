@@ -49,11 +49,15 @@ const mockWorkspaceSettings = {
 
 /**
  * A throwaway copy of a mock fixture's project (src/test/fixtures/mock/<fixture>/project), outside the repository so lockfile and
- * node_modules lookups cannot reach the repository's own, with `settings` as its .vscode/settings.json.
+ * node_modules lookups cannot reach the repository's own, with `settings` as its .vscode/settings.json. With `folderName` the
+ * copy is a folder of that name inside the temp folder, so the window title and the views show the same name on every run.
  */
-function fixtureWorkspace(fixture, settings = mockWorkspaceSettings) {
-  const dir = workspace(`${fixture}-fixture`, { '.vscode/settings.json': JSON.stringify(settings, null, 2) });
+function fixtureWorkspace(fixture, settings = mockWorkspaceSettings, folderName) {
+  const temp = workspace(`${fixture}-fixture`, {});
+  const dir = folderName ? path.join(temp, folderName) : temp;
   fs.cpSync(path.join(fixturesDir, fixture, 'project'), dir, { recursive: true });
+  fs.mkdirSync(path.join(dir, '.vscode'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.vscode', 'settings.json'), JSON.stringify(settings, null, 2));
   return dir;
 }
 
@@ -122,25 +126,41 @@ function vscodeEnv(env = {}) {
 /**
  * Opens VS Code through Playwright on a fresh copy of a mock fixture's project, with the mock server answering its scans.
  * Resolves to { app, page, workspace, mock, close }: `page` is the workbench window; `close()` quits VS Code and stops the mock.
- * Options: fixture ("npm"), workspaceSettings (merged over mockWorkspaceSettings), userSettings, size ({ width, height }),
- * name (folder name prefix for the user data).
+ * Options: fixture ("npm"), workspaceSettings (merged over mockWorkspaceSettings), userSettings, size ({ width, height } of the
+ * window's content), name (folder name prefix for the user data), folderName (see fixtureWorkspace), prepare (called with the
+ * workspace folder before VS Code starts), args (extra VS Code command-line arguments).
  */
-async function launchVSCode({ fixture = 'npm', workspaceSettings = {}, userSettings: extraUserSettings = {}, size = { width: 1280, height: 800 }, name = 'ui' } = {}) {
+async function launchVSCode({
+  fixture = 'npm',
+  workspaceSettings = {},
+  userSettings: extraUserSettings = {},
+  size = { width: 1280, height: 800 },
+  name = 'ui',
+  folderName,
+  prepare,
+  args = [],
+} = {}) {
   const { _electron } = require('playwright-core');
   const executablePath = await vscodeExecutable();
   const mock = await startMock(fixture);
-  const dir = fixtureWorkspace(fixture, { ...mockWorkspaceSettings, ...workspaceSettings });
+  const dir = fixtureWorkspace(fixture, { ...mockWorkspaceSettings, ...workspaceSettings }, folderName);
   const work = workDir();
   let app;
   try {
+    await prepare?.(dir);
     app = await _electron.launch({
       executablePath,
-      args: vscodeArgs({ target: dir, work, name, settings: { ...uiUserSettings, ...extraUserSettings } }),
+      args: [...vscodeArgs({ target: dir, work, name, settings: { ...uiUserSettings, ...extraUserSettings } }), ...args],
       env: vscodeEnv(mock.env),
       timeout: 120_000,
     });
     const page = await app.firstWindow();
-    await page.setViewportSize(size).catch(() => {}); // Electron windows may refuse; the default size then applies
+    // size the window itself: Playwright's viewport emulation does not apply to an Electron window
+    await app.evaluate(({ BrowserWindow }, s) => {
+      const win = BrowserWindow.getAllWindows()[0];
+      win?.unmaximize();
+      win?.setContentSize(s.width, s.height);
+    }, size);
     await page.locator('.monaco-workbench').waitFor({ timeout: 60_000 });
     return {
       app,
