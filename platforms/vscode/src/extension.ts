@@ -277,7 +277,10 @@ export function activate(ctx: vscode.ExtensionContext): TestApi {
       const f = states.get(uri)?.findings.find((x) => x.entry.line === line && x.kind === kind && x.message === message);
       if (f) await applyFix(doc, f, fx);
     }),
-    vscode.commands.registerCommand('pkgGuard.applyFix', async (uri: string, line: number, kind: string, message: string, fx: Fix) => {
+    vscode.commands.registerCommand('pkgGuard.applyFix', async (link: string, line: number, kind: string, message: string, fx: Fix) => {
+      // VS Code decodes a command link's arguments once more than they were encoded ("c%3A" arrives as "c:" on Windows),
+      // so the URI is normalised before it is used as a state key
+      const uri = vscode.Uri.parse(link).toString();
       const f = states.get(uri)?.findings.find((x) => x.entry.line === line && x.kind === kind && x.message === message);
       if (!f) return void vscode.window.showWarningMessage('The findings changed since this hover was shown. Hover the line again.');
       await applyFix(await vscode.workspace.openTextDocument(vscode.Uri.parse(uri)), f, fx);

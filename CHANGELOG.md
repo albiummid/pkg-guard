@@ -6,6 +6,10 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 
 ## [Unreleased]
 
+### Fixed
+
+- VS Code on Windows: the Fix links in a dependency's hover (Update, Ignore advisory, Pin) no longer answer "The findings changed since this hover was shown" every time.
+
 ## [0.2.1] - 2026-12-07
 
 ### Improved
