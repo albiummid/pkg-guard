@@ -65,12 +65,18 @@ async function load(name: string, registry: string, authorization: string | unde
   return info;
 }
 
+/** The `latest` dist-tag when it is a stable version: nothing above it is suggested, not even a maintenance release on an old major. */
+export function stableCeiling(info: RegistryInfo): string | undefined {
+  return info.latest && isStable(info.latest) ? info.latest : undefined;
+}
+
 export function suggest(installed: string, info: RegistryInfo): Suggestion {
-  const stable = info.versions.filter(isStable);
+  const ceiling = stableCeiling(info);
+  const stable = info.versions.filter((v) => isStable(v) && (!ceiling || compare(v, ceiling) <= 0));
   const m = major(installed);
   let inMajor: string | undefined;
   for (const v of stable) if (major(v) === m && gt(v, installed) && (!inMajor || gt(v, inMajor))) inMajor = v;
-  let top = info.latest && isStable(info.latest) ? info.latest : undefined;
+  let top = ceiling;
   for (const v of stable) if (!top || compare(v, top) > 0) top = v;
   const nextMajor = top && m !== null && (major(top) ?? 0) > m ? top : undefined;
   return { inMajor, nextMajor };

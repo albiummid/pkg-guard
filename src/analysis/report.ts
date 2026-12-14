@@ -172,6 +172,7 @@ function vulnGroups(r: ScanResult, s: Settings): Map<string, VulnGroup> {
     g.hits.push(h);
     const x = g.row;
     if (h.path.length === 1) x.direct = true;
+    if (r.installedFrom?.get(h.root) === 'floor') x.floor = true;
     if (!x.parents.includes(h.root)) x.parents.push(h.root);
     if (!x.advisories.includes(h.vuln.id)) x.advisories.push(h.vuln.id);
     if (SEVERITY_RANK[h.vuln.severity] > SEVERITY_RANK[x.severity]) x.severity = h.vuln.severity;
@@ -278,8 +279,10 @@ export function buildUpgradeReport(r: ScanResult, findings: Finding[], s: Settin
     if (s.ignoredPackages.includes(e.name)) continue;
     const installed = r.installed.get(e.name);
     const info = r.info.get(e.name);
-    if (!installed || !info) {
-      unchecked.push({ name: e.name, reason: installed ? 'registry lookup failed' : 'not installed' });
+    // a Floor version is a guess from the range, not an installed copy: no upgrades or deprecations are claimed for it
+    const floor = r.installedFrom?.get(e.name) === 'floor';
+    if (!installed || !info || floor) {
+      unchecked.push({ name: e.name, reason: !installed || floor ? 'not installed' : 'registry lookup failed' });
       continue;
     }
     const dep = info.deprecated[installed];
@@ -497,7 +500,7 @@ export function formatUpgradeReport(r: UpgradeReport): string {
       const fix = [...(v.fixes.length ? v.fixes : [`none: ${v.noFix}`]), ...(v.hint ? [`yarn: ${v.hint}`] : [])].join('; ');
       // a direct copy can also be pulled in by other direct dependencies
       const by = v.direct ? ['direct', ...v.parents.filter((p) => p !== v.name)] : v.parents;
-      L.push(`| ${cell(`${v.name}@${v.version}`)} | ${v.severity} | ${cell(v.advisories.join(', '))} | ${cell(by.join(', '))} | ${v.fixedIn ?? '–'} | ${cell(fix)} |`);
+      L.push(`| ${cell(`${v.name}@${v.version}${v.floor ? ' (range floor)' : ''}`)} | ${v.severity} | ${cell(v.advisories.join(', '))} | ${cell(by.join(', '))} | ${v.fixedIn ?? '–'} | ${cell(fix)} |`);
     }
   }
 

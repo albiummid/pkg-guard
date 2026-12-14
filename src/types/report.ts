@@ -34,6 +34,8 @@ export interface VulnRow {
   version: string;
   /** the copy is a direct dependency; otherwise it is a Transitive vulnerability */
   direct: boolean;
+  /** a direct dependency with nothing installed: the copy is the Floor version of its range, a guess */
+  floor?: boolean;
   /** the direct dependencies that pull it in (the package itself when it is direct), sorted */
   parents: string[];
   /** worst Severity of its Advisories */

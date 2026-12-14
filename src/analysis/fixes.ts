@@ -4,15 +4,18 @@ import * as path from 'path';
 import { checkCompat, findCompanion } from './compat';
 import { addToSection, locateDeps, stripBom } from '../manifest/packageJson';
 import { detectPm } from '../manifest/packageManager';
-import { fetchInfo } from '../sources/registry';
+import { fetchInfo, stableCeiling } from '../sources/registry';
 import { npmrcScopeFor } from '../sources/npmrc';
 import { satisfies } from '../versions/satisfies';
 import { readInstalledPkg } from './scan';
 import { baseVersion, gt, isStable, prefixOf } from '../versions/semver';
 import { CompatContext, CompatReport, DepEntry, Dependent, Fix, FixEffect, PinRequest, RangeUpdate, RegistryInfo, TextEdit } from '../types';
 
+/** The newest stable version to suggest: the `latest` dist-tag when it is stable, otherwise the newest stable version listed. */
 export function latestStable(info: RegistryInfo): string | undefined {
-  let best = info.latest && isStable(info.latest) ? info.latest : undefined;
+  const ceiling = stableCeiling(info);
+  if (ceiling) return ceiling;
+  let best: string | undefined;
   for (const v of info.versions) if (isStable(v) && (!best || gt(v, best))) best = v;
   return best;
 }

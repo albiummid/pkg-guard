@@ -103,7 +103,7 @@ export function buildFindings(r: ScanResult, s: Settings): Finding[] {
         url: worst.url,
         message: (guessed ? `${guessedLead(e.name, e.range, installed, direct)}: ${count}` :`${e.name}@${installed ?? '?'} has ${count}`) + ` (${breakdown(direct)})` +
           (need ? `. Fixed in ${need}.` : '. No fixed version known.') + '\n' + advisoryLines(direct),
-        inline: target ? `⚠ ${direct.length} vuln${direct.length === 1 ? '' : 's'} → ${prefix + target}` : `⚠ ${direct.length} vuln${direct.length === 1 ? '' : 's'}`,
+        inline: (target ? `⚠ ${direct.length} vuln${direct.length === 1 ? '' : 's'} → ${prefix + target}` : `⚠ ${direct.length} vuln${direct.length === 1 ? '' : 's'}`) + (guessed ? ' (range floor)' : ''),
         fixes,
       });
     }
@@ -190,8 +190,8 @@ export function buildFindings(r: ScanResult, s: Settings): Finding[] {
       }
     }
 
-    // --- updates / deprecation
-    if (!s.enableOutdated || !installed || !info || s.ignoredPackages.includes(e.name)) continue;
+    // --- updates / deprecation. Not for a Floor version: nothing is installed, so the copy is only a guess and its status is unknown.
+    if (!s.enableOutdated || !installed || !info || r.installedFrom?.get(e.name) === 'floor' || s.ignoredPackages.includes(e.name)) continue;
     const dep = info.deprecated[installed];
     if (dep) {
       out.push({ kind: 'deprecated', entry: e, level: 'warning', message: `${e.name}@${installed} is deprecated: ${dep}`, inline: '⚠ deprecated', fixes: [] });

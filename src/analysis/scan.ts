@@ -220,9 +220,14 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
         floorOnly.set(why, [...(floorOnly.get(why) ?? []), n.name]);
         return n;
       });
-      const vulns = await osvQuery(nodes);
+      const loading = { unloaded: 0 };
+      const vulns = await osvQuery(nodes, loading);
       result.hits = attribute(g, vulns);
       result.source = 'osv';
+      if (loading.unloaded) {
+        const n = loading.unloaded;
+        notes.push(`${n} ${n === 1 ? 'advisory' : 'advisories'} could not be loaded; results may be incomplete`);
+      }
       for (const [why, names] of floorOnly) {
         const one = names.length === 1;
         notes.push(`only the lowest version of the range was checked for ${names.length} ${one ? 'dependency' : 'dependencies'} with nothing installed (${why}); later versions ${one ? 'its range allows' : 'their ranges allow'} were not checked: ${names.join(', ')}`);
