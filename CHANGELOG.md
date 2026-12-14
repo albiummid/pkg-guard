@@ -6,6 +6,12 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 
 ## [Unreleased]
 
+### Fixed
+
+- A Transitive vulnerability whose fix exists only in a newer major of the package no longer gets a Pin, which would have forced the vulnerable copy onto that major; the Finding and the report name the parent to upgrade instead.
+- The Pin's "fixes N advisories" count now includes only the advisories that the pinned version fixes, and the Transitive title counts the same way.
+- A dependency with no lockfile entry for its lowest version no longer replaces the lockfile's node for that version, so its transitive vulnerabilities are still found (yarn and pnpm projects).
+
 ## [0.2.1] - 2026-12-07
 
 ### Improved

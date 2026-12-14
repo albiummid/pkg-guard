@@ -358,6 +358,17 @@ test('a Vulnerability row offers the Pin when one is safe', () => {
   assert.equal(vulnOf(r, 'qs@6.13.0')!.noFix, undefined);
 });
 
+test('a transitive copy whose fix is only in a newer major gets no Pin, and the row says which parent to upgrade', () => {
+  const scan = scanOf([{ name: 'rimraf', installed: '5.0.0', versions: ['5.0.0'] }], 'npm', {
+    hits: [hit(['rimraf', 'glob'], 'glob', '1.4.0', 'GHSA-glob-major', '2.0.0')],
+    copies: new Map([['glob', ['1.4.0']]]),
+  });
+  const glob = vulnOf(reportOf(scan), 'glob@1.4.0')!;
+  assert.deepEqual(glob.fixes, []);
+  assert.match(glob.noFix!, /fixed only in 2\.0\.0 \(a new major\); upgrade the parent rimraf/);
+  assert.equal(glob.hint, undefined);
+});
+
 test('without a Pin the row says why, and yarn projects get a scoped-resolution hint', () => {
   const scan = transitiveScan('yarn', { copies: new Map([['qs', ['6.13.0', '5.2.0']]]) });
   scan.pm.overrideSection = 'resolutions';

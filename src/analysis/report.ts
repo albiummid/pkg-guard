@@ -246,6 +246,8 @@ function describeFixes(r: ScanResult, findings: Finding[], groups: Map<string, V
     const fixedMajor = x.fixedIn ? major(x.fixedIn) : null;
     const why = !x.fixedIn
       ? 'no fixed version known'
+      : major(x.version) !== fixedMajor
+        ? `fixed only in ${x.fixedIn} (a new major); upgrade the parent ${hits[0].path[0]}`
       : r.entries.some((e) => e.name === x.name) || r.rootDeclared?.has(x.name)
         ? `${x.name} is also a direct dependency; update it there`
         : others.some((v) => major(v) !== fixedMajor)

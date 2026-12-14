@@ -357,6 +357,45 @@ test('a pin is not offered when the root manifest it is written to declares the 
   assert.ok(free.fixes.some((x) => x.type === 'addOverride'));
 });
 
+test('a transitive copy whose fix is only in a newer major gets no Pin, and the finding names the parent to upgrade', () => {
+  const hits = [{ root: 'express', path: ['express', 'qs'], vuln: V('qs', '1.4.0', { fixedIn: '2.0.0' }) }];
+  const f = buildFindings(transitive({ qs: ['1.4.0'] }, { hits }), settings).find((x) => x.kind === 'transitive')!;
+  assert.ok(!f.fixes.some((x) => x.type === 'addOverride'));
+  assert.match(f.message, /fixed only in 2\.0\.0 \(a new major\); upgrade the parent express/);
+});
+
+test('the Pin title counts only the advisories whose fixed version the pin reaches', () => {
+  const hits = [
+    { root: 'express', path: ['express', 'qs'], vuln: V('qs', '6.0.0', { id: 'GHSA-a', fixedIn: '6.0.4' }) },
+    { root: 'express', path: ['express', 'qs'], vuln: V('qs', '6.0.0', { id: 'GHSA-b' }) },
+  ];
+  const f = buildFindings(transitive({ qs: ['6.0.0'] }, { hits }), settings).find((x) => x.kind === 'transitive')!;
+  const pin = f.fixes.find((x) => x.type === 'addOverride')!;
+  assert.match(pin.title, /fixes 1 advisory\)$/);
+  // both advisories are still listed for ignoring
+  assert.equal(f.fixes.filter((x) => x.type === 'ignoreAdvisory').length, 2);
+});
+
+test('scan: a root dependency with no lockfile entry for its floor keeps the lockfile node that has its transitive deps', async () => {
+  const d = tmp();
+  // foo@^1.0.0 resolves to 1.0.0 and depends on bar; the manifest now pins foo to 1.0.0, which has no entry of its own
+  fs.writeFileSync(path.join(d, 'yarn.lock'), '# yarn lockfile v1\n\nfoo@^1.0.0:\n  version "1.0.0"\n  dependencies:\n    bar "^2.0.0"\n\nbar@^2.0.0:\n  version "2.0.0"\n');
+  const text = '{\n  "dependencies": {\n    "foo": "1.0.0"\n  }\n}\n';
+  clearOsvCache();
+  const r = await withFetch(
+    (url, init) => {
+      if (url.endsWith('/querybatch')) {
+        const { queries } = JSON.parse(String(init?.body));
+        return json({ results: queries.map((q: any) => ({ vulns: q.package.name === 'bar' ? [{ id: 'GHSA-bar' }] : [] })) });
+      }
+      return json({ id: 'GHSA-bar', summary: 'bar bad' });
+    },
+    () => scan(text, path.join(d, 'package.json'), { ...settings, enableOutdated: false, auditFallback: false }),
+  );
+  assert.equal(r.source, 'osv');
+  assert.ok(r.hits.some((h) => h.root === 'foo' && h.path.join('>') === 'foo>bar'), JSON.stringify(r.hits.map((h) => [h.root, h.path])));
+});
+
 // ---------------------------------------------------------------- manifest parsing and editing
 
 test('dependencies are located in compact, single-line and unusually laid-out manifests', () => {
