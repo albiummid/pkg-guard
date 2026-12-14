@@ -1,7 +1,7 @@
 import { pickAtLeast, suggest } from '../sources/registry';
 import { SKIP_RANGE } from './scan';
 import { satisfies } from '../versions/satisfies';
-import { baseVersion, compare, diffKind, gt, isTagRange, major, prefixOf } from '../versions/semver';
+import { baseVersion, compare, crossesMajor, diffKind, gt, isTagRange, major, prefixOf } from '../versions/semver';
 import { Hit, SEVERITY_RANK, Severity, Vuln } from '../types/index';
 import { DepEntry, Finding, Fix, ScanResult, Settings } from '../types';
 
@@ -124,15 +124,19 @@ export function buildFindings(r: ScanResult, s: Settings): Finding[] {
       // package is also declared directly (npm refuses an override that disagrees with a direct dependency; fix that line instead).
       const others = (r.copies?.get(worst.pkg) ?? []).filter((v) => v !== worst.version);
       const declared = r.entries.some((x) => x.name === worst.pkg) || !!r.rootDeclared?.has(worst.pkg);
-      const pinnable = !!need && !declared && !others.some((v) => major(v) !== major(need));
+      // a Pin keeps the vulnerable copy in its own major, so a fix that only exists in a newer major needs the parent upgraded instead
+      const newMajor = !!need && crossesMajor(worst.version, need);
+      const pinnable = !!need && !newMajor && !declared && !others.some((v) => major(v) !== major(need));
       if (need && pinnable) {
         const range = `^${need}`;
+        // a Pin fixes the advisories whose fixed version the pinned version reaches, as the direct path counts them
+        const fixed = vs.filter((v) => v.fixedIn && compare(need, v.fixedIn) >= 0).length;
         fixes.push({
           type: 'addOverride',
           section: overrideSection,
           name: worst.pkg,
           range,
-          title: `Pin ${worst.pkg} to ${range} via ${overrideSection} (fixes ${vs.length} ${vs.length === 1 ? 'advisory' : 'advisories'})`,
+          title: `Pin ${worst.pkg} to ${range} via ${overrideSection} (fixes ${fixed} ${fixed === 1 ? 'advisory' : 'advisories'})`,
         });
       }
       for (const id of vs.map((v) => v.id)) fixes.push({ type: 'ignoreAdvisory', id, title: `Ignore advisory ${id}` });
@@ -143,7 +147,7 @@ export function buildFindings(r: ScanResult, s: Settings): Finding[] {
         code: worst.id,
         url: worst.url,
         message: `Transitive: ${worst.pkg}@${worst.version || '?'} (via ${p.join(' › ')}) has ${vs.length} known ${vs.length === 1 ? 'vulnerability' : 'vulnerabilities'} (${breakdown(vs)})` +
-          (need ? `. Fixed in ${need}.` : '.') + '\n' + advisoryLines(vs),
+          (!need ? '.' : !newMajor ? `. Fixed in ${need}.` : `. Pin not offered: fixed only in ${need} (a new major); upgrade the parent ${p[0]}.`) + '\n' + advisoryLines(vs),
         inline: `⚠ ${worst.pkg} ${vs.length} vuln${vs.length === 1 ? '' : 's'}${pinnable ? ` → ^${need}` : ''}`,
         fixes,
       });

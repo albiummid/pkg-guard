@@ -183,7 +183,8 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
       // no lockfile: synthesize a root node so the vulnerability lookup still works
       const id = `${e.name}@${v}`;
       if (!disk) floorRanges.set(e.name, e.range);
-      g.nodes.set(id, { id, name: e.name, version: v, deps: [] });
+      // never replace a lockfile node that already has this id: its deps are the transitive graph
+      if (!g.nodes.has(id)) g.nodes.set(id, { id, name: e.name, version: v, deps: [] });
       g.roots.set(e.name, id);
     }
   }

@@ -49,6 +49,13 @@ export function major(v: string): number | null {
   return parse(v)?.major ?? null;
 }
 
+/** Whether `version` and `fixed` are both parseable and in different majors. An unparseable version is not a known major change. */
+export function crossesMajor(version: string | undefined, fixed: string | undefined): boolean {
+  const a = version ? major(version) : null;
+  const b = fixed ? major(fixed) : null;
+  return a !== null && b !== null && a !== b;
+}
+
 export function diffKind(from: string, to: string): 'major' | 'minor' | 'patch' | null {
   const a = parse(from);
   const b = parse(to);

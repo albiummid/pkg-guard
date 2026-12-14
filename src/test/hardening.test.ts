@@ -357,6 +357,65 @@ test('a pin is not offered when the root manifest it is written to declares the 
   assert.ok(free.fixes.some((x) => x.type === 'addOverride'));
 });
 
+test('a transitive copy whose fix is only in a newer major gets no Pin, and the finding names the parent to upgrade', () => {
+  const hits = [{ root: 'express', path: ['express', 'qs'], vuln: V('qs', '1.4.0', { fixedIn: '2.0.0' }) }];
+  const f = buildFindings(transitive({ qs: ['1.4.0'] }, { hits }), settings).find((x) => x.kind === 'transitive')!;
+  assert.ok(!f.fixes.some((x) => x.type === 'addOverride'));
+  assert.match(f.message, /fixed only in 2\.0\.0 \(a new major\); upgrade the parent express/);
+});
+
+test('the Pin title counts only the advisories whose fixed version the pin reaches', () => {
+  const hits = [
+    { root: 'express', path: ['express', 'qs'], vuln: V('qs', '6.0.0', { id: 'GHSA-a', fixedIn: '6.0.2' }) },
+    { root: 'express', path: ['express', 'qs'], vuln: V('qs', '6.0.0', { id: 'GHSA-b', fixedIn: '6.0.4' }) },
+    { root: 'express', path: ['express', 'qs'], vuln: V('qs', '6.0.0', { id: 'GHSA-c' }) },
+  ];
+  const f = buildFindings(transitive({ qs: ['6.0.0'] }, { hits }), settings).find((x) => x.kind === 'transitive')!;
+  const pin = f.fixes.find((x) => x.type === 'addOverride')!;
+  // the pin is ^6.0.4, which reaches both 6.0.2 and 6.0.4; the advisory with no fixed version is not counted
+  assert.equal(pin.range, '^6.0.4');
+  assert.match(pin.title, /fixes 2 advisories\)$/);
+  // all three advisories are still listed for ignoring
+  assert.equal(f.fixes.filter((x) => x.type === 'ignoreAdvisory').length, 3);
+});
+
+test('a copy with no parseable version is not taken for a new major', () => {
+  const hits = [{ root: 'express', path: ['express', 'qs'], vuln: V('qs', '', { fixedIn: '2.0.0' }) }];
+  const f = buildFindings(transitive({ qs: [''] }, { hits }), settings).find((x) => x.kind === 'transitive')!;
+  assert.doesNotMatch(f.message, /new major/);
+  const q = buildFindings(transitive({ qs: ['6.0.0'] }, { hits: [{ root: 'express', path: ['express', 'qs'], vuln: V('qs', '?', { fixedIn: '6.0.4' }) }] }), settings).find((x) => x.kind === 'transitive')!;
+  assert.doesNotMatch(q.message, /new major/);
+});
+
+test('a Pin is not offered for a copy that other majors of the package share, and the new-major note does not apply', () => {
+  // the vulnerable copy is in the fix's major, but another major of qs is installed: the Pin would drag it along
+  const hits = [{ root: 'express', path: ['express', 'qs'], vuln: V('qs', '2.0.0', { fixedIn: '2.1.0' }) }];
+  const f = buildFindings(transitive({ qs: ['2.0.0', '1.9.0'] }, { hits }), settings).find((x) => x.kind === 'transitive')!;
+  assert.ok(!f.fixes.some((x) => x.type === 'addOverride'));
+  assert.doesNotMatch(f.message, /new major/);
+  assert.match(f.message, /Fixed in 2\.1\.0/);
+});
+
+test('scan: a root dependency with no lockfile entry for its floor keeps the lockfile node that has its transitive deps', async () => {
+  const d = tmp();
+  // foo@^1.0.0 resolves to 1.0.0 and depends on bar; the manifest now pins foo to 1.0.0, which has no entry of its own
+  fs.writeFileSync(path.join(d, 'yarn.lock'), '# yarn lockfile v1\n\nfoo@^1.0.0:\n  version "1.0.0"\n  dependencies:\n    bar "^2.0.0"\n\nbar@^2.0.0:\n  version "2.0.0"\n');
+  const text = '{\n  "dependencies": {\n    "foo": "1.0.0"\n  }\n}\n';
+  clearOsvCache();
+  const r = await withFetch(
+    (url, init) => {
+      if (url.endsWith('/querybatch')) {
+        const { queries } = JSON.parse(String(init?.body));
+        return json({ results: queries.map((q: any) => ({ vulns: q.package.name === 'bar' ? [{ id: 'GHSA-bar' }] : [] })) });
+      }
+      return json({ id: 'GHSA-bar', summary: 'bar bad' });
+    },
+    () => scan(text, path.join(d, 'package.json'), { ...settings, enableOutdated: false, auditFallback: false }),
+  );
+  assert.equal(r.source, 'osv');
+  assert.ok(r.hits.some((h) => h.root === 'foo' && h.path.join('>') === 'foo>bar'), JSON.stringify(r.hits.map((h) => [h.root, h.path])));
+});
+
 // ---------------------------------------------------------------- manifest parsing and editing
 
 test('dependencies are located in compact, single-line and unusually laid-out manifests', () => {
