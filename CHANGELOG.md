@@ -9,6 +9,11 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 ### Fixed
 
 - A lockfile in a folder above the project (for example `~/package-lock.json`) is no longer used as the project's lockfile, and a Pin is no longer written to that folder's `package.json`. A parent folder now counts as the workspace root only when it declares the project in `workspaces` or `pnpm-workspace.yaml`, or its lockfile has an entry for it; otherwise the scan notes that the lockfile was ignored.
+- An advisory's fixed version now comes from the range that covers the installed version. A later range of the same advisory (for example a closed range after an open one) no longer supplies a fixed version that does not clear it.
+- Advisory details are cached for 6 hours, like the advisory ids, so an advisory that changed upstream is picked up by the next scan.
+- When an advisory's details cannot be loaded, it is no longer reported as affecting every version a range allows; the scan notes how many advisories could not be loaded. The next scan requests them again.
+- Version suggestions never go above the registry's stable `latest` version, so a maintenance release on an older major, or a version newer than a held-back `latest`, is no longer suggested.
+- A dependency with nothing installed is checked at the lowest version its range allows, so the scan no longer reports a deprecation or an outdated version for that guess. A vulnerability on that guess is still reported, labelled "range floor", and the report lists the dependency as not installed.
 
 ## [0.2.1] - 2026-12-07
 
