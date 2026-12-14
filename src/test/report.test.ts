@@ -369,6 +369,27 @@ test('a transitive copy whose fix is only in a newer major gets no Pin, and the 
   assert.equal(glob.hint, undefined);
 });
 
+test('a yarn project gets no scoped-resolution hint when the fix is only in a newer major', () => {
+  const scan = scanOf([{ name: 'rimraf', installed: '5.0.0', versions: ['5.0.0'] }], 'yarn', {
+    hits: [hit(['rimraf', 'glob'], 'glob', '1.4.0', 'GHSA-glob-major', '2.0.0')],
+    copies: new Map([['glob', ['1.4.0']]]),
+  });
+  scan.pm.overrideSection = 'resolutions';
+  const glob = vulnOf(reportOf(scan), 'glob@1.4.0')!;
+  assert.match(glob.noFix!, /fixed only in 2\.0\.0/);
+  assert.equal(glob.hint, undefined);
+});
+
+test('a report row with no parseable version is not taken for a new major', () => {
+  const scan = scanOf([{ name: 'rimraf', installed: '5.0.0', versions: ['5.0.0'] }], 'npm', {
+    hits: [hit(['rimraf', 'glob'], 'glob', '', 'GHSA-glob-blank', '2.0.0')],
+    copies: new Map([['glob', ['']]]),
+  });
+  const glob = reportOf(scan).vulns.find((v) => v.name === 'glob')!;
+  assert.ok(glob, 'the row is listed');
+  assert.doesNotMatch(glob.noFix ?? '', /new major/);
+});
+
 test('without a Pin the row says why, and yarn projects get a scoped-resolution hint', () => {
   const scan = transitiveScan('yarn', { copies: new Map([['qs', ['6.13.0', '5.2.0']]]) });
   scan.pm.overrideSection = 'resolutions';

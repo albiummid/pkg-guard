@@ -4,7 +4,7 @@ import { compatFor } from './fixes';
 import { reportedHits } from './findings';
 import { auditOverrides } from './overrides';
 import { bumpTargets } from '../versions/bump';
-import { baseVersion, compare, major, parse } from '../versions/semver';
+import { baseVersion, compare, crossesMajor, major, parse } from '../versions/semver';
 import { isRange, satisfies } from '../versions/satisfies';
 import { Bucket, BumpKind, CompatMap, CompatReport, DeprecatedRow, Finding, Hit, Issue, PackageManager, ReportRow, SEVERITY_RANK, ScanResult, Section, Settings, UncheckedDep, UpgradeReport, VulnRow } from '../types';
 import { OverrideAudit, OverrideRequest, OverrideRow } from '../types/overrides';
@@ -244,9 +244,11 @@ function describeFixes(r: ScanResult, findings: Finding[], groups: Map<string, V
     if (pinned) continue;
     const others = (r.copies?.get(x.name) ?? []).filter((v) => v !== x.version);
     const fixedMajor = x.fixedIn ? major(x.fixedIn) : null;
+    // a fix only in another major: no Pin, and the parent is the one to upgrade (a yarn scoped resolution would force the same major)
+    const newMajor = crossesMajor(x.version, x.fixedIn);
     const why = !x.fixedIn
       ? 'no fixed version known'
-      : major(x.version) !== fixedMajor
+      : newMajor
         ? `fixed only in ${x.fixedIn} (a new major); upgrade the parent ${hits[0].path[0]}`
       : r.entries.some((e) => e.name === x.name) || r.rootDeclared?.has(x.name)
         ? `${x.name} is also a direct dependency; update it there`
@@ -254,7 +256,7 @@ function describeFixes(r: ScanResult, findings: Finding[], groups: Map<string, V
           ? `no Pin: a global one would force copies in several majors (${[x.version, ...others].sort(compare).join(', ')}) onto one`
           : 'no Pin offered';
     if (!x.fixes.length) x.noFix = why;
-    if (r.pm.name === 'yarn' && x.fixedIn) {
+    if (r.pm.name === 'yarn' && x.fixedIn && !newMajor) {
       const requesters = [...new Set(hits.map((h) => h.path[h.path.length - 2]))].sort();
       x.hint = `scope a resolution to the parent, e.g. ${requesters.map((p) => `"**/${p}/${x.name}": "^${x.fixedIn}"`).join(', ')}`;
     }
