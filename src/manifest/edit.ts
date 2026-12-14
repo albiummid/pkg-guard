@@ -1,4 +1,4 @@
-import { countBraces, detectIndent } from './packageJson';
+import { detectIndent } from './packageJson';
 import { KeyLoc } from '../types';
 
 function rewrite(text: string, obj: unknown): string {
@@ -29,52 +29,51 @@ export function removeDependency(text: string, name: string): string {
   return rewrite(text, obj);
 }
 
-/** Raw keys directly inside the object that starts at `s[0]` (a `{`), when the object closes on the same line. */
-function oneLineKeys(s: string): string[] {
-  const keys: string[] = [];
-  let depth = 0;
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (c === '{' || c === '[') depth++;
-    else if (c === '}' || c === ']') {
-      if (--depth === 0) break;
-    } else if (c === '"') {
-      // read the whole string literal; it is a key when a `:` follows it at the object's own level
-      let j = i + 1;
-      while (j < s.length && s[j] !== '"') j += s[j] === '\\' ? 2 : 1;
-      const raw = s.slice(i + 1, j);
-      i = j;
-      if (depth === 1 && /^\s*:/.test(s.slice(j + 1))) keys.push(raw);
-    }
-  }
-  return keys;
+/** Index of the first non-whitespace character at or after `k`. */
+function nextNonWs(text: string, k: number): number {
+  while (k < text.length && /\s/.test(text[k])) k++;
+  return k;
 }
 
-/** Lines of the top-level keys of an object section such as "scripts" (values may contain escaped quotes). */
+/**
+ * Lines of the keys of the top-level object section `section` (such as "scripts"). Scans the whole document with string
+ * literals skipped, so a nested key of the same name, or a comma or brace inside a string value, does not match.
+ * Works for multi-line and one-line layouts alike.
+ */
 export function locateKeys(text: string, section: string): KeyLoc[] {
   const out: KeyLoc[] = [];
-  // the section key starts a line, or follows `{` or `,` on the same line (a one-line object or document)
-  const open = new RegExp('(?:^|[{,])\\s*"' + section.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '"\\s*:\\s*\\{');
-  let inside = false;
   let depth = 0;
-  text.split(/\r?\n/).forEach((line, i) => {
-    if (!inside) {
-      const m = open.exec(line);
-      if (m) {
-        const from = m.index + m[0].length - 1;
-        depth = countBraces(line.slice(from));
-        if (depth > 0) inside = true;
-        // opened and closed on this line: its keys are on this line
-        else for (const key of oneLineKeys(line.slice(from))) out.push({ key, line: i });
+  let line = 0;
+  let sectionAt = -1; // index of the `{` that opens the section object
+  let inside = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '\n') line++;
+    else if (c === '"') {
+      const startLine = line;
+      let j = i + 1;
+      while (j < text.length && text[j] !== '"') {
+        if (text[j] === '\\') j++;
+        else if (text[j] === '\n') line++;
+        j++;
       }
-      return;
+      const raw = text.slice(i + 1, j);
+      const colon = nextNonWs(text, j + 1);
+      if (text[colon] === ':') {
+        if (inside && depth === 2) out.push({ key: raw, line: startLine });
+        else if (!inside && sectionAt < 0 && depth === 1 && raw === section) {
+          const open = nextNonWs(text, colon + 1);
+          if (text[open] === '{') sectionAt = open;
+        }
+      }
+      i = j;
+    } else if (c === '{' || c === '[') {
+      depth++;
+      if (i === sectionAt) inside = true;
+    } else if (c === '}' || c === ']') {
+      depth--;
+      if (inside && depth === 1) inside = false;
     }
-    if (depth === 1) {
-      const m = /^\s*"((?:[^"\\]|\\.)*)"\s*:/.exec(line);
-      if (m) out.push({ key: m[1], line: i });
-    }
-    depth += countBraces(line);
-    if (depth <= 0) inside = false;
-  });
+  }
   return out;
 }

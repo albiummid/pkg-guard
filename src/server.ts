@@ -2,7 +2,7 @@
 // Replies are {"id":1,"result":...} or {"id":1,"error":"message"}. Anything else on stdout would corrupt the stream, so logs go to stderr.
 import * as path from 'path';
 import * as readline from 'readline';
-import { NpmrcScope } from './sources/npmrc';
+import { NpmrcScope, npmrcScopeFor } from './sources/npmrc';
 import { bumpTargets, newerVersions } from './versions/bump';
 import { formatReport } from './analysis/compat';
 import { generateUpgradeReport } from './analysis/report';
@@ -21,7 +21,7 @@ type Params = Record<string, any>;
 
 /** Where a lookup reads .npmrc from: the manifest's folder when the host sends `pkgFile`, trusted only when the host says so. */
 function scopeOf(p: Params): NpmrcScope {
-  return { dir: typeof p.pkgFile === 'string' ? path.dirname(p.pkgFile) : undefined, trusted: p.trusted === true };
+  return typeof p.pkgFile === 'string' ? npmrcScopeFor(path.dirname(p.pkgFile), p.trusted === true) : { trusted: p.trusted === true };
 }
 
 async function doScan(p: Params): Promise<ScanResponse> {

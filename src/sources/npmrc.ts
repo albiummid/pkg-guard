@@ -3,6 +3,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { workspaceRootOf } from '../manifest/packageManager';
 
 /** Where a lookup happens: the folder of the manifest (to find the project .npmrc) and whether the workspace is trusted. */
 export interface NpmrcScope {
@@ -84,6 +85,11 @@ export function registryKey(url: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** The scope for a manifest in `dir`: its own folder plus the workspace root that covers it, when there is one. */
+export function npmrcScopeFor(dir: string, trusted: boolean): NpmrcScope {
+  return { dir, root: workspaceRootOf(dir), trusted };
 }
 
 /**

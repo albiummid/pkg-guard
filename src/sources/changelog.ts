@@ -46,7 +46,7 @@ export function npmUrl(name: string): string {
 
 const VER_AT_END = /(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;
 
-/** Version a release tag stands for ("v1.2.3", "pkg@1.2.3", "pkg-v1.2.3"), or null. */
+/** Version at the end of a release tag ("v1.2.3", "pkg@1.2.3", "1.2.3-rc.1"), or null. Only the forms in isTagFor are used to pick releases. */
 export function tagVersion(tag: string): string | null {
   return VER_AT_END.exec(tag.trim())?.[1] ?? null;
 }
@@ -54,7 +54,8 @@ export function tagVersion(tag: string): string | null {
 /** Whether a release tag names this package at version `v`: `<v>`, `v<v>`, `<name>@<v>` or `<basename>@<v>`, compared as whole tokens. */
 export function isTagFor(name: string, tag: string, v: string): boolean {
   const base = name.split('/').pop()!;
-  return tag === v || tag === `v${v}` || tag === `${name}@${v}` || tag === `${base}@${v}`;
+  const t = tag.trim();
+  return t === v || t === `v${v}` || t === `${name}@${v}` || t === `${base}@${v}`;
 }
 
 function inRange(v: string, from: string, to: string): boolean {
