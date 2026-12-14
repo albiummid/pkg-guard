@@ -75,8 +75,18 @@ class ScanCoordinator(
         var dropped = false
         for (path in states.keys.toList()) {
             if (path in keep) continue
-            slots.remove(path)
-            if (states.remove(path) != null) dropped = true
+            // The slot stays: a scan still running holds it, and its commit must see the new floor. Removing the slot would let that
+            // scan write to `states` through the old slot after the path was forgotten.
+            val slot = slots[path]
+            if (slot != null) {
+                synchronized(slot) {
+                    slot.committed = seqs.incrementAndGet() // every scan started before this point may no longer commit
+                    slot.text = null
+                    if (states.remove(path) != null) dropped = true
+                }
+            } else if (states.remove(path) != null) {
+                dropped = true
+            }
         }
         return dropped
     }

@@ -6,6 +6,14 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 
 ## [Unreleased]
 
+### Fixed
+
+- A scan that was running when its package.json was forgotten (deleted, or its results dropped) can no longer store its result afterwards, in VS Code and JetBrains. A later scan of a file that came back is not affected.
+- VS Code: a vulnerability fix that was previewed in the Fix dialog is no longer applied from the old text when the package.json changed while the dialog was open. The fixes are recomputed, and the dialog says so, or says the fix no longer applies (#88).
+- VS Code: removing a dependency from the tree removes it only from the section it was shown under, so a package declared in both `dependencies` and `devDependencies` keeps the other one.
+- The Node sidecar answers every request already read before it exits when its input closes, instead of dropping the last replies.
+- JetBrains: if the scanner script cannot be replaced on Windows (it is in use), the plugin copies it, then runs the bundled copy from the plugin folder, and refuses to run a sidecar whose version differs from the plugin's.
+
 ## [0.2.1] - 2026-12-07
 
 ### Improved

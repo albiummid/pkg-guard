@@ -388,6 +388,8 @@ function runCore(args) {
       bundle: true,
       platform: 'node',
       target: `node${readVersionConfig()['node.target']}`,
+      // the plugin compares this with its own version on startup (a stale sidecar must not run quietly)
+      define: { __SIDECAR_VERSION__: JSON.stringify(readVersionConfig().version) },
       outfile: path.join(core, 'dist/sidecar/server.js'),
     });
     return 0;

@@ -1,7 +1,7 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { formatReport } from '@core/analysis/compat';
-import { BumpKind, CompatReport, RangeUpdate, RegistryInfo } from '@core/types';
+import { BumpKind, CompatReport, Finding, RangeUpdate, RegistryInfo } from '@core/types';
 import { compatFor, latestStable, pinTarget, rangeEdits } from '@core/analysis/fixes';
 import { install, offerInstall, runScript } from '../services/install';
 import { addToSection, locateDeps } from '@core/manifest/packageJson';
@@ -11,7 +11,7 @@ import { fetchInfo } from '@core/sources/registry';
 import { changelogBetween, fetchMeta, npmUrl } from '@core/sources/changelog';
 import { compare, diffKind, isStable } from '@core/versions/semver';
 import { generateUpgradeReport } from '@core/analysis/report';
-import { findProjects, npmrcScope, readText, scanUri, settings, states } from '../services/store';
+import { findProjects, npmrcScope, readText, scanUri, settings, states, State } from '../services/store';
 import { ActionNode, DepNode, ProjectNode, ScriptNode, VersionNode } from '../views/tree';
 import { bumpTargets, newerVersions, previousVersion } from '@core/versions/bump';
 
@@ -246,18 +246,32 @@ async function upgradeReport(arg?: WithUri | vscode.Uri): Promise<void> {
   }
 }
 
-/** Applies every vulnerability fix: direct dependencies are bumped, transitive ones are pinned via resolutions / overrides. */
-async function fixVulns(uri: vscode.Uri): Promise<void> {
-  const st = states.get(uri.toString()) ?? (await scanUri(uri));
-  if (!st) return;
+type VulnPlan = { updates: Map<string, RangeUpdate>; pins: Map<string, { section: string; name: string; range: string }> };
+
+/** The edits that fix the vulnerabilities in `findings`. Pure: nothing is written. */
+function vulnPlan(findings: Finding[]): VulnPlan {
   const updates = new Map<string, RangeUpdate>();
   const pins = new Map<string, { section: string; name: string; range: string }>();
-  for (const f of st.findings) {
+  for (const f of findings) {
     for (const fx of f.fixes) {
       if (fx.type === 'setVersion' && f.kind === 'vuln') updates.set(`${f.entry.section}|${f.entry.name}`, { name: f.entry.name, version: fx.range.replace(/^(\^|~|>=)/, ''), section: f.entry.section });
       if (fx.type === 'addOverride' && f.kind === 'transitive') pins.set(fx.name, fx);
     }
   }
+  return { updates, pins };
+}
+
+/** Scan of `uri` made from the text in the editor now: the stored one when it still matches, else a new scan. */
+async function currentState(uri: vscode.Uri): Promise<State | undefined> {
+  const stored = states.get(uri.toString());
+  return stored && stored.version === readText(uri).version ? stored : scanUri(uri);
+}
+
+/** Applies every vulnerability fix: direct dependencies are bumped, transitive ones are pinned via resolutions / overrides. */
+async function fixVulns(uri: vscode.Uri, fresh?: State): Promise<void> {
+  const st = fresh ?? (await currentState(uri));
+  if (!st) return;
+  const { updates, pins } = vulnPlan(st.findings);
   if (!updates.size && !pins.size) return void vscode.window.showInformationMessage('No fixable vulnerabilities found.');
   const lines = [
     ...[...updates.values()].map((u) => `• update ${u.name} → ${u.version}`),
@@ -270,8 +284,19 @@ async function fixVulns(uri: vscode.Uri): Promise<void> {
   const pinUri = pinFile ? vscode.Uri.file(pinFile) : uri;
   const pinDoc = pins.size ? await openDoc(pinUri) : undefined;
   if (pinFile && pinDoc?.isDirty) return void vscode.window.showWarningMessage(`Save ${vscode.workspace.asRelativePath(pinUri)} first: the pins are written there.`);
+  // the versions of the texts the preview was built from; the dialog is modal, so the user may edit meanwhile (#88)
+  const built = textVersions(uri, pinDoc);
   const pick = await vscode.window.showWarningMessage(`Fix ${lines.length} vulnerable packages?`, { modal: true, detail: lines.join('\n') }, ok);
   if (pick !== ok) return;
+  if (!sameVersions(built, textVersions(uri, pinDoc))) {
+    const again = await scanUri(uri);
+    const replan = again && vulnPlan(again.findings);
+    if (!again || !replan || (!replan.updates.size && !replan.pins.size)) {
+      return void vscode.window.showWarningMessage('The file changed; the fix no longer applies.');
+    }
+    await vscode.window.showInformationMessage('The file changed; the fix was recomputed. Review the new list.');
+    return fixVulns(uri, again);
+  }
   const doc = updates.size ? await setRanges(uri, [...updates.values()]) : await openDoc(uri);
   if (!doc) return;
   if (pinDoc) {
@@ -281,6 +306,15 @@ async function fixVulns(uri: vscode.Uri): Promise<void> {
     if (pinFile) await pinDoc.save();
   }
   await offerInstall(doc, pmFor(uri));
+}
+
+/** Versions of the manifest and, when there is one, the pin target document (-1 for a file not open). */
+function textVersions(uri: vscode.Uri, pinDoc?: vscode.TextDocument): [number, number | undefined] {
+  return [readText(uri).version, pinDoc?.version];
+}
+
+function sameVersions(a: [number, number | undefined], b: [number, number | undefined]): boolean {
+  return a[0] === b[0] && a[1] === b[1];
 }
 
 async function addDependency(uri: vscode.Uri): Promise<void> {
@@ -299,7 +333,7 @@ async function remove(node: DepNode): Promise<void> {
   const ok = 'Remove';
   const pick = await vscode.window.showWarningMessage(`Remove ${node.name} from package.json?`, { modal: true }, ok);
   if (pick !== ok) return;
-  const doc = await replaceWhole(node.uri, removeDependency(readText(node.uri).text, node.name));
+  const doc = await replaceWhole(node.uri, removeDependency(readText(node.uri).text, node.name, node.section));
   await offerInstall(doc, pmFor(node.uri));
 }
 

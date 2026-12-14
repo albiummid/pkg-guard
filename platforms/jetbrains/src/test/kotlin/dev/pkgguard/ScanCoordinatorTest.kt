@@ -193,4 +193,26 @@ class ScanCoordinatorTest {
         assertEquals(setOf("/good"), c.states.keys)
         assertEquals(listOf("boom"), errors)
     }
+
+    @Test
+    fun `a scan running when its manifest is forgotten does not store its result`() {
+        val releaseOld = CountDownLatch(1)
+        val oldStarted = CountDownLatch(1)
+        val c = ScanCoordinator(scanner = { _, text ->
+            if (text == "old") {
+                oldStarted.countDown()
+                releaseOld.await()
+            }
+            response(text)
+        })
+        val path = "/p/package.json"
+        c.scan(path, "v0") // a stored result to forget
+        val old = async { c.scan(path, "old") }
+        assertTrue(oldStarted.await(5, TimeUnit.SECONDS))
+        assertTrue(c.retainOnly(emptyList()))
+        assertEquals("new", c.scan(path, "new").tag())
+        releaseOld.countDown()
+        old.get(5, TimeUnit.SECONDS)
+        assertEquals("new", c.states[path].tag())
+    }
 }

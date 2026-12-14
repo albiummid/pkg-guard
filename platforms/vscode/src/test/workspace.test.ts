@@ -112,4 +112,41 @@ suite('workspace with a package.json', () => {
     assert.strictEqual(api.commitScan(key, first, older), false, 'the scan that started first finished last');
     assert.strictEqual(api.states.get(key), newer);
   });
+
+  // #88: the Fix dialog is modal, so the package.json can change while it is open. The edits must not be applied from the old text.
+  test('a fix whose package.json changed while the dialog was open is recomputed, not applied', async () => {
+    const api = await activateExtension();
+    const uri = manifestUri();
+    await openInEditor(uri);
+    const first = await until('the first scan', () => api.states.get(uri.toString()));
+    const entry = first.result.entries.find((e) => e.name === 'left-pad')!;
+    // a vulnerability the offline scan cannot find: left-pad ^1.3.0 would be bumped to ^1.3.1
+    const fake = { ...first, findings: [{ kind: 'vuln' as const, entry, level: 'error' as const, message: 'fixture', inline: '', fixes: [{ type: 'setVersion' as const, title: 'fixture', range: '^1.3.1' }] }] };
+    api.states.set(uri.toString(), fake);
+
+    const window = vscode.window as unknown as { showWarningMessage: (message: string, ...rest: unknown[]) => Thenable<string | undefined> };
+    const original = window.showWarningMessage;
+    const messages: string[] = [];
+    let answered = false;
+    window.showWarningMessage = async (message: string) => {
+      messages.push(message);
+      if (answered || !message.startsWith('Fix ')) return undefined; // the first Fix question only
+      answered = true;
+      const edit = new vscode.WorkspaceEdit();
+      edit.insert(uri, new vscode.Position(0, 0), '\n'); // the user types while the dialog is open
+      await vscode.workspace.applyEdit(edit);
+      return 'Fix';
+    };
+    try {
+      await vscode.commands.executeCommand('pkgGuard.fixVulns', uri);
+    } finally {
+      window.showWarningMessage = original;
+      api.states.set(uri.toString(), first);
+    }
+    const doc = vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString())!;
+    assert.ok(messages.some((m) => m.startsWith('Fix ')), 'the Fix question was shown');
+    assert.ok(messages.includes('The file changed; the fix no longer applies.'), `got: ${messages.join(' | ')}`);
+    assert.ok(!doc.getText().includes('^1.3.1'), 'the stale fix was not written');
+    await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor'); // drop the typed newline
+  });
 });

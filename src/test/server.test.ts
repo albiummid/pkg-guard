@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fixEffect, rangeEdits, replaceAll } from '../analysis/fixes';
 import { locateDeps } from '../manifest/packageJson';
-import { handle } from '../server';
+import { PassThrough, Writable } from 'node:stream';
+import { removeDependency } from '../manifest/edit';
+import { handle, serveStdio } from '../server';
 
 const PKG = '{\n  "dependencies": {\n    "left-pad": "^1.0.0",\n    "zod": "3.1.0"\n  }\n}\n';
 
@@ -93,6 +95,36 @@ test('server: removeDependencyEdits removes from every section and drops an empt
   assert.ok(out.startsWith('{\r\n  "scripts"'));
   const t = await call('removeDependencyEdits', { text: TAB, name: 'b' });
   assert.equal(apply(TAB, t.result[0]), '{}\n');
+});
+
+test('removeDependency with a section removes only from that section (the package stays in the other one)', async () => {
+  const BOTH = '{\n  "dependencies": {\n    "x": "1.0.0"\n  },\n  "devDependencies": {\n    "x": "1.0.0"\n  }\n}\n';
+  const out = JSON.parse(removeDependency(BOTH, 'x', 'devDependencies'));
+  assert.deepEqual(out.dependencies, { x: '1.0.0' });
+  assert.equal(out.devDependencies, undefined);
+  const r = await call('removeDependencyEdits', { text: BOTH, name: 'x', section: 'devDependencies' });
+  assert.deepEqual(JSON.parse(apply(BOTH, r.result[0])).dependencies, { x: '1.0.0' });
+  // without a section the old behaviour holds: every dependency section
+  assert.deepEqual(JSON.parse(removeDependency(BOTH, 'x')), {});
+});
+
+test('serveStdio: a request still running when stdin closes gets its reply before serving ends', async () => {
+  const settings = { enableVulnerabilities: false, checkTransitive: false, enableOutdated: false, showMajorUpdates: false, minSeverity: 'low', auditFallback: false, registry: 'https://registry.npmjs.org', ignoredAdvisories: [], ignoredPackages: [] };
+  const input = new PassThrough();
+  const written: string[] = [];
+  const output = new Writable({ write(chunk, _enc, cb) { written.push(chunk.toString()); cb(); } });
+  const done = serveStdio(input, output, 5_000);
+  input.write(JSON.stringify({ id: 7, method: 'scan', params: { text: PKG, pkgFile: 'D:/nowhere/package.json', settings } }) + '\n');
+  input.end(); // stdin closes straight after the request
+  await done;
+  const replies = written.join('').trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(replies.length, 1);
+  assert.equal(replies[0].id, 7);
+  assert.equal(replies[0].result.entries.length, 2);
+});
+
+test('server: version reports the sidecar version ("dev" outside a build)', async () => {
+  assert.deepEqual(JSON.parse(await handle('{"id":11,"method":"version"}')), { id: 11, result: 'dev' });
 });
 
 test('server: scriptLocations returns the line of each script', async () => {

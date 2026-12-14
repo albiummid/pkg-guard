@@ -28,9 +28,34 @@ test('scan ledger: a file that comes back is scanned and stored afresh', () => {
   assert.equal(l.forget('/a'), true);
   assert.equal(l.forget('/a'), false);
   const seq = l.begin('/a');
-  assert.equal(seq, 1); // order restarts: nothing of the old file is remembered
   assert.equal(l.commit('/a', seq, 'back'), true);
   assert.equal(l.states.get('/a'), 'back');
+});
+
+test('scan ledger: a scan that started before forget() cannot commit after it, even when a later scan has finished', () => {
+  const l = createScanLedger<string>();
+  const a = l.begin('/a'); // job A starts
+  l.forget('/a');
+  const b = l.begin('/a'); // job B starts after the forget
+  assert.equal(l.commit('/a', b, 'B'), true);
+  assert.equal(l.commit('/a', a, 'A'), false); // A is older than the forget: rejected
+  assert.equal(l.states.get('/a'), 'B');
+});
+
+test('scan ledger: a scan that started before forget() is rejected even when nothing newer committed', () => {
+  const l = createScanLedger<string>();
+  const a = l.begin('/a');
+  l.forget('/a');
+  assert.equal(l.commit('/a', a, 'stale'), false);
+  assert.equal(l.states.has('/a'), false);
+});
+
+test('scan ledger: retainOnly-style drops also reject scans that were running', () => {
+  const l = createScanLedger<string>();
+  const running = l.begin('/gone');
+  assert.deepEqual(l.retain(() => false), ['/gone']);
+  assert.equal(l.commit('/gone', running, 'late'), false);
+  assert.equal(l.states.has('/gone'), false);
 });
 
 test('scan ledger: cancel drops running scans but keeps the stored result', () => {
