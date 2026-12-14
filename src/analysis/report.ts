@@ -4,6 +4,7 @@ import { compatFor } from './fixes';
 import { reportedHits } from './findings';
 import { auditOverrides } from './overrides';
 import { bumpTargets } from '../versions/bump';
+import { stripBom } from '../manifest/packageJson';
 import { baseVersion, compare, major, parse } from '../versions/semver';
 import { isRange, satisfies } from '../versions/satisfies';
 import { Bucket, BumpKind, CompatMap, CompatReport, DeprecatedRow, Finding, Hit, Issue, PackageManager, ReportRow, SEVERITY_RANK, ScanResult, Section, Settings, UncheckedDep, UpgradeReport, VulnRow } from '../types';
@@ -385,7 +386,7 @@ export async function collectCompat(text: string, pkgFile: string, r: ScanResult
 export async function generateUpgradeReport(text: string, pkgFile: string, r: ScanResult, findings: Finding[], s: Settings) {
   let title = path.basename(path.dirname(pkgFile));
   try {
-    title = JSON.parse(text).name ?? title;
+    title = JSON.parse(stripBom(text)).name ?? title;
   } catch {
     /* keep folder name */
   }

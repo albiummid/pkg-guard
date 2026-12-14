@@ -4,7 +4,7 @@ import { attentionSummary, needsAttention } from '@core/analysis/findings';
 import { bumpTargets } from '@core/versions/bump';
 import { BumpKind, BumpTargets, Finding, Section } from '@core/types';
 import { compare } from '@core/versions/semver';
-import { locateDeps } from '@core/manifest/packageJson';
+import { locateDeps, stripBom } from '@core/manifest/packageJson';
 import { locateKeys } from '@core/manifest/edit';
 import { baseVersion } from '@core/versions/semver';
 import { failures, findProjects, onDidChange, readText, scanUri, states } from '../services/store';
@@ -65,7 +65,7 @@ export class PackagesTree implements vscode.TreeDataProvider<Node>, vscode.Dispo
 
   private load(uri: vscode.Uri): any | null {
     try {
-      return JSON.parse(readText(uri).text);
+      return JSON.parse(stripBom(readText(uri).text));
     } catch {
       return null;
     }

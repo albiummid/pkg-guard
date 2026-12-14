@@ -1,4 +1,4 @@
-import { countBraces, detectIndent } from './packageJson';
+import { countBraces, detectIndent, stripBom } from './packageJson';
 import { KeyLoc } from '../types';
 
 function rewrite(text: string, obj: unknown): string {
@@ -10,7 +10,8 @@ function rewrite(text: string, obj: unknown): string {
 }
 
 /** Adds name to a dependency section keeping keys alphabetical (the order npm / yarn write). */
-export function addSorted(text: string, section: string, name: string, range: string): string {
+export function addSorted(source: string, section: string, name: string, range: string): string {
+  const text = stripBom(source);
   const obj = JSON.parse(text);
   const merged: Record<string, string> = { ...(obj[section] ?? {}), [name]: range };
   obj[section] = Object.fromEntries(Object.entries(merged).sort(([a], [b]) => a.localeCompare(b, 'en')));
@@ -18,7 +19,8 @@ export function addSorted(text: string, section: string, name: string, range: st
 }
 
 /** Removes name from every dependency section (an emptied section is dropped). */
-export function removeDependency(text: string, name: string): string {
+export function removeDependency(source: string, name: string): string {
+  const text = stripBom(source);
   const obj = JSON.parse(text);
   for (const s of ['dependencies', 'devDependencies', 'optionalDependencies']) {
     if (obj[s] && name in obj[s]) {

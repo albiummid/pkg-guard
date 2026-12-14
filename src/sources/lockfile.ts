@@ -1,4 +1,5 @@
 import { GNode, Graph } from '../types/index';
+import { stripBom } from '../manifest/packageJson';
 
 interface YarnPkg {
   name: string;
@@ -196,7 +197,8 @@ export function buildNpmGraph(json: any, rootDeps: Record<string, string>, from 
 }
 
 /** bun.lock is JSONC: it allows trailing commas and comments, which JSON.parse does not. */
-function parseJsonc(text: string): any {
+function parseJsonc(source: string): any {
+  const text = stripBom(source);
   let out = '';
   let inStr = false;
   for (let i = 0; i < text.length; i++) {

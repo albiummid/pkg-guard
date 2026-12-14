@@ -2,7 +2,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { checkCompat, findCompanion } from './compat';
-import { addToSection, locateDeps } from '../manifest/packageJson';
+import { addToSection, locateDeps, stripBom } from '../manifest/packageJson';
 import { detectPm } from '../manifest/packageManager';
 import { fetchInfo } from '../sources/registry';
 import { satisfies } from '../versions/satisfies';
@@ -46,7 +46,7 @@ export function pinTarget(pkgFile: string | undefined, text?: string): string | 
   if (!pkgFile) return undefined;
   let pkg: any;
   try {
-    pkg = text === undefined ? undefined : JSON.parse(text.replace(/^﻿/, ''));
+    pkg = text === undefined ? undefined : JSON.parse(stripBom(text));
   } catch {
     /* keep going without the packageManager field */
   }
@@ -56,6 +56,12 @@ export function pinTarget(pkgFile: string | undefined, text?: string): string | 
   return path.resolve(manifest) !== path.resolve(pkgFile) && fs.existsSync(manifest) ? manifest : undefined;
 }
 
+/**
+ * The text an editor holds for a file: without its BOM. Edits are computed on this text and their newText never has a BOM, because
+ * an editor document does not contain one and would insert it as a stray character. The editor writes the BOM back on save.
+ */
+export const documentText = (text: string): string => stripBom(text);
+
 /** What applying a finding's fix means: text edits for package.json, or an ignore-list entry for the host's settings. */
 export function fixEffect(text: string, entry: DepEntry, fx: Fix, pkgFile?: string): FixEffect {
   switch (fx.type) {
@@ -63,7 +69,7 @@ export function fixEffect(text: string, entry: DepEntry, fx: Fix, pkgFile?: stri
       return { type: 'edit', edits: [{ startLine: entry.line, startChar: entry.versionStart, endLine: entry.line, endChar: entry.versionEnd, newText: fx.range }] };
     case 'addOverride': {
       const file = pinTarget(pkgFile, text);
-      const source = file ? fs.readFileSync(file, 'utf8') : text;
+      const source = documentText(file ? fs.readFileSync(file, 'utf8') : text);
       const edits = [replaceAll(source, addToSection(source, fx.section, fx.name, fx.range))];
       return file ? { type: 'edit', edits, file } : { type: 'edit', edits };
     }
@@ -79,7 +85,7 @@ export function fixEffect(text: string, entry: DepEntry, fx: Fix, pkgFile?: stri
 /** Writes several Pins at once: one whole-document edit of the manifest the Pins belong to (`file` when that is not the scanned one). */
 export function pinsEffect(text: string, pins: PinRequest[], pkgFile?: string): FixEffect {
   const file = pinTarget(pkgFile, text);
-  const source = file ? fs.readFileSync(file, 'utf8') : text;
+  const source = documentText(file ? fs.readFileSync(file, 'utf8') : text);
   const out = pins.reduce((t, p) => addToSection(t, p.section, p.name, p.range), source);
   const edits = [replaceAll(source, out)];
   return file ? { type: 'edit', edits, file } : { type: 'edit', edits };
@@ -96,7 +102,7 @@ function scannedManifest(c: CompatContext, name: string) {
 export async function compatFor(c: CompatContext): Promise<CompatReport> {
   const dir = path.dirname(c.pkgFile);
   const installed = c.installed?.get(c.name);
-  const pkg = JSON.parse(c.text);
+  const pkg = JSON.parse(stripBom(c.text));
   const installedOf = (d: string): string | undefined => c.installed?.get(d) ?? readInstalledPkg(dir, d)?.version;
 
   // installed packages that peer on this one: read their manifests from node_modules, ask the registry only for the ones that would break

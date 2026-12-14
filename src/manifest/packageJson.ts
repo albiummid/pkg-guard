@@ -2,6 +2,15 @@ import { DepEntry, Section } from '../types';
 
 const SECTIONS: readonly string[] = ['dependencies', 'devDependencies', 'optionalDependencies'];
 const STRING_RE = /"(?:[^"\\]|\\.)*"/g;
+const BOM = '\uFEFF';
+
+/**
+ * Removes a leading UTF-8 byte-order mark. JSON.parse rejects it, and editors keep it out of the document text, so positions are
+ * computed on the stripped text.
+ */
+export function stripBom(text: string): string {
+  return text.startsWith(BOM) ? text.slice(1) : text;
+}
 
 export function countBraces(line: string): number {
   const bare = line.replace(STRING_RE, '""');
@@ -122,7 +131,8 @@ function lineOf(starts: number[], offset: number): number {
  * compact manifest or a one-line section is found too. An entry whose name and version are not on the same line cannot be described
  * by one line and column, and is skipped.
  */
-export function locateDeps(text: string): DepEntry[] {
+export function locateDeps(source: string): DepEntry[] {
+  const text = stripBom(source);
   const t = tokenize(text);
   if (t[0]?.kind !== '{') return [];
   const starts = lineStarts(text);
@@ -233,7 +243,10 @@ function editInPlace(text: string, keys: string[], name: string, range: string):
  * Sets `section[name] = range` (section may be a dotted path such as "pnpm.overrides"), touching only the entry: the rest of the
  * file stays byte for byte, and an existing nested npm override keeps its children. Falls back to re-serialising for odd shapes.
  */
-export function addToSection(text: string, section: string, name: string, range: string): string {
+export function addToSection(source: string, section: string, name: string, range: string): string {
+  // Works on, and returns, document text: no BOM. Editor documents do not contain the BOM (it is encoding metadata the editor writes
+  // back on save), so a BOM in the output would be a stray character in the document.
+  const text = stripBom(source);
   const obj = JSON.parse(text); // throws on invalid JSON: nothing is edited in a manifest that cannot be parsed
   const keys = section.split('.');
   const edited = editInPlace(text, keys, name, range);

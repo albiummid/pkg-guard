@@ -4,7 +4,7 @@ import { attribute, runAudit } from '../sources/audit';
 import { buildBunGraph, buildNpmGraph, buildYarnGraph } from '../sources/lockfile';
 import { buildPnpmGraph } from '../sources/pnpmLock';
 import { osvQuery, Pkg } from '../sources/osv';
-import { locateDeps } from '../manifest/packageJson';
+import { locateDeps, stripBom } from '../manifest/packageJson';
 import { fetchInfo } from '../sources/registry';
 import { baseVersion } from '../versions/semver';
 import { satisfies } from '../versions/satisfies';
@@ -58,7 +58,7 @@ export async function findLock(dir: string, stopAt?: string, skipped?: string[])
 export function readInstalledPkg(dir: string, name: string): any | undefined {
   for (let d = dir; ; d = path.dirname(d)) {
     try {
-      return JSON.parse(fs.readFileSync(path.join(d, 'node_modules', name, 'package.json'), 'utf8'));
+      return JSON.parse(stripBom(fs.readFileSync(path.join(d, 'node_modules', name, 'package.json'), 'utf8')));
     } catch {
       /* keep walking up */
     }
@@ -70,7 +70,7 @@ export function readInstalledPkg(dir: string, name: string): any | undefined {
 async function installedFromNodeModules(dir: string, name: string, stopAt?: string): Promise<string | undefined> {
   for (let d = dir; ; d = path.dirname(d)) {
     try {
-      return JSON.parse(await fs.promises.readFile(path.join(d, 'node_modules', name, 'package.json'), 'utf8'))?.version;
+      return JSON.parse(stripBom(await fs.promises.readFile(path.join(d, 'node_modules', name, 'package.json'), 'utf8')))?.version;
     } catch {
       /* keep walking up */
     }
@@ -101,7 +101,7 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
   const result: ScanResult = { entries, installed: new Map(), hits: [], info: new Map(), lock: 'none', pm: detectPm(path.dirname(pkgFile), undefined, stopAt), source: 'none', notes };
   let pkg: any;
   try {
-    pkg = JSON.parse(text);
+    pkg = JSON.parse(stripBom(text));
   } catch {
     notes.push('package.json is not valid JSON yet');
     return result;
@@ -114,7 +114,7 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
     const rootManifest = path.join(result.pm.root, 'package.json');
     if (path.resolve(rootManifest) !== path.resolve(pkgFile)) {
       try {
-        const root = JSON.parse(await fs.promises.readFile(rootManifest, 'utf8'));
+        const root = JSON.parse(stripBom(await fs.promises.readFile(rootManifest, 'utf8')));
         result.rootDeclared = new Set([root.dependencies, root.devDependencies, root.optionalDependencies].flatMap((s) => Object.keys(s ?? {})));
       } catch {
         /* no readable root manifest: nothing extra to protect */
@@ -143,7 +143,7 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
     notes.push(`${path.basename(lock.file)} is not supported yet (it is a binary file; "bun install --save-text-lockfile" writes a bun.lock); transitive vulnerability checks are off`);
   } else if (lock) {
     try {
-      const text = await fs.promises.readFile(lock.file, 'utf8');
+      const text = stripBom(await fs.promises.readFile(lock.file, 'utf8'));
       // a workspace member resolves its own entry (yarn berry, pnpm importer) or nested copies (npm) before the root's
       const rel = path.relative(path.dirname(lock.file), dir).split(path.sep).join('/');
       const member = rel.startsWith('..') ? '' : rel;
