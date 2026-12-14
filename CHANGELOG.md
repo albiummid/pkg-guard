@@ -6,6 +6,14 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 
 ## [Unreleased]
 
+### Fixed
+
+- A `bun.lock` workspace member now uses its own copy of a dependency (`<member>/<dep>`) instead of the hoisted one, so the installed version and vulnerability checks match what the member gets.
+- `.npmrc` lookups read only the project's folder (and the workspace root's), not every ancestor folder, so a stray `.npmrc` above the project no longer changes its registries or credentials.
+- A `package.json` or `bun.lock` with a `scripts` object written on one line now lists its scripts for Remove and the script line lookup.
+- JSONC in `bun.lock` keeps a comma inside a string value (for example `"a,}"`); only trailing commas are removed.
+- Changelog lookups match release tags as whole tokens (`<version>`, `v<version>`, `<name>@<version>` or `<basename>@<version>`), so `react` no longer picks up `react-dom@18.3.0` release notes.
+
 ## [0.2.1] - 2026-12-07
 
 ### Improved

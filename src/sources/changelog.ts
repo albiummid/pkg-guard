@@ -51,6 +51,12 @@ export function tagVersion(tag: string): string | null {
   return VER_AT_END.exec(tag.trim())?.[1] ?? null;
 }
 
+/** Whether a release tag names this package at version `v`: `<v>`, `v<v>`, `<name>@<v>` or `<basename>@<v>`, compared as whole tokens. */
+export function isTagFor(name: string, tag: string, v: string): boolean {
+  const base = name.split('/').pop()!;
+  return tag === v || tag === `v${v}` || tag === `${name}@${v}` || tag === `${base}@${v}`;
+}
+
 function inRange(v: string, from: string, to: string): boolean {
   return compare(v, from) > 0 && compare(v, to) <= 0;
 }
@@ -127,9 +133,8 @@ export async function changelogBetween(name: string, repo: RepoRef, from: string
   const notes: { v: string; tag: string; body: string; url?: string }[] = [];
   for (const r of await fetchReleases(repo)) {
     const v = tagVersion(r.tag_name ?? '');
-    // monorepos tag several packages; keep tags that name this package or are bare versions
-    const forThis = /^v?\d/.test(r.tag_name) || r.tag_name.startsWith(`${name}@`) || r.tag_name.includes(name.split('/').pop()!);
-    if (v && forThis && inRange(v, from, to)) notes.push({ v, tag: r.tag_name, body: r.body ?? '', url: r.html_url });
+    // monorepos tag several packages; keep only the tags that name this package
+    if (v && isTagFor(name, r.tag_name, v) && inRange(v, from, to)) notes.push({ v, tag: r.tag_name, body: r.body ?? '', url: r.html_url });
   }
   if (notes.length) {
     notes.sort((a, b) => compare(b.v, a.v));

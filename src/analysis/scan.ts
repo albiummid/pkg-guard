@@ -139,7 +139,7 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
       graph =
         lock.kind === 'yarn' ? buildYarnGraph(text, rootDeps, member)
         : lock.kind === 'pnpm' ? buildPnpmGraph(text, rootDeps, member || '.')
-        : lock.kind === 'bun' ? buildBunGraph(text, rootDeps)
+        : lock.kind === 'bun' ? buildBunGraph(text, rootDeps, member)
         : buildNpmGraph(JSON.parse(text), rootDeps, member);
     } catch (e) {
       notes.push(`could not read lockfile: ${e}`);

@@ -196,7 +196,7 @@ export function buildNpmGraph(json: any, rootDeps: Record<string, string>, from 
 }
 
 /** bun.lock is JSONC: it allows trailing commas and comments, which JSON.parse does not. */
-function parseJsonc(text: string): any {
+export function parseJsonc(text: string): any {
   let out = '';
   let inStr = false;
   for (let i = 0; i < text.length; i++) {
@@ -217,7 +217,30 @@ function parseJsonc(text: string): any {
       i++;
     } else out += c;
   }
-  return JSON.parse(out.replace(/,(\s*[}\]])/g, '$1'));
+  return JSON.parse(stripTrailingCommas(out));
+}
+
+/** Drops a comma that is directly followed by `}` or `]`, but only outside string literals (a value such as "a,}" stays). */
+function stripTrailingCommas(text: string): string {
+  let out = '';
+  let inStr = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inStr) {
+      out += c;
+      if (c === '\\') out += text[++i] ?? '';
+      else if (c === '"') inStr = false;
+      continue;
+    }
+    if (c === '"') inStr = true;
+    else if (c === ',') {
+      let j = i + 1;
+      while (j < text.length && /\s/.test(text[j])) j++;
+      if (text[j] === '}' || text[j] === ']') continue;
+    }
+    out += c;
+  }
+  return out;
 }
 
 /** Splits a bun.lock package key (`a/b`, `@s/n/@s/m`) into the package names it nests. */
@@ -231,15 +254,19 @@ function keySegments(key: string): string[] {
 /**
  * Text lockfile of bun (bun.lock). Returns null when it cannot be read; the binary bun.lockb is never passed here.
  * A package key is its install path: `foo` is the hoisted copy, `bar/foo` the copy nested under bar.
+ * `member` is the scanned folder relative to the lockfile (a workspace member); its own copies are keyed `<member-name>/<dep>`.
  */
-export function buildBunGraph(text: string, rootDeps: Record<string, string>): Graph | null {
-  let pk: Record<string, any>;
+export function buildBunGraph(text: string, rootDeps: Record<string, string>, member = ''): Graph | null {
+  let doc: any;
   try {
-    pk = parseJsonc(text)?.packages;
+    doc = parseJsonc(text);
   } catch {
     return null;
   }
+  const pk: Record<string, any> = doc?.packages;
   if (!pk || typeof pk !== 'object') return null;
+  // the member's package name, from its entry under `workspaces`; the root's own entry is keyed ""
+  const memberName: string | undefined = member ? doc?.workspaces?.[member]?.name : undefined;
   const nodes = new Map<string, GNode>();
   for (const [key, entry] of Object.entries(pk)) {
     const ident = Array.isArray(entry) && typeof entry[0] === 'string' ? entry[0] : '';
@@ -264,9 +291,10 @@ export function buildBunGraph(text: string, rootDeps: Record<string, string>): G
       if (t && !node.deps.includes(t)) node.deps.push(t);
     }
   }
+  // a member's own copy (`<member-name>/<dep>`) wins over the hoisted one, as it does for npm and yarn
   const roots = new Map<string, string>();
   for (const d of Object.keys(rootDeps)) {
-    const t = resolve(d, '');
+    const t = resolve(d, memberName ?? '');
     if (t) roots.set(d, t);
   }
   return { kind: 'bun', nodes, roots };
