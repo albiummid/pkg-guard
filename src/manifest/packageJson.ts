@@ -244,8 +244,8 @@ function editInPlace(text: string, keys: string[], name: string, range: string):
  * file stays byte for byte, and an existing nested npm override keeps its children. Falls back to re-serialising for odd shapes.
  */
 export function addToSection(source: string, section: string, name: string, range: string): string {
-  // the BOM is kept in front of the result, so a whole-document replacement written from it leaves the file's BOM as it was
-  const bom = source.startsWith(BOM) ? BOM : '';
+  // Works on, and returns, document text: no BOM. Editor documents do not contain the BOM (it is encoding metadata the editor writes
+  // back on save), so a BOM in the output would be a stray character in the document.
   const text = stripBom(source);
   const obj = JSON.parse(text); // throws on invalid JSON: nothing is edited in a manifest that cannot be parsed
   const keys = section.split('.');
@@ -253,7 +253,7 @@ export function addToSection(source: string, section: string, name: string, rang
   if (edited !== null) {
     try {
       JSON.parse(edited);
-      return bom + edited;
+      return edited;
     } catch {
       /* fall through to the safe path */
     }
@@ -261,5 +261,5 @@ export function addToSection(source: string, section: string, name: string, rang
   let target = obj;
   for (const k of keys) target = target[k] = target[k] ?? {};
   target[name] = range;
-  return bom + rewrite(text, obj);
+  return rewrite(text, obj);
 }

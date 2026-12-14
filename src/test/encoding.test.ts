@@ -1,5 +1,6 @@
-// Manifests and lockfiles that start with a UTF-8 byte-order mark, and manifests with CRLF line endings: a BOM must not break
-// parsing, and edits must keep the file's BOM and line endings.
+// Manifests and lockfiles that start with a UTF-8 byte-order mark, and manifests with CRLF line endings. A BOM is encoding metadata:
+// the file on disk has it, an editor document does not. So the tests apply edits to the editor's text (disk text without the BOM) and
+// check that the result has no stray U+FEFF, and that a BOM-prefixed file still scans and positions its entries like the editor does.
 import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -18,6 +19,7 @@ const offline: Settings = {
 };
 const PKG = '{\n  "name": "proj",\n  "dependencies": {\n    "p": "^1.0.0"\n  }\n}\n';
 const PKG_CRLF = PKG.replace(/\n/g, '\r\n');
+const ONE_LINE = '{"name":"proj","dependencies":{"p":"^1.0.0"}}\n';
 const PIN = { section: 'overrides', name: 'q', range: '^2.0.0' };
 const PIN_FIX: Fix = { type: 'addOverride', section: 'overrides', name: 'q', range: '^2.0.0', title: 'Pin q' };
 
@@ -30,6 +32,9 @@ function tree(files: Record<string, string>): string {
   }
   return root;
 }
+
+/** What the editor holds for a file on disk: its text without the BOM. */
+const editorText = (disk: string): string => stripBom(disk);
 
 /** Applies one edit the way an editor does: line and character offsets, lines split on \n. */
 function applyEdit(text: string, e: TextEdit): string {
@@ -46,16 +51,26 @@ test('BOM: stripBom removes one leading byte-order mark and nothing else', () =>
   assert.equal(stripBom(BOM + BOM + 'x'), BOM + 'x');
 });
 
-test('BOM: a manifest with a BOM has the same entries and scan result as one without', async () => {
-  const root = tree({ 'package.json': PKG });
+test('BOM: a manifest read from disk with a BOM has the same entries and scan result as the editor text', async () => {
+  const root = tree({ 'package.json': BOM + PKG });
   const file = path.join(root, 'package.json');
   assert.deepEqual(locateDeps(BOM + PKG), locateDeps(PKG));
   const plain = await scan(PKG, file, offline, { stopAt: root });
-  const bom = await scan(BOM + PKG, file, offline, { stopAt: root });
-  assert.deepEqual(bom.entries, plain.entries);
-  assert.deepEqual([...bom.installed], [...plain.installed]);
-  assert.deepEqual(bom.notes, plain.notes);
-  assert.ok(!bom.notes.some((n) => n.includes('not valid JSON')), bom.notes.join(' | '));
+  const disk = await scan(BOM + PKG, file, offline, { stopAt: root });
+  assert.deepEqual(disk.entries, plain.entries);
+  assert.deepEqual([...disk.installed], [...plain.installed]);
+  assert.deepEqual(disk.notes, plain.notes);
+  assert.ok(!disk.notes.some((n) => n.includes('not valid JSON')), disk.notes.join(' | '));
+});
+
+test('BOM: a one-line manifest read from disk positions its version on the editor columns', () => {
+  const disk = BOM + ONE_LINE;
+  const [fromDisk] = locateDeps(disk);
+  const [fromEditor] = locateDeps(editorText(disk));
+  assert.deepEqual(fromDisk, fromEditor, 'line 0 columns must not be off by one');
+  const eff = fixEffect(editorText(disk), fromDisk, { type: 'setVersion', range: '^2.0.0', title: 'Update p' });
+  assert.ok(eff.type === 'edit');
+  if (eff.type === 'edit') assert.equal(applyEdit(editorText(disk), eff.edits[0]), ONE_LINE.replace('^1.0.0', '^2.0.0'));
 });
 
 test('BOM: an npm lockfile with a BOM supplies the installed versions', async () => {
@@ -67,45 +82,63 @@ test('BOM: an npm lockfile with a BOM supplies the installed versions', async ()
   assert.ok(!r.notes.some((n) => n.includes('could not read lockfile')), r.notes.join(' | '));
 });
 
-test('BOM: addToSection and the sorted and removal edits keep the BOM and parse', () => {
+test('BOM: edits from BOM-prefixed text never put a BOM into newText', () => {
   const pinned = addToSection(BOM + PKG, PIN.section, PIN.name, PIN.range);
-  assert.ok(pinned.startsWith(BOM));
-  assert.equal(JSON.parse(pinned.slice(1)).overrides.q, '^2.0.0');
-  assert.ok(addSorted(BOM + PKG, 'dependencies', 'a', '^1.0.0').startsWith(BOM));
+  assert.ok(!pinned.includes(BOM));
+  assert.equal(JSON.parse(pinned).overrides.q, '^2.0.0');
+  assert.ok(!addSorted(BOM + PKG, 'dependencies', 'a', '^1.0.0').includes(BOM));
   const removed = removeDependency(BOM + PKG, 'p');
-  assert.ok(removed.startsWith(BOM));
-  assert.equal(JSON.parse(removed.slice(1)).dependencies, undefined);
+  assert.ok(!removed.includes(BOM));
+  assert.equal(JSON.parse(removed).dependencies, undefined);
 });
 
-test('BOM + CRLF: a Pin on the scanned root manifest keeps the BOM and CRLF, and the edit hits the whole document', () => {
-  const text = BOM + PKG_CRLF;
-  const root = tree({ 'package.json': text });
-  const eff = pinsEffect(text, [PIN], path.join(root, 'package.json'));
+test('BOM + CRLF: a Pin on the scanned root manifest applied to the editor text has no BOM and keeps CRLF', () => {
+  const disk = BOM + PKG_CRLF;
+  const root = tree({ 'package.json': disk });
+  const eff = pinsEffect(disk, [PIN], path.join(root, 'package.json'));
   assert.ok(eff.type === 'edit' && eff.file === undefined);
-  const out = applyEdit(text, eff.edits[0]);
-  assert.ok(out.startsWith(BOM));
-  assert.equal(JSON.parse(out.slice(1)).overrides.q, '^2.0.0');
+  if (eff.type !== 'edit') return;
+  const out = applyEdit(editorText(disk), eff.edits[0]);
+  assert.ok(!out.includes(BOM), 'no stray BOM in the editor document');
+  assert.equal(JSON.parse(out).overrides.q, '^2.0.0');
   assert.ok(!bareLf(out), 'no bare \\n in the output');
 });
 
-test('BOM + CRLF: a Pin from a workspace member is written to the root manifest on disk, keeping BOM and CRLF', () => {
-  const rootText = BOM + '{\r\n  "name": "root"\r\n}\r\n';
+test('BOM + CRLF: a Pin from a workspace member edits the root file on disk; the editor text gets no BOM', () => {
+  const rootDisk = BOM + '{\r\n  "name": "root"\r\n}\r\n';
   const root = tree({
-    'package.json': rootText,
+    'package.json': rootDisk,
     'package-lock.json': JSON.stringify({ lockfileVersion: 3, packages: { '': {}, 'packages/api': { name: 'api' } } }),
     'packages/api/.keep': '',
   });
   const member = path.join(root, 'packages', 'api', 'package.json');
   const eff = pinsEffect(PKG, [PIN], member);
   assert.ok(eff.type === 'edit' && eff.file === path.join(root, 'package.json'), JSON.stringify(eff));
-  const out = applyEdit(rootText, eff.edits[0]);
-  assert.ok(out.startsWith(BOM));
-  assert.equal(JSON.parse(out.slice(1)).overrides.q, '^2.0.0');
+  if (eff.type !== 'edit') return;
+  const out = applyEdit(editorText(rootDisk), eff.edits[0]);
+  assert.ok(!out.includes(BOM));
+  assert.equal(JSON.parse(out).overrides.q, '^2.0.0');
   assert.ok(!bareLf(out));
   // the single-Pin path shares the same writer
   const one = fixEffect(PKG, locateDeps(PKG)[0], PIN_FIX, member);
   assert.ok(one.type === 'edit' && one.file === path.join(root, 'package.json'));
-  if (one.type === 'edit') assert.ok(applyEdit(rootText, one.edits[0]).startsWith(BOM));
+  if (one.type === 'edit') assert.ok(!applyEdit(editorText(rootDisk), one.edits[0]).includes(BOM));
+});
+
+test('BOM: a one-line root read from disk gets its Pin on the editor columns', () => {
+  const rootDisk = BOM + ONE_LINE;
+  const root = tree({
+    'package.json': rootDisk,
+    'package-lock.json': JSON.stringify({ lockfileVersion: 3, packages: { '': {}, 'packages/api': { name: 'api' } } }),
+    'packages/api/.keep': '',
+  });
+  const eff = pinsEffect(PKG, [PIN], path.join(root, 'packages', 'api', 'package.json'));
+  assert.ok(eff.type === 'edit');
+  if (eff.type !== 'edit') return;
+  const out = applyEdit(editorText(rootDisk), eff.edits[0]);
+  assert.ok(!out.includes(BOM));
+  assert.equal(JSON.parse(out).overrides.q, '^2.0.0');
+  assert.equal(JSON.parse(out).name, 'proj'); // the root's own fields survive the whole-document rewrite
 });
 
 test('CRLF: edits to a CRLF manifest use CRLF throughout', () => {

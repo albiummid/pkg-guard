@@ -56,6 +56,12 @@ export function pinTarget(pkgFile: string | undefined, text?: string): string | 
   return path.resolve(manifest) !== path.resolve(pkgFile) && fs.existsSync(manifest) ? manifest : undefined;
 }
 
+/**
+ * The text an editor holds for a file: without its BOM. Edits are computed on this text and their newText never has a BOM, because
+ * an editor document does not contain one and would insert it as a stray character. The editor writes the BOM back on save.
+ */
+export const documentText = (text: string): string => stripBom(text);
+
 /** What applying a finding's fix means: text edits for package.json, or an ignore-list entry for the host's settings. */
 export function fixEffect(text: string, entry: DepEntry, fx: Fix, pkgFile?: string): FixEffect {
   switch (fx.type) {
@@ -63,7 +69,7 @@ export function fixEffect(text: string, entry: DepEntry, fx: Fix, pkgFile?: stri
       return { type: 'edit', edits: [{ startLine: entry.line, startChar: entry.versionStart, endLine: entry.line, endChar: entry.versionEnd, newText: fx.range }] };
     case 'addOverride': {
       const file = pinTarget(pkgFile, text);
-      const source = file ? fs.readFileSync(file, 'utf8') : text;
+      const source = documentText(file ? fs.readFileSync(file, 'utf8') : text);
       const edits = [replaceAll(source, addToSection(source, fx.section, fx.name, fx.range))];
       return file ? { type: 'edit', edits, file } : { type: 'edit', edits };
     }
@@ -79,7 +85,7 @@ export function fixEffect(text: string, entry: DepEntry, fx: Fix, pkgFile?: stri
 /** Writes several Pins at once: one whole-document edit of the manifest the Pins belong to (`file` when that is not the scanned one). */
 export function pinsEffect(text: string, pins: PinRequest[], pkgFile?: string): FixEffect {
   const file = pinTarget(pkgFile, text);
-  const source = file ? fs.readFileSync(file, 'utf8') : text;
+  const source = documentText(file ? fs.readFileSync(file, 'utf8') : text);
   const out = pins.reduce((t, p) => addToSection(t, p.section, p.name, p.range), source);
   const edits = [replaceAll(source, out)];
   return file ? { type: 'edit', edits, file } : { type: 'edit', edits };

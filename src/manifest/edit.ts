@@ -15,7 +15,7 @@ export function addSorted(source: string, section: string, name: string, range: 
   const obj = JSON.parse(text);
   const merged: Record<string, string> = { ...(obj[section] ?? {}), [name]: range };
   obj[section] = Object.fromEntries(Object.entries(merged).sort(([a], [b]) => a.localeCompare(b, 'en')));
-  return keepBom(source, rewrite(text, obj));
+  return rewrite(text, obj);
 }
 
 /** Removes name from every dependency section (an emptied section is dropped). */
@@ -28,11 +28,8 @@ export function removeDependency(source: string, name: string): string {
       if (!Object.keys(obj[s]).length) delete obj[s];
     }
   }
-  return keepBom(source, rewrite(text, obj));
+  return rewrite(text, obj);
 }
-
-/** Puts back the BOM that `source` started with (see addToSection). */
-const keepBom = (source: string, out: string): string => (source.startsWith('\uFEFF') ? '\uFEFF' + out : out);
 
 /** Lines of the top-level keys of an object section such as "scripts" (values may contain escaped quotes). */
 export function locateKeys(text: string, section: string): KeyLoc[] {
