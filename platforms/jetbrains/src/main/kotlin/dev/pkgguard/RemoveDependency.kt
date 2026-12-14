@@ -10,11 +10,12 @@ import com.intellij.openapi.vfs.VirtualFile
 object RemoveDependency {
     fun confirmText(name: String) = "Remove $name from package.json?"
 
-    fun run(project: Project, file: VirtualFile, name: String) {
+    /** [section] is the section the node was shown under: only that declaration is removed, so the same package in another section stays. */
+    fun run(project: Project, file: VirtualFile, name: String, section: String) {
         if (Messages.showYesNoDialog(project, confirmText(name), "Pkg Guard", "Remove", "Cancel", Messages.getWarningIcon()) != Messages.YES) return
         val svc = project.service<PkgGuardService>()
         val edits = withModalProgress(project, "Pkg Guard") {
-            svc.sidecar.call<List<TextEdit>>("removeDependencyEdits", RemoveDependencyParams(svc.textOf(file), name))
+            svc.sidecar.call<List<TextEdit>>("removeDependencyEdits", RemoveDependencyParams(svc.textOf(file), name, section))
         } ?: return
         if (edits.isEmpty()) return notify(project, "$name is not declared in ${file.name}.", NotificationType.WARNING)
         applyEdits(project, file, edits) // one whole-document replacement, so one undo step

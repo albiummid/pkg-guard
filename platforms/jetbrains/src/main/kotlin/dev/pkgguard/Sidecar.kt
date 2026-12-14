@@ -27,8 +27,9 @@ object ScannerScript {
      * never reads a half-written file. The first call per session replaces whatever an older plugin version left behind.
      *
      * If the replacement fails (Windows keeps a file open while another process runs it), this falls back to a copy. If that fails too,
-     * it runs the bundled script from the plugin's resources folder instead. It never keeps running an older script without a word:
-     * the sidecar's version is checked against the plugin's before its first request (see [Sidecar]).
+     * it extracts the bundled script to `server-<plugin version>.js` and runs that. This works from an installed plugin, which is a jar,
+     * as well as from an unpacked one. The file is never deleted here. It never keeps running an older script without a word: the
+     * sidecar's version is checked against the plugin's before its first request (see [Sidecar]).
      */
     @Synchronized
     fun path(): Path {
@@ -41,7 +42,7 @@ object ScannerScript {
         val tmp = Files.createTempFile(dir, "server-", ".js")
         try {
             res.openStream().use { Files.copy(it, tmp, StandardCopyOption.REPLACE_EXISTING) }
-            val used = install(tmp, target, res)
+            val used = install(tmp, target, dir, res)
             extracted = used
             return used
         } finally {
@@ -50,7 +51,7 @@ object ScannerScript {
     }
 
     /** Puts the new script at [target]; returns the path the sidecar should run. */
-    private fun install(tmp: Path, target: Path, bundled: java.net.URL): Path {
+    private fun install(tmp: Path, target: Path, dir: Path, bundled: java.net.URL): Path {
         try {
             Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
             return target
@@ -63,11 +64,24 @@ object ScannerScript {
         } catch (e: IOException) {
             log.error("Could not replace the scanner at $target. Running the bundled copy instead; the version check still applies.", e)
         }
-        // Only an unpacked plugin has the script as a plain file that Node can run. From a jar there is nothing to fall back to.
-        if (bundled.protocol == "file") return Path.of(bundled.toURI())
-        throw IOException("Pkg Guard could not update its scanner at $target, and the bundled copy is inside the plugin archive. Restart the IDE and try again.")
+        // The bundled copy, written under a name that carries the version: a later plugin version writes its own file.
+        val fallback = dir.resolve("server-${pluginVersion() ?: "unknown"}.js")
+        try {
+            bundled.openStream().use { Files.copy(it, fallback, StandardCopyOption.REPLACE_EXISTING) }
+        } catch (e: IOException) {
+            // same version name, so an existing file is the same script (the version check still runs)
+            if (!Files.exists(fallback)) throw e
+            log.warn("Could not refresh $fallback; using the copy already there", e)
+        }
+        log.warn("Running the bundled scanner from $fallback")
+        return fallback
     }
 }
+
+/** Version of the installed plugin, or null where the platform does not know it (unit tests). */
+internal fun pluginVersion(): String? = PluginManagerCore.getPlugin(PluginId.getId(PLUGIN_ID))?.version
+
+private const val PLUGIN_ID = "dev.pkgguard"
 
 /** One Node scanner process per project; see [SidecarClient]. */
 @Service(Service.Level.PROJECT)
@@ -109,7 +123,6 @@ class Sidecar(private val project: Project) : Disposable {
 
     private companion object {
         const val MIN_NODE_MAJOR = 24
-        const val PLUGIN_ID = "dev.pkgguard"
     }
 
     inline fun <reified T> call(method: String, params: Any = emptyMap<String, Any>(), timeoutSec: Long = 120): T {
@@ -122,17 +135,23 @@ class Sidecar(private val project: Project) : Disposable {
     /** Set once the sidecar reported the plugin's own version. */
     @Volatile private var versionChecked = false
 
+    /** The mismatch message, once one was found: later calls fail with it at once, without asking the sidecar again. */
+    @Volatile private var versionProblem: String? = null
+
     /**
      * Checks, once, that the running sidecar is the same version as this plugin. A stale script (an older plugin left it behind)
      * fails here with a message that says what to do, instead of answering with the wrong results. Public because [call] is inline.
      */
     fun checkSidecarVersion() {
         if (versionChecked) return
-        val pluginVersion = PluginManagerCore.getPlugin(PluginId.getId(PLUGIN_ID))?.version ?: return
+        versionProblem?.let { throw IllegalStateException(it) }
+        val expected = pluginVersion() ?: return
         val reported: String = client.call("version")
-        if (reported != pluginVersion) {
-            log.error("Scanner version $reported does not match plugin version $pluginVersion")
-            throw IllegalStateException("Pkg Guard's scanner is version $reported but the plugin is $pluginVersion. Restart the IDE to load the matching scanner.")
+        if (reported != expected) {
+            val message = "Pkg Guard's scanner is version $reported but the plugin is $expected. Restart the IDE to load the matching scanner."
+            log.error(message)
+            versionProblem = message
+            throw IllegalStateException(message)
         }
         versionChecked = true
     }

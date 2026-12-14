@@ -261,15 +261,26 @@ function vulnPlan(findings: Finding[]): VulnPlan {
   return { updates, pins };
 }
 
-/** Scan of `uri` made from the text in the editor now: the stored one when it still matches, else a new scan. */
-async function currentState(uri: vscode.Uri): Promise<State | undefined> {
-  const stored = states.get(uri.toString());
-  return stored && stored.version === readText(uri).version ? stored : scanUri(uri);
+type Rescan = (uri: vscode.Uri) => Promise<State | undefined>;
+
+/**
+ * A scan of `uri` made from the text in the editor now. `rescan` may hand back a scan that was already running when it was asked for,
+ * started before the latest edit, so the version is checked again and the scan repeated while it does not match.
+ */
+async function upToDate(uri: vscode.Uri, rescan: Rescan): Promise<State | undefined> {
+  let st: State | undefined;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    st = await rescan(uri);
+    if (!st || st.version === readText(uri).version) return st;
+  }
+  return st;
 }
 
 /** Applies every vulnerability fix: direct dependencies are bumped, transitive ones are pinned via resolutions / overrides. */
-async function fixVulns(uri: vscode.Uri, fresh?: State): Promise<void> {
-  const st = fresh ?? (await currentState(uri));
+export async function fixVulns(uri: vscode.Uri, options: { fresh?: State; notice?: string; rescan?: Rescan } = {}): Promise<void> {
+  const rescan = options.rescan ?? scanUri;
+  const stored = states.get(uri.toString());
+  const st = options.fresh ?? (stored && stored.version === readText(uri).version ? stored : await upToDate(uri, rescan));
   if (!st) return;
   const { updates, pins } = vulnPlan(st.findings);
   if (!updates.size && !pins.size) return void vscode.window.showInformationMessage('No fixable vulnerabilities found.');
@@ -286,16 +297,17 @@ async function fixVulns(uri: vscode.Uri, fresh?: State): Promise<void> {
   if (pinFile && pinDoc?.isDirty) return void vscode.window.showWarningMessage(`Save ${vscode.workspace.asRelativePath(pinUri)} first: the pins are written there.`);
   // the versions of the texts the preview was built from; the dialog is modal, so the user may edit meanwhile (#88)
   const built = textVersions(uri, pinDoc);
-  const pick = await vscode.window.showWarningMessage(`Fix ${lines.length} vulnerable packages?`, { modal: true, detail: lines.join('\n') }, ok);
+  const detail = [options.notice, lines.join('\n')].filter(Boolean).join('\n\n');
+  const pick = await vscode.window.showWarningMessage(`Fix ${lines.length} vulnerable packages?`, { modal: true, detail }, ok);
   if (pick !== ok) return;
   if (!sameVersions(built, textVersions(uri, pinDoc))) {
-    const again = await scanUri(uri);
+    const again = await upToDate(uri, rescan);
     const replan = again && vulnPlan(again.findings);
     if (!again || !replan || (!replan.updates.size && !replan.pins.size)) {
       return void vscode.window.showWarningMessage('The file changed; the fix no longer applies.');
     }
-    await vscode.window.showInformationMessage('The file changed; the fix was recomputed. Review the new list.');
-    return fixVulns(uri, again);
+    // asked again with the recomputed list; the notice goes into that dialog, so nothing waits on a message
+    return fixVulns(uri, { fresh: again, rescan, notice: 'The file changed; the fix was recomputed. Review the new list.' });
   }
   const doc = updates.size ? await setRanges(uri, [...updates.values()]) : await openDoc(uri);
   if (!doc) return;

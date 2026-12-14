@@ -123,6 +123,20 @@ test('serveStdio: a request still running when stdin closes gets its reply befor
   assert.equal(replies[0].result.entries.length, 2);
 });
 
+test('serveStdio: a request that never finishes does not keep the sidecar alive past the shutdown timeout', async () => {
+  const input = new PassThrough();
+  const written: string[] = [];
+  const output = new Writable({ write(chunk, _enc, cb) { written.push(chunk.toString()); cb(); } });
+  const hung = () => new Promise<string>(() => {}); // never settles
+  const started = Date.now();
+  const done = serveStdio(input, output, 100, hung);
+  input.write('{"id":1,"method":"ping"}\n');
+  input.end(); // stdin closes while the request is still running
+  await done;
+  assert.ok(Date.now() - started < 2_000, 'gave up after the timeout instead of waiting forever');
+  assert.equal(written.join(''), ''); // nothing was written: the hung request never replied
+});
+
 test('server: version reports the sidecar version ("dev" outside a build)', async () => {
   assert.deepEqual(JSON.parse(await handle('{"id":11,"method":"version"}')), { id: 11, result: 'dev' });
 });

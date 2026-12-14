@@ -136,21 +136,35 @@ export const SHUTDOWN_TIMEOUT_MS = 5_000;
  * the requests still in flight, and for `output` to flush, before resolving, so a host that closes stdin right after a request still gets
  * the reply. Gives up after SHUTDOWN_TIMEOUT_MS. Resolves once it is safe to exit.
  */
-export function serveStdio(input: NodeJS.ReadableStream, output: NodeJS.WritableStream, timeoutMs = SHUTDOWN_TIMEOUT_MS): Promise<void> {
+export function serveStdio(
+  input: NodeJS.ReadableStream,
+  output: NodeJS.WritableStream,
+  timeoutMs = SHUTDOWN_TIMEOUT_MS,
+  /** Answers one request line. A parameter so a test can hold a request open. */
+  answer: (line: string) => Promise<string> = handle,
+): Promise<void> {
   return new Promise((resolve) => {
     const inFlight = new Set<Promise<void>>();
     let closed = false;
     const rl = readline.createInterface({ input, crlfDelay: Infinity });
     let timer: NodeJS.Timeout | undefined;
+    // The cap covers everything after stdin closes: the wait for replies and the final flush.
     const finish = () => {
-      clearTimeout(timer);
-      output.write('', () => resolve());
+      output.write('', () => {
+        clearTimeout(timer);
+        resolve();
+      });
     };
     rl.on('line', (line) => {
       if (!line.trim()) return;
-      const job: Promise<void> = handle(line).then((out) => {
-        output.write(out + '\n');
-      });
+      const job: Promise<void> = answer(line)
+        .then((out) => {
+          output.write(out + '\n');
+        })
+        .catch((e) => {
+          // a reply that could not be written must not become an unhandled rejection; logs go to stderr
+          console.error(`reply failed: ${e instanceof Error ? e.message : String(e)}`);
+        });
       inFlight.add(job);
       void job.finally(() => {
         inFlight.delete(job);
@@ -159,8 +173,8 @@ export function serveStdio(input: NodeJS.ReadableStream, output: NodeJS.Writable
     });
     rl.on('close', () => {
       closed = true;
-      if (inFlight.size === 0) return finish();
       timer = setTimeout(() => resolve(), timeoutMs); // the clock starts at close, not while requests are served
+      if (inFlight.size === 0) finish();
     });
   });
 }
