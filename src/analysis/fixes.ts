@@ -39,10 +39,18 @@ export function replaceAll(text: string, newText: string): TextEdit {
 /**
  * The manifest a Pin must be written to. yarn `resolutions`, npm `overrides` and pnpm `pnpm.overrides` only take effect in the
  * workspace root's package.json, so a Pin found while scanning a workspace member goes there. Undefined = the scanned manifest.
+ * `text` is the scanned manifest: its `packageManager` field decides the package manager the same way the scan does, so the Pin
+ * goes where the scan's override section applies. detectPm only reports a root that covers the member (see coversFolder).
  */
-export function pinTarget(pkgFile: string | undefined): string | undefined {
+export function pinTarget(pkgFile: string | undefined, text?: string): string | undefined {
   if (!pkgFile) return undefined;
-  const root = detectPm(path.dirname(pkgFile)).root;
+  let pkg: any;
+  try {
+    pkg = text === undefined ? undefined : JSON.parse(text.replace(/^﻿/, ''));
+  } catch {
+    /* keep going without the packageManager field */
+  }
+  const root = detectPm(path.dirname(pkgFile), pkg).root;
   if (!root) return undefined;
   const manifest = path.join(root, 'package.json');
   return path.resolve(manifest) !== path.resolve(pkgFile) && fs.existsSync(manifest) ? manifest : undefined;
@@ -54,7 +62,7 @@ export function fixEffect(text: string, entry: DepEntry, fx: Fix, pkgFile?: stri
     case 'setVersion':
       return { type: 'edit', edits: [{ startLine: entry.line, startChar: entry.versionStart, endLine: entry.line, endChar: entry.versionEnd, newText: fx.range }] };
     case 'addOverride': {
-      const file = pinTarget(pkgFile);
+      const file = pinTarget(pkgFile, text);
       const source = file ? fs.readFileSync(file, 'utf8') : text;
       const edits = [replaceAll(source, addToSection(source, fx.section, fx.name, fx.range))];
       return file ? { type: 'edit', edits, file } : { type: 'edit', edits };
@@ -70,7 +78,7 @@ export function fixEffect(text: string, entry: DepEntry, fx: Fix, pkgFile?: stri
 
 /** Writes several Pins at once: one whole-document edit of the manifest the Pins belong to (`file` when that is not the scanned one). */
 export function pinsEffect(text: string, pins: PinRequest[], pkgFile?: string): FixEffect {
-  const file = pinTarget(pkgFile);
+  const file = pinTarget(pkgFile, text);
   const source = file ? fs.readFileSync(file, 'utf8') : text;
   const out = pins.reduce((t, p) => addToSection(t, p.section, p.name, p.range), source);
   const edits = [replaceAll(source, out)];

@@ -266,7 +266,7 @@ async function fixVulns(uri: vscode.Uri): Promise<void> {
   const ok = 'Fix';
   // yarn resolutions / npm overrides only count in the workspace root's package.json. Check it before changing anything,
   // so a root with unsaved changes cannot leave the fix half applied.
-  const pinFile = pins.size ? pinTarget(uri.fsPath) : undefined;
+  const pinFile = pins.size ? pinTarget(uri.fsPath, readText(uri).text) : undefined;
   const pinUri = pinFile ? vscode.Uri.file(pinFile) : uri;
   const pinDoc = pins.size ? await openDoc(pinUri) : undefined;
   if (pinFile && pinDoc?.isDirty) return void vscode.window.showWarningMessage(`Save ${vscode.workspace.asRelativePath(pinUri)} first: the pins are written there.`);

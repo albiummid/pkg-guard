@@ -9,6 +9,7 @@ import { fetchInfo } from '../sources/registry';
 import { baseVersion } from '../versions/semver';
 import { satisfies } from '../versions/satisfies';
 import { detectPm } from '../manifest/packageManager';
+import { coversFolder } from '../manifest/workspace';
 import { Graph, LockKind } from '../types/index';
 import { PackageManager, ScanResult, Settings } from '../types';
 
@@ -35,11 +36,19 @@ export interface ScanOptions {
   stopAt?: string;
 }
 
-/** The nearest lockfile of any package manager. `kind` is null for the ones this tool cannot read. */
-export async function findLock(dir: string, stopAt?: string): Promise<{ file: string; kind: LockKind | null; pm: PackageManager['name'] } | null> {
+/**
+ * The nearest lockfile of any package manager that belongs to `dir`: the one in `dir`, or one in a parent folder that is the
+ * workspace root of `dir` (see coversFolder). `kind` is null for the ones this tool cannot read. Lockfiles in parent folders that
+ * do not cover `dir` (e.g. `~/package-lock.json`) are skipped and, when `skipped` is given, added to it.
+ */
+export async function findLock(dir: string, stopAt?: string, skipped?: string[]): Promise<{ file: string; kind: LockKind | null; pm: PackageManager['name'] } | null> {
   for (let d = dir; ; d = path.dirname(d)) {
     for (const l of LOCKFILES) {
-      if (await exists(path.join(d, l.file))) return { file: path.join(d, l.file), kind: l.readable, pm: l.pm };
+      const file = path.join(d, l.file);
+      if (!(await exists(file))) continue;
+      if (coversFolder(d, file, dir)) return { file, kind: l.readable, pm: l.pm };
+      skipped?.push(file);
+      break; // the folder's other lockfiles are not the project's either
     }
     if (lastFolder(d, stopAt)) return null;
   }
@@ -125,7 +134,9 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
 
   // 1. resolve what is actually installed (lockfile > node_modules > range)
   let graph: Graph | null = null;
-  const lock = await findLock(dir, stopAt);
+  const skippedLocks: string[] = [];
+  const lock = await findLock(dir, stopAt, skippedLocks);
+  for (const f of skippedLocks) notes.push(`${f} was ignored: that folder is not a workspace root this package belongs to`);
   if (lock && lock.pm !== result.pm.name) {
     notes.push(`${path.basename(lock.file)} belongs to ${lock.pm}, not ${result.pm.name}; it was ignored and transitive vulnerability checks are off`);
   } else if (lock && !lock.kind) {

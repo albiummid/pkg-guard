@@ -344,7 +344,7 @@ test('a pin is not offered when the package is also a direct dependency the pin 
 test('a pin is not offered when the root manifest it is written to declares the package', async () => {
   const root = tmp();
   fs.writeFileSync(path.join(root, 'yarn.lock'), '# yarn lockfile v1\n');
-  fs.writeFileSync(path.join(root, 'package.json'), '{\n  "name": "root",\n  "dependencies": { "qs": "^5.0.0" }\n}\n');
+  fs.writeFileSync(path.join(root, 'package.json'), '{\n  "name": "root",\n  "workspaces": ["packages/*"],\n  "dependencies": { "qs": "^5.0.0" }\n}\n');
   const member = path.join(root, 'packages', 'api');
   fs.mkdirSync(member, { recursive: true });
   const scanned = await scan(TRANSITIVE_PKG, path.join(member, 'package.json'), offline);
