@@ -15,7 +15,7 @@ import { clearRegistryCache, fetchInfo } from './sources/registry';
 import { changelogBetween, fetchMeta, npmUrl } from './sources/changelog';
 import { scan } from './analysis/scan';
 import { compare, isStable } from './versions/semver';
-import { DepEntry, Fix, ManifestFindings, PinRequest, RangeUpdate, Settings, ScanResponse, CompatResponse, VersionsResponse, ChangelogResponse, RepoUrlResponse } from './types';
+import { DepEntry, Fix, ManifestFindings, PinRequest, RangeUpdate, Section, Settings, ScanResponse, CompatResponse, VersionsResponse, ChangelogResponse, RepoUrlResponse } from './types';
 
 type Params = Record<string, any>;
 
@@ -88,8 +88,13 @@ async function doRepoUrl(p: Params): Promise<RepoUrlResponse> {
   return { url: url ?? null, npm: npmUrl(p.name) };
 }
 
+/** Version of this sidecar. `pnpm cli core build:server` sets it from version.yml; a source run (tests, tsc output) reports "dev". */
+declare const __SIDECAR_VERSION__: string | undefined;
+export const SIDECAR_VERSION: string = typeof __SIDECAR_VERSION__ === 'string' ? __SIDECAR_VERSION__ : 'dev';
+
 const methods: Record<string, (p: Params) => unknown | Promise<unknown>> = {
   ping: () => 'pong',
+  version: () => SIDECAR_VERSION,
   scan: doScan,
   compat: doCompat,
   upgradeReport: doUpgradeReport,
@@ -98,7 +103,7 @@ const methods: Record<string, (p: Params) => unknown | Promise<unknown>> = {
   repoUrl: doRepoUrl,
   rangeEdits: (p) => rangeEdits(p.text, p.updates as RangeUpdate[]),
   addDependencyEdits: (p) => [replaceAll(p.text, addSorted(p.text, p.section, p.name, p.range))],
-  removeDependencyEdits: (p) => [replaceAll(p.text, removeDependency(p.text, p.name))],
+  removeDependencyEdits: (p) => [replaceAll(p.text, removeDependency(p.text, p.name, p.section as Section | undefined))],
   scriptLocations: (p) => locateKeys(p.text, 'scripts'),
   fixEffect: (p) => fixEffect(p.text, p.entry as DepEntry, p.fix as Fix, p.pkgFile),
   pinsEffect: (p) => pinsEffect(p.text, p.pins as PinRequest[], p.pkgFile),
@@ -123,10 +128,57 @@ export async function handle(line: string): Promise<string> {
   }
 }
 
-if (require.main === module) {
-  const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
-  rl.on('line', (line) => {
-    if (line.trim()) void handle(line).then((out) => process.stdout.write(out + '\n'));
+/** Longest a closed stdin may keep the sidecar alive waiting for replies that never finish. */
+export const SHUTDOWN_TIMEOUT_MS = 5_000;
+
+/**
+ * Serves line-delimited requests until `input` ends. Each reply is written as soon as its request finishes. When `input` ends, waits for
+ * the requests still in flight, and for `output` to flush, before resolving, so a host that closes stdin right after a request still gets
+ * the reply. Gives up after SHUTDOWN_TIMEOUT_MS. Resolves once it is safe to exit.
+ */
+export function serveStdio(
+  input: NodeJS.ReadableStream,
+  output: NodeJS.WritableStream,
+  timeoutMs = SHUTDOWN_TIMEOUT_MS,
+  /** Answers one request line. A parameter so a test can hold a request open. */
+  answer: (line: string) => Promise<string> = handle,
+): Promise<void> {
+  return new Promise((resolve) => {
+    const inFlight = new Set<Promise<void>>();
+    let closed = false;
+    const rl = readline.createInterface({ input, crlfDelay: Infinity });
+    let timer: NodeJS.Timeout | undefined;
+    // The cap covers everything after stdin closes: the wait for replies and the final flush.
+    const finish = () => {
+      output.write('', () => {
+        clearTimeout(timer);
+        resolve();
+      });
+    };
+    rl.on('line', (line) => {
+      if (!line.trim()) return;
+      const job: Promise<void> = answer(line)
+        .then((out) => {
+          output.write(out + '\n');
+        })
+        .catch((e) => {
+          // a reply that could not be written must not become an unhandled rejection; logs go to stderr
+          console.error(`reply failed: ${e instanceof Error ? e.message : String(e)}`);
+        });
+      inFlight.add(job);
+      void job.finally(() => {
+        inFlight.delete(job);
+        if (closed && inFlight.size === 0) finish();
+      });
+    });
+    rl.on('close', () => {
+      closed = true;
+      timer = setTimeout(() => resolve(), timeoutMs); // the clock starts at close, not while requests are served
+      if (inFlight.size === 0) finish();
+    });
   });
-  rl.on('close', () => process.exit(0));
+}
+
+if (require.main === module) {
+  void serveStdio(process.stdin, process.stdout).then(() => process.exit(0));
 }

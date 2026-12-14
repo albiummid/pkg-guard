@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { registerCommands } from './commands/commands';
+import { fixVulns, registerCommands } from './commands/commands';
 import { fixEffect } from '@core/analysis/fixes';
 import { buildFindings } from '@core/analysis/findings';
 import { Finding, Fix, ScanResult } from '@core/types';
@@ -7,7 +7,7 @@ import { install, offerInstall } from './services/install';
 import { clearOsvCache } from '@core/sources/osv';
 import { clearRegistryCache } from '@core/sources/registry';
 import { scan } from '@core/analysis/scan';
-import { beginScan, cancelScans, commitScan, findProjects, onDidChange, output, pruneStates, scanUri, settings, states } from './services/store';
+import { beginScan, cancelScans, commitScan, findProjects, onDidChange, output, pruneStates, scanUri, settings, State, states } from './services/store';
 import { PackagesTree } from './views/tree';
 import { registerImportWarnings } from './views/imports';
 
@@ -215,6 +215,8 @@ export interface TestApi {
   onTrustGranted: () => void;
   /** scans the open document at `uri` now */
   scanOpen: (uri: vscode.Uri) => Promise<void>;
+  /** the Fix vulnerabilities command; `rescan` replaces the scan a stale preview asks for (tests) */
+  fixVulns: (uri: vscode.Uri, options?: { rescan?: (uri: vscode.Uri) => Promise<State | undefined> }) => Promise<void>;
 }
 
 export function activate(ctx: vscode.ExtensionContext): TestApi {
@@ -339,6 +341,7 @@ export function activate(ctx: vscode.ExtensionContext): TestApi {
     tree,
     onTrustGranted,
     scanOpen: (uri) => run(vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString())!),
+    fixVulns: (uri, options) => fixVulns(uri, options),
   };
 }
 

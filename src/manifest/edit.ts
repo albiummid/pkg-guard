@@ -1,5 +1,5 @@
 import { detectIndent, stripBom } from './packageJson';
-import { KeyLoc } from '../types';
+import { KeyLoc, Section } from '../types';
 
 function rewrite(text: string, obj: unknown): string {
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
@@ -18,11 +18,16 @@ export function addSorted(source: string, section: string, name: string, range: 
   return rewrite(text, obj);
 }
 
-/** Removes name from every dependency section (an emptied section is dropped). */
-export function removeDependency(source: string, name: string): string {
+/**
+ * Removes name from a dependency section (an emptied section is dropped). Without `section`, from every dependency section: the old
+ * behaviour, for callers that do not know which section the user picked. A caller that knows the section should pass it, so a package
+ * declared in two sections keeps the one the user did not pick.
+ */
+export function removeDependency(source: string, name: string, section?: Section): string {
   const text = stripBom(source);
   const obj = JSON.parse(text);
-  for (const s of ['dependencies', 'devDependencies', 'optionalDependencies']) {
+  const sections: string[] = section ? [section] : ['dependencies', 'devDependencies', 'optionalDependencies'];
+  for (const s of sections) {
     if (obj[s] && name in obj[s]) {
       delete obj[s][name];
       if (!Object.keys(obj[s]).length) delete obj[s];

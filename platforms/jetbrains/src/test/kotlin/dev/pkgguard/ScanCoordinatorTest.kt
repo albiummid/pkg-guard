@@ -193,4 +193,49 @@ class ScanCoordinatorTest {
         assertEquals(setOf("/good"), c.states.keys)
         assertEquals(listOf("boom"), errors)
     }
+
+    @Test
+    fun `a scan running when its manifest is forgotten does not store its result`() {
+        val releaseOld = CountDownLatch(1)
+        val oldStarted = CountDownLatch(1)
+        val c = ScanCoordinator(scanner = { _, text ->
+            if (text == "old") {
+                oldStarted.countDown()
+                releaseOld.await()
+            }
+            response(text)
+        })
+        val path = "/p/package.json"
+        c.scan(path, "v0") // a stored result to forget
+        val old = async { c.scan(path, "old") }
+        assertTrue(oldStarted.await(5, TimeUnit.SECONDS))
+        assertTrue(c.retainOnly(emptyList()))
+        assertEquals("new", c.scan(path, "new").tag())
+        releaseOld.countDown()
+        old.get(5, TimeUnit.SECONDS)
+        assertEquals("new", c.states[path].tag())
+    }
+
+    @Test
+    fun `a first scan still running when its manifest is forgotten neither stores nor is joined by a new scan`() {
+        val release = CountDownLatch(1)
+        val firstStarted = CountDownLatch(1)
+        val calls = AtomicInteger()
+        val c = ScanCoordinator(scanner = { _, text ->
+            val n = calls.incrementAndGet()
+            if (n == 1) {
+                firstStarted.countDown()
+                release.await()
+            }
+            response("$text#$n")
+        })
+        val path = "/p/package.json"
+        val first = async { c.scan(path, "same") } // no stored result yet: only the running scan
+        assertTrue(firstStarted.await(5, TimeUnit.SECONDS))
+        c.retainOnly(emptyList())
+        assertEquals("same#2", c.scan(path, "same").tag()) // a new scan starts; it does not join the forgotten one
+        release.countDown()
+        first.get(5, TimeUnit.SECONDS)
+        assertEquals("same#2", c.states[path].tag())
+    }
 }
