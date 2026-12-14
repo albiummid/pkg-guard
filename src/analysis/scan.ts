@@ -6,6 +6,7 @@ import { buildPnpmGraph } from '../sources/pnpmLock';
 import { osvQuery, Pkg } from '../sources/osv';
 import { locateDeps, stripBom } from '../manifest/packageJson';
 import { fetchInfo } from '../sources/registry';
+import { npmrcScopeFor } from '../sources/npmrc';
 import { baseVersion } from '../versions/semver';
 import { satisfies } from '../versions/satisfies';
 import { detectPm } from '../manifest/packageManager';
@@ -150,7 +151,7 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
       graph =
         lock.kind === 'yarn' ? buildYarnGraph(text, rootDeps, member)
         : lock.kind === 'pnpm' ? buildPnpmGraph(text, rootDeps, member || '.')
-        : lock.kind === 'bun' ? buildBunGraph(text, rootDeps)
+        : lock.kind === 'bun' ? buildBunGraph(text, rootDeps, member)
         : buildNpmGraph(JSON.parse(text), rootDeps, member);
     } catch (e) {
       notes.push(`could not read lockfile: ${e}`);
@@ -196,7 +197,7 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
   if (s.enableOutdated) {
     const names = [...new Set(entries.filter((e) => result.installed.has(e.name) && !SKIP_RANGE.test(e.range)).map((e) => e.name))];
     await pool(names, 8, async (n) => {
-      const info = await fetchInfo(n, s.registry, { dir: path.dirname(pkgFile), trusted: s.trusted });
+      const info = await fetchInfo(n, s.registry, npmrcScopeFor(path.dirname(pkgFile), !!s.trusted));
       if (info) result.info.set(n, info);
     });
   }

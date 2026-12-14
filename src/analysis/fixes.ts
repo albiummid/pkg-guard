@@ -5,6 +5,7 @@ import { checkCompat, findCompanion } from './compat';
 import { addToSection, locateDeps, stripBom } from '../manifest/packageJson';
 import { detectPm } from '../manifest/packageManager';
 import { fetchInfo } from '../sources/registry';
+import { npmrcScopeFor } from '../sources/npmrc';
 import { satisfies } from '../versions/satisfies';
 import { readInstalledPkg } from './scan';
 import { baseVersion, gt, isStable, prefixOf } from '../versions/semver';
@@ -114,7 +115,7 @@ export async function compatFor(c: CompatContext): Promise<CompatReport> {
     if (!m || range === undefined) continue;
     const dep: Dependent = { name: e.name, version: m.version, peerRange: range, optional: !!m.peerDependenciesMeta?.[c.name]?.optional };
     if (!satisfies(c.target, range)) {
-      const depInfo = c.infos?.get(e.name) ?? (await fetchInfo(e.name, c.registry, { dir: path.dirname(c.pkgFile), trusted: c.trusted }));
+      const depInfo = c.infos?.get(e.name) ?? (await fetchInfo(e.name, c.registry, npmrcScopeFor(path.dirname(c.pkgFile), !!c.trusted)));
       if (depInfo) dep.fixedBy = findCompanion(depInfo.versions, depInfo.manifests, c.name, c.target, m.version);
     }
     dependents.push(dep);

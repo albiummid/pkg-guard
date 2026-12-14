@@ -3,10 +3,13 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { workspaceRootOf } from '../manifest/packageManager';
 
 /** Where a lookup happens: the folder of the manifest (to find the project .npmrc) and whether the workspace is trusted. */
 export interface NpmrcScope {
   dir?: string;
+  /** Workspace root, when it is not `dir`: its .npmrc is read too. Ancestors above it are never read. */
+  root?: string;
   /** Project .npmrc files are only read when this is true; the user's file is always read. */
   trusted?: boolean;
 }
@@ -84,16 +87,20 @@ export function registryKey(url: string): string | null {
   }
 }
 
-/** Reads the user's .npmrc, then (trusted workspaces only) the project's, nearest folder last so it wins. */
+/** The scope for a manifest in `dir`: its own folder plus the workspace root that covers it, when there is one. */
+export function npmrcScopeFor(dir: string, trusted: boolean): NpmrcScope {
+  return { dir, root: workspaceRootOf(dir), trusted };
+}
+
+/**
+ * Reads the user's .npmrc, then (trusted workspaces only) the project's: the workspace root's, then the manifest folder's, so the
+ * nearer file wins. Only these two folders are read; a stray .npmrc in an ancestor folder outside the project is ignored.
+ */
 export function loadNpmrc(scope: NpmrcScope = {}): NpmrcConfig {
   const sources = [userFile()];
   if (scope.trusted && scope.dir) {
-    const dirs: string[] = [];
-    for (let d = path.resolve(scope.dir); ; d = path.dirname(d)) {
-      dirs.unshift(d);
-      if (path.dirname(d) === d) break;
-    }
-    for (const d of dirs) {
+    const dirs = [scope.root, scope.dir].filter((d): d is string => !!d).map((d) => path.resolve(d));
+    for (const d of [...new Set(dirs)]) {
       const f = path.join(d, '.npmrc');
       if (path.resolve(f) !== path.resolve(userFile())) sources.push(f);
     }

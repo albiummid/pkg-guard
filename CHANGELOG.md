@@ -14,6 +14,11 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 - A Transitive vulnerability whose fix exists only in a newer major of the package no longer gets a Pin, which would have forced the vulnerable copy onto that major; the Finding and the report name the parent to upgrade instead.
 - The Pin's "fixes N advisories" count now includes only the advisories that the pinned version fixes, and the Transitive title counts the same way.
 - A dependency with no lockfile entry for its lowest version no longer replaces the lockfile's node for that version, so its transitive vulnerabilities are still found (yarn and pnpm projects).
+- A `bun.lock` workspace member now uses its own copy of a dependency (`<member>/<dep>`) instead of the hoisted one, so the installed version and vulnerability checks match what the member gets.
+- `.npmrc` lookups read only the project's folder and the workspace root that lists it, not every ancestor folder, so a stray `.npmrc` above the project no longer changes its registries or credentials.
+- The script line lookup handles a `scripts` object written on one line, and ignores a nested key or text inside a string that is also named `scripts`.
+- JSONC in `bun.lock` keeps a comma inside a string value (for example `"a,}"`); only trailing commas are removed.
+- Changelog lookups match release tags as whole tokens (`<version>`, `v<version>`, `<name>@<version>` or `<basename>@<version>`), so `react` no longer picks up `react-dom@18.3.0` release notes. Release tags in any other form (for example `pkg-v1.2.3`) are no longer matched.
 
 ## [0.2.1] - 2026-12-07
 

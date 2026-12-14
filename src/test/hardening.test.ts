@@ -6,7 +6,10 @@ import * as path from 'node:path';
 import { test } from 'node:test';
 import { attribute, auditInvocation, parseNpmAudit, parseYarnAudit } from '../sources/audit';
 import { buildFindings } from '../analysis/findings';
-import { buildNpmGraph, buildYarnGraph, lockRequests } from '../sources/lockfile';
+import { buildBunGraph, buildNpmGraph, buildYarnGraph, lockRequests, parseJsonc } from '../sources/lockfile';
+import { changelogBetween, isTagFor, tagVersion } from '../sources/changelog';
+import { npmrcScopeFor } from '../sources/npmrc';
+import { locateKeys } from '../manifest/edit';
 import { clearOsvCache, cvssScore, osvQuery, severityOf, toVuln } from '../sources/osv';
 import { clearRegistryCache, fetchInfo } from '../sources/registry';
 import { addToSection, locateDeps } from '../manifest/packageJson';
@@ -673,4 +676,148 @@ test('a Pin for a bun project goes to overrides', () => {
   const pin = buildFindings(r, settings).find((x) => x.kind === 'transitive')!.fixes.find((x) => x.type === 'addOverride')!;
   assert.equal((pin as any).section, 'overrides');
   assert.match(pin.title, /via overrides/);
+});
+
+// ---------------------------------------------------------------- parser and lookup hygiene (audit phase 6)
+
+const PUBLIC = 'https://registry.npmjs.org';
+const BUN_WORKSPACE = `{
+  "lockfileVersion": 1,
+  "workspaces": {
+    "": { "name": "root" },
+    "packages/a": { "name": "a", "dependencies": { "lodash": "^4.17.0" } },
+  },
+  "packages": {
+    "a": ["a@workspace:packages/a"],
+    "lodash": ["lodash@4.17.21", "", {}, "sha512-x"],
+    "a/lodash": ["lodash@4.17.15", "", {}, "sha512-y"],
+  }
+}`;
+
+test('bun.lock: a workspace member resolves its own copy of a dependency before the hoisted one', async () => {
+  const g = buildBunGraph(BUN_WORKSPACE, { lodash: '^4.17.0' }, 'packages/a')!;
+  assert.equal(g.roots.get('lodash'), 'a/lodash');
+  assert.equal(g.nodes.get(g.roots.get('lodash')!)!.version, '4.17.15');
+  assert.equal(buildBunGraph(BUN_WORKSPACE, { lodash: '^4.17.0' })!.roots.get('lodash'), 'lodash');
+
+  const root = tmp();
+  fs.mkdirSync(path.join(root, 'packages', 'a'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'root', workspaces: ['packages/a'] }));
+  fs.writeFileSync(path.join(root, 'bun.lock'), BUN_WORKSPACE);
+  const pkgFile = path.join(root, 'packages', 'a', 'package.json');
+  const text = JSON.stringify({ name: 'a', dependencies: { lodash: '^4.17.0' } });
+  fs.writeFileSync(pkgFile, text);
+  const r = await scan(text, pkgFile, offline);
+  assert.equal(r.lock, 'bun');
+  assert.equal(r.installed.get('lodash'), '4.17.15');
+  assert.equal(r.installedFrom!.get('lodash'), 'lock');
+});
+
+test('bun.lock: a member with no nested copy of a dependency falls back to the hoisted one', () => {
+  const alone = BUN_WORKSPACE.replace(/\n\s*"a\/lodash"[^\n]*/, '');
+  assert.equal(alone.includes('a/lodash'), false);
+  const g = buildBunGraph(alone, { lodash: '^4.17.0' }, 'packages/a')!;
+  assert.equal(g.roots.get('lodash'), 'lodash');
+  assert.equal(g.nodes.get('lodash')!.version, '4.17.21');
+});
+
+test('JSONC: a comma inside a string value survives, only trailing commas go', () => {
+  assert.deepEqual(parseJsonc('{"a": "x,}", "b": [1, 2,], // note\n "c": "y,]",}'), { a: 'x,}', b: [1, 2], c: 'y,]' });
+});
+
+test('npmrc: a workspace member reads the root .npmrc; a folder outside any workspace declaration is not read', async () => {
+  const base = tmp();
+  fs.writeFileSync(path.join(base, 'user.npmrc'), '');
+  fs.writeFileSync(path.join(base, '.npmrc'), '@corp:registry=https://stray.example/\n');
+  const ws = path.join(base, 'ws');
+  const member = path.join(ws, 'packages', 'a');
+  fs.mkdirSync(member, { recursive: true });
+  fs.writeFileSync(path.join(ws, 'package.json'), JSON.stringify({ name: 'ws', workspaces: ['packages/*'] }));
+  fs.writeFileSync(path.join(ws, '.npmrc'), '@corp:registry=https://npm.corp.example/repo/\n//npm.corp.example/repo/:_authToken=sekret\n');
+  const loose = path.join(base, 'loose', 'app');
+  fs.mkdirSync(loose, { recursive: true });
+  fs.writeFileSync(path.join(base, 'loose', 'package.json'), JSON.stringify({ name: 'loose' }));
+  fs.writeFileSync(path.join(base, 'loose', '.npmrc'), '@corp:registry=https://loose.example/\n');
+  const old = process.env.NPM_CONFIG_USERCONFIG;
+  process.env.NPM_CONFIG_USERCONFIG = path.join(base, 'user.npmrc');
+  clearRegistryCache();
+  const seen: { url: string; auth?: string }[] = [];
+  const deps = JSON.stringify({ dependencies: { '@corp/lib': '^1.0.0' } });
+  const doc = { 'dist-tags': { latest: '1.0.0' }, versions: { '1.0.0': {} } };
+  const scanSettings = { ...settings, enableVulnerabilities: false, enableOutdated: true, trusted: true, registry: PUBLIC };
+  try {
+    await withFetch((url, init) => {
+      seen.push({ url, auth: init?.headers?.authorization });
+      return json(doc);
+    }, async () => {
+      fs.writeFileSync(path.join(member, 'package.json'), deps);
+      await scan(deps, path.join(member, 'package.json'), scanSettings);
+      fs.writeFileSync(path.join(loose, 'package.json'), deps);
+      await scan(deps, path.join(loose, 'package.json'), scanSettings);
+    });
+  } finally {
+    if (old === undefined) delete process.env.NPM_CONFIG_USERCONFIG;
+    else process.env.NPM_CONFIG_USERCONFIG = old;
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+  assert.deepEqual(seen[0], { url: 'https://npm.corp.example/repo/@corp%2flib', auth: 'Bearer sekret' });
+  assert.equal(seen[1].url, `${PUBLIC}/@corp%2flib`);
+  assert.equal(seen.some((s) => s.url.includes('stray.example') || s.url.includes('loose.example')), false);
+});
+
+test('npmrcScopeFor: the root is the workspace that lists the folder, nearest first, pnpm included', () => {
+  const base = tmp();
+  const pnpm = path.join(base, 'pnpm');
+  fs.mkdirSync(path.join(pnpm, 'apps', 'web'), { recursive: true });
+  fs.writeFileSync(path.join(pnpm, 'pnpm-workspace.yaml'), "packages:\n  - 'apps/*'\n");
+  const other = path.join(base, 'other');
+  fs.mkdirSync(path.join(other, 'packages', 'a'), { recursive: true });
+  fs.writeFileSync(path.join(other, 'package.json'), JSON.stringify({ workspaces: ['tools/*'] }));
+  try {
+    assert.equal(npmrcScopeFor(path.join(pnpm, 'apps', 'web'), true).root, pnpm);
+    assert.equal(npmrcScopeFor(path.join(other, 'packages', 'a'), true).root, undefined);
+    assert.equal(npmrcScopeFor(pnpm, true).root, undefined);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('locateKeys: a scripts object that opens and closes on one line lists its keys', () => {
+  assert.deepEqual(locateKeys('{"scripts": {"a": "x", "b": "y"}}', 'scripts'), [{ key: 'a', line: 0 }, { key: 'b', line: 0 }]);
+  const t = '{\n  "scripts": {"build": "x,}", "dev": "y"},\n  "dependencies": {"q": "1"}\n}';
+  assert.deepEqual(locateKeys(t, 'scripts'), [{ key: 'build', line: 1 }, { key: 'dev', line: 1 }]);
+});
+
+test('locateKeys: only the top-level section counts, not a nested key or text inside a string', () => {
+  const t = '{\n  "config": {"scripts": {"nested": "1"}},\n  "description": "a, \\"scripts\\": {\\"fake\\": 1}",\n  "scripts": {"real": "x"}\n}';
+  assert.deepEqual(locateKeys(t, 'scripts'), [{ key: 'real', line: 3 }]);
+});
+
+test('changelog: release tags match the package as whole tokens: scoped names, v prefix, bare versions, prereleases', () => {
+  assert.equal(isTagFor('@scope/pkg', '@scope/pkg@1.0.0', '1.0.0'), true);
+  assert.equal(isTagFor('@scope/pkg', 'pkg@1.0.0', '1.0.0'), true);
+  assert.equal(isTagFor('@scope/pkg', '@other/pkg@1.0.0', '1.0.0'), false);
+  assert.equal(isTagFor('react', 'v18.3.0', '18.3.0'), true);
+  assert.equal(isTagFor('react', '18.3.0', '18.3.0'), true);
+  assert.equal(isTagFor('react', ' react@18.3.0 ', '18.3.0'), true);
+  assert.equal(isTagFor('react', 'react@18.3.0-rc.1', '18.3.0-rc.1'), true);
+  assert.equal(isTagFor('react', 'react@18.3.0', '18.3.0-rc.1'), false);
+  assert.equal(isTagFor('react', 'react-dom@18.3.0', '18.3.0'), false);
+  assert.equal(isTagFor('foo', 'foo-v1.2.3', '1.2.3'), false);
+  assert.equal(tagVersion(' react@18.3.0-rc.1 '), '18.3.0-rc.1');
+});
+
+test('changelog: a release tag must name the package as a whole token, so react does not pick react-dom', async () => {
+  const releases = [
+    { tag_name: 'react-dom@18.3.0', body: 'dom notes', html_url: 'https://x/dom' },
+    { tag_name: 'react@18.3.0', body: 'react notes', html_url: 'https://x/react' },
+  ];
+  await withFetch((url) => {
+    if (url.includes('api.github.com')) return json(url.includes('page=1') ? releases : []);
+    return new Response('', { status: 404 });
+  }, async () => {
+    const r = await changelogBetween('react', { url: 'x', host: 'github', owner: 'pkgguard-ph6', repo: 'react-fixture' }, '18.0.0', '18.3.0');
+    assert.ok(r?.markdown.includes('react notes'), JSON.stringify(r));
+    assert.ok(!r?.markdown.includes('dom notes') && !r?.markdown.includes('react-dom'), r?.markdown);
+  });
 });
