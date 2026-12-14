@@ -4,7 +4,7 @@ import { formatReport } from '@core/analysis/compat';
 import { BumpKind, CompatReport, RangeUpdate, RegistryInfo } from '@core/types';
 import { compatFor, latestStable, pinTarget, rangeEdits } from '@core/analysis/fixes';
 import { install, offerInstall, runScript } from '../services/install';
-import { addToSection, locateDeps } from '@core/manifest/packageJson';
+import { addToSection, locateDeps, stripBom } from '@core/manifest/packageJson';
 import { addSorted, removeDependency } from '@core/manifest/edit';
 import { detectPm } from '@core/manifest/packageManager';
 import { fetchInfo } from '@core/sources/registry';
@@ -36,7 +36,7 @@ async function openWeb(url: string): Promise<void> {
 function pmFor(uri: vscode.Uri) {
   let pkg: any;
   try {
-    pkg = JSON.parse(readText(uri).text);
+    pkg = JSON.parse(stripBom(readText(uri).text));
   } catch {
     /* keep going without the packageManager field */
   }

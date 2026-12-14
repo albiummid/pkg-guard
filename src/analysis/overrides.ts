@@ -11,6 +11,7 @@ import { isRange, satisfies } from '../versions/satisfies';
 import { compare, isStable, parse } from '../versions/semver';
 import { PackageManager, ScanResult, Settings, Vuln } from '../types';
 import { OverrideAudit, OverrideRequest, OverrideRow, RangeRequest } from '../types/overrides';
+import { stripBom } from '../manifest/packageJson';
 
 /** One key of the override section, parsed. */
 export interface OverrideKey {
@@ -145,7 +146,7 @@ const LOCKFILE: Record<string, OverrideAudit['lockfile']> = { npm: 'npm', pnpm: 
 export async function auditOverrides(text: string, pkgFile: string, r: ScanResult, s: Settings): Promise<OverrideAudit | undefined> {
   let manifest: any;
   try {
-    manifest = JSON.parse(text);
+    manifest = JSON.parse(stripBom(text));
   } catch {
     return undefined;
   }
@@ -163,7 +164,7 @@ export async function auditOverrides(text: string, pkgFile: string, r: ScanResul
   try {
     const lockText = await fs.promises.readFile(lock.file, 'utf8');
     lockfile = lock.kind === 'yarn' ? (isBerryLock(lockText) ? 'yarn-berry' : 'yarn-classic') : 'npm';
-    reqs = lock.kind === 'yarn' ? lockRequests(lockText) : npmLockRequests(JSON.parse(lockText));
+    reqs = lock.kind === 'yarn' ? lockRequests(lockText) : npmLockRequests(JSON.parse(stripBom(lockText)));
   } catch {
     return skipAll('none', `${path.basename(lock.file)} could not be read`);
   }

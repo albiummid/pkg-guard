@@ -2,7 +2,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { checkCompat, findCompanion } from './compat';
-import { addToSection, locateDeps } from '../manifest/packageJson';
+import { addToSection, locateDeps, stripBom } from '../manifest/packageJson';
 import { detectPm } from '../manifest/packageManager';
 import { fetchInfo } from '../sources/registry';
 import { satisfies } from '../versions/satisfies';
@@ -46,7 +46,7 @@ export function pinTarget(pkgFile: string | undefined, text?: string): string | 
   if (!pkgFile) return undefined;
   let pkg: any;
   try {
-    pkg = text === undefined ? undefined : JSON.parse(text.replace(/^﻿/, ''));
+    pkg = text === undefined ? undefined : JSON.parse(stripBom(text));
   } catch {
     /* keep going without the packageManager field */
   }
@@ -96,7 +96,7 @@ function scannedManifest(c: CompatContext, name: string) {
 export async function compatFor(c: CompatContext): Promise<CompatReport> {
   const dir = path.dirname(c.pkgFile);
   const installed = c.installed?.get(c.name);
-  const pkg = JSON.parse(c.text);
+  const pkg = JSON.parse(stripBom(c.text));
   const installedOf = (d: string): string | undefined => c.installed?.get(d) ?? readInstalledPkg(dir, d)?.version;
 
   // installed packages that peer on this one: read their manifests from node_modules, ask the registry only for the ones that would break

@@ -9,6 +9,8 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 ### Fixed
 
 - A lockfile in a folder above the project (for example `~/package-lock.json`) is no longer used as the project's lockfile, and a Pin is no longer written to that folder's `package.json`. A parent folder now counts as the workspace root only when it declares the project in `workspaces` or `pnpm-workspace.yaml`, or its lockfile has an entry for it; otherwise the scan notes that the lockfile was ignored.
+- A `package.json` or lockfile that starts with a UTF-8 byte-order mark (common on Windows) is read correctly, so the scan no longer reports "not valid JSON" and root Pins no longer fail.
+- Pins written to a root `package.json` with CRLF line endings no longer insert a `\r` into the editor document in JetBrains, and edits keep the file's BOM and line endings.
 
 ## [0.2.1] - 2026-12-07
 
