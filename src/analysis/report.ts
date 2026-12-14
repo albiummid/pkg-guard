@@ -4,12 +4,8 @@ import { compatFor } from './fixes';
 import { reportedHits } from './findings';
 import { auditOverrides } from './overrides';
 import { bumpTargets } from '../versions/bump';
-<<<<<<< HEAD
 import { stripBom } from '../manifest/packageJson';
-import { baseVersion, compare, major, parse } from '../versions/semver';
-=======
 import { baseVersion, compare, crossesMajor, major, parse } from '../versions/semver';
->>>>>>> worktree-agent-a471202987a0e4a65
 import { isRange, satisfies } from '../versions/satisfies';
 import { Bucket, BumpKind, CompatMap, CompatReport, DeprecatedRow, Finding, Hit, Issue, PackageManager, ReportRow, SEVERITY_RANK, ScanResult, Section, Settings, UncheckedDep, UpgradeReport, VulnRow } from '../types';
 import { OverrideAudit, OverrideRequest, OverrideRow } from '../types/overrides';
