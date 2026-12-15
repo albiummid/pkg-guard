@@ -27,7 +27,7 @@ export type Fix =
   | { type: 'install'; title: string };
 
 export interface Finding {
-  kind: 'vuln' | 'transitive' | 'outdated' | 'deprecated' | 'stale' | 'unsynced';
+  kind: 'vuln' | 'transitive' | 'duplicate' | 'outdated' | 'deprecated' | 'stale' | 'unsynced';
   entry: DepEntry;
   level: 'error' | 'warning' | 'info';
   message: string;

@@ -24,7 +24,7 @@ data class Fix(
 )
 
 data class Finding(
-    val kind: String, // vuln | transitive | outdated | deprecated | stale | unsynced
+    val kind: String, // vuln | transitive | duplicate | outdated | deprecated | stale | unsynced
     val entry: Entry,
     val level: String, // error | warning | info
     val message: String,

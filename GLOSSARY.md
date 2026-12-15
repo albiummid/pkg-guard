@@ -39,8 +39,12 @@ _Avoid_: Indirect vulnerability, nested vulnerability
 ### Findings
 
 **Finding**:
-A warning shown on one dependency line in `package.json`, with the Fixes and Suppressions available for it. Its kind is one of: vulnerability, Transitive vulnerability, available Update, deprecation, Stale range, or Out-of-sync install. One Finding groups every Vulnerability of its kind on that line.
+A warning shown on one dependency line in `package.json`, with the Fixes and Suppressions available for it. Its kind is one of: vulnerability, Transitive vulnerability, Duplicate versions, available Update, deprecation, Stale range, or Out-of-sync install. One Finding groups every Vulnerability of its kind on that line.
 _Avoid_: Issue, diagnostic, alert
+
+**Duplicate versions**:
+A Finding on a direct dependency that pulls in copies of a package the lockfile installs more than once (e.g. three copies of lodash). It names every installed copy and the copies this dependency reaches, calls out the vulnerable ones, and offers a Pin to one version when the copies share a major. Left out when every copy is pulled only by duplicated parents, unless the project declares the package itself.
+_Avoid_: Duplicate dependency, multiple copies, dedupe finding
 
 **Import warning**:
 The vulnerability and Transitive vulnerability Findings of a dependency, repeated on an `import` / `require` of that package in a JS or TS source file. Uses the nearest `package.json` above the file that declares the package.

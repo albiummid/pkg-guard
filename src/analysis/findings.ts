@@ -2,7 +2,7 @@ import { pickAtLeast, suggest } from '../sources/registry';
 import { SKIP_RANGE } from './scan';
 import { satisfies } from '../versions/satisfies';
 import { baseVersion, compare, crossesMajor, diffKind, gt, isTagRange, major, prefixOf } from '../versions/semver';
-import { Hit, SEVERITY_RANK, Severity, Vuln } from '../types/index';
+import { DuplicateGroup, Hit, SEVERITY_RANK, Severity, Vuln } from '../types/index';
 import { DepEntry, Finding, Fix, ScanResult, Settings } from '../types';
 
 const LABEL: Record<Severity, string> = { critical: 'CRITICAL', high: 'HIGH', moderate: 'MODERATE', low: 'LOW', unknown: 'UNKNOWN' };
@@ -49,6 +49,39 @@ function guessedLead(name: string, range: string, installed: string | undefined,
   if (!vs.some((v) => v.affectedAllowed)) return `${name}@${installed ?? '?'} may be vulnerable (version guessed from ${range})`;
   const list = versionList(vs);
   return `${name} may be vulnerable (version guessed from ${range}${list ? `, which allows affected ${list}` : ''})`;
+}
+
+/**
+ * A Duplicate versions Finding on a direct dependency that pulls in copies of a package installed more than once. Vulnerable copies
+ * it reaches are named. A Pin to the highest copy dedupes them, when every copy shares its major and the project does not declare
+ * the package itself (npm refuses an override that disagrees with a direct dependency).
+ */
+function duplicateFinding(e: DepEntry, d: DuplicateGroup, host: DuplicateGroup['hosts'][number], r: ScanResult, hits: Hit[]): Finding {
+  const total = d.versions.length;
+  const pulled = [...new Set(host.versions)].sort(compare);
+  const vulnerable = pulled.filter((v) => hits.some((h) => h.vuln.pkg === d.name && h.vuln.version === v));
+  const vulnText = vulnerable.map((v) => {
+    const n = new Set(hits.filter((h) => h.vuln.pkg === d.name && h.vuln.version === v).map((h) => h.vuln.id)).size;
+    return `${d.name}@${v} (${n} known ${n === 1 ? 'vulnerability' : 'vulnerabilities'})`;
+  });
+  const max = d.versions[d.versions.length - 1];
+  const declared = r.entries.some((x) => x.name === d.name) || !!r.rootDeclared?.has(d.name);
+  const sameMajor = d.versions.every((v) => major(v) === major(max));
+  const pinnable = sameMajor && !declared;
+  const reason = declared ? 'the project declares it directly' : 'its copies span more than one major';
+  return {
+    kind: 'duplicate',
+    entry: e,
+    level: vulnerable.length ? 'warning' : 'info',
+    message:
+      `${d.name} is installed ${total} times (${[...new Set(d.versions)].join(', ')}); ${e.name} pulls in ${pulled.join(', ')}.` +
+      (vulnText.length ? ` Vulnerable: ${vulnText.join(', ')}.` : '') +
+      (pinnable ? '' : ` No Pin offered: ${reason}.`),
+    inline: `⧉ ${total} copies` + (vulnerable.length ? `, ${vulnerable.length} vulnerable` : ''),
+    fixes: pinnable
+      ? [{ type: 'addOverride', section: r.pm.overrideSection, name: d.name, range: `^${max}`, title: `Pin ${d.name} to ^${max} via ${r.pm.overrideSection} (one version for ${total} copies)` }]
+      : [],
+  };
 }
 
 /** The hits the Findings report: those at or above the minimum Severity whose Advisory is not ignored. */
@@ -151,6 +184,12 @@ export function buildFindings(r: ScanResult, s: Settings): Finding[] {
         inline: `⚠ ${worst.pkg} ${vs.length} vuln${vs.length === 1 ? '' : 's'}${pinnable ? ` → ^${need}` : ''}`,
         fixes,
       });
+    }
+
+    // --- the same package installed more than once, reached through this dependency
+    for (const d of r.duplicates ?? []) {
+      const host = d.hosts.find((x) => x.name === e.name);
+      if (host) out.push(duplicateFinding(e, d, host, r, hits));
     }
 
     // --- node_modules / lockfile out of step with the declared range

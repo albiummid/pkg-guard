@@ -3,6 +3,7 @@ import * as path from 'path';
 import { attribute, runAudit } from '../sources/audit';
 import { buildBunGraph, buildNpmGraph, buildYarnGraph } from '../sources/lockfile';
 import { buildPnpmGraph } from '../sources/pnpmLock';
+import { duplicateGroups } from './duplicates';
 import { osvQuery, Pkg } from '../sources/osv';
 import { locateDeps, stripBom } from '../manifest/packageJson';
 import { fetchInfo } from '../sources/registry';
@@ -192,6 +193,8 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
 
   const unknown = entries.filter((e) => !result.installed.has(e.name) && !SKIP_RANGE.test(e.range)).map((e) => e.name);
   if (unknown.length) notes.push(`no version is known for ${unknown.length} ${unknown.length === 1 ? 'dependency' : 'dependencies'} (a tag, a union or another range with no lowest version, and nothing installed), so ${unknown.length === 1 ? 'it was' : 'they were'} not checked: ${unknown.join(', ')}`);
+
+  result.duplicates = duplicateGroups(g);
 
   // 2. registry (updates + deprecations, and the versions a range allows when nothing is installed)
   if (s.enableOutdated) {

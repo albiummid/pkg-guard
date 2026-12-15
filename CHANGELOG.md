@@ -6,6 +6,10 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 
 ## [Unreleased]
 
+### Added
+
+- A **Duplicate versions** Finding shows when the lockfile installs a package more than once (for example three copies of lodash), on each direct dependency that pulls in a copy. It names every copy and the copies that dependency reaches, calls out vulnerable copies, and offers a Pin to the highest copy when the copies share a major (VS Code and JetBrains). A package installed twice only because duplicated parents each pull it is not reported, unless the project declares it directly.
+
 ### Fixed
 
 - A lockfile in a folder above the project (for example `~/package-lock.json`) is no longer used as the project's lockfile, and a Pin is no longer written to that folder's `package.json`. A parent folder now counts as the workspace root only when it declares the project in `workspaces` or `pnpm-workspace.yaml`, or its lockfile has an entry for it; otherwise the scan notes that the lockfile was ignored.
