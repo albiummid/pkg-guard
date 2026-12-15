@@ -2,13 +2,12 @@ package dev.pkgguard
 
 import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.process.CapturingProcessHandler
-import com.intellij.ide.plugins.PluginManagerCore
+import com.intellij.ide.plugins.PluginManager
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.PathManager
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.logger
-import com.intellij.openapi.extensions.PluginId
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import java.io.IOException
@@ -79,9 +78,8 @@ object ScannerScript {
 }
 
 /** Version of the installed plugin, or null where the platform does not know it (unit tests). */
-internal fun pluginVersion(): String? = PluginManagerCore.getPlugin(PluginId.getId(PLUGIN_ID))?.version
+internal fun pluginVersion(): String? = PluginManager.getPluginByClass(ScannerScript::class.java)?.version
 
-private const val PLUGIN_ID = "dev.pkgguard"
 
 /** One Node scanner process per project; see [SidecarClient]. */
 @Service(Service.Level.PROJECT)
