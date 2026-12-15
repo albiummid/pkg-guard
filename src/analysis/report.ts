@@ -2,6 +2,7 @@
 import * as path from 'path';
 import { compatFor } from './fixes';
 import { reportedHits } from './findings';
+import { activeSuppressions } from './suppressions';
 import { auditOverrides } from './overrides';
 import { bumpTargets } from '../versions/bump';
 import { stripBom } from '../manifest/packageJson';
@@ -272,11 +273,12 @@ export function buildUpgradeReport(r: ScanResult, findings: Finding[], s: Settin
   const compatOf = new Map<ReportRow, CompatReport>();
   const unchecked: UncheckedDep[] = [];
   const groups = vulnGroups(r, s);
+  const ignoredPackages = activeSuppressions(s).packages;
 
   if (!s.enableOutdated) notes.push('Update checks are disabled (pkgGuard.enableOutdated), so no upgrades were collected.');
 
   for (const e of s.enableOutdated ? r.entries : []) {
-    if (s.ignoredPackages.includes(e.name)) continue;
+    if (ignoredPackages.has(e.name)) continue;
     const installed = r.installed.get(e.name);
     const info = r.info.get(e.name);
     // a Floor version is a guess from the range, not an installed copy: no upgrades or deprecations are claimed for it
@@ -361,7 +363,7 @@ function candidates(r: ScanResult, s: Settings): { name: string; kind: BumpKind;
   return r.entries.flatMap((e) => {
     const installed = r.installed.get(e.name);
     const info = r.info.get(e.name);
-    if (s.ignoredPackages.includes(e.name) || !installed || !info) return [];
+    if (activeSuppressions(s).packages.has(e.name) || !installed || !info) return [];
     const targets = bumpTargets(installed, info.versions);
     return (['patch', 'minor', 'major'] as BumpKind[]).flatMap((kind) => (targets[kind] ? [{ name: e.name, kind, target: targets[kind]! }] : []));
   });

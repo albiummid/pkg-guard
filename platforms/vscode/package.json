@@ -77,6 +77,11 @@
         "icon": "$(refresh)"
       },
       {
+        "command": "pkgGuard.removeSuppression",
+        "title": "Stop ignoring",
+        "category": "Pkg Guard"
+      },
+      {
         "command": "pkgGuard.rescanProject",
         "title": "Re-scan this project",
         "category": "Pkg Guard",
@@ -240,6 +245,10 @@
       "commandPalette": [
         {
           "command": "pkgGuard.refreshTree",
+          "when": "false"
+        },
+        {
+          "command": "pkgGuard.removeSuppression",
           "when": "false"
         },
         {
@@ -589,6 +598,34 @@
           },
           "default": [],
           "description": "Packages to skip for update suggestions."
+        },
+        "pkgGuard.suppressions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["kind", "id"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["advisory", "package"],
+                "description": "advisory: hide an Advisory by id (any alias matches). package: skip update suggestions for the package."
+              },
+              "id": {
+                "type": "string",
+                "description": "Advisory id (GHSA-..., CVE-...) or package name."
+              },
+              "reason": {
+                "type": "string",
+                "description": "Why it is ignored. Shown in the Suppressions section."
+              },
+              "expires": {
+                "type": "string",
+                "description": "ISO 8601 date or time after which the Finding shows again. Leave out for no expiry."
+              }
+            }
+          },
+          "default": [],
+          "description": "Findings hidden on purpose, with an optional reason and expiry. Added from a Finding's ignore action; an expired one shows its Finding again."
         }
       }
     }

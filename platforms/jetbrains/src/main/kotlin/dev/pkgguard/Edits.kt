@@ -59,9 +59,12 @@ object Fixer {
             svc.sidecar.call<FixEffect>("fixEffect", mapOf("text" to svc.textOf(file), "pkgFile" to file.path, "entry" to entry, "fix" to fix))
         } ?: return
         if (effect.type == "setting") {
-            val s = svc.settings.state
-            val list = if (effect.key == "ignoredAdvisories") s.ignoredAdvisories else s.ignoredPackages
-            effect.value?.let { if (it !in list) list.add(it) }
+            // ignoring asks for an optional reason and a snooze, then keeps the Suppression in the project's settings
+            val kind = if (effect.key == "ignoredAdvisories") "advisory" else "package"
+            val id = effect.value ?: return
+            val sup = askSuppression(project, kind, id) ?: return
+            svc.settings.state.suppressions.removeAll { it.kind == kind && it.id == id }
+            svc.settings.state.suppressions.add(sup)
             svc.refreshAll(clearCaches = false)
             return
         }

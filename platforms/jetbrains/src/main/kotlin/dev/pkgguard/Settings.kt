@@ -36,6 +36,8 @@ class PkgGuardSettings : PersistentStateComponent<PkgGuardSettings.State> {
         var registry: String = "https://registry.npmjs.org"
         var ignoredAdvisories: MutableList<String> = mutableListOf()
         var ignoredPackages: MutableList<String> = mutableListOf()
+        /** Suppressions with a reason and optional expiry, added from a Finding. The legacy lists above never expire. */
+        var suppressions: MutableList<SuppressionState> = mutableListOf()
     }
 
     private var state = State()
@@ -57,6 +59,7 @@ class PkgGuardSettings : PersistentStateComponent<PkgGuardSettings.State> {
         "trusted" to ProjectTrust.isTrusted(project),
         "ignoredAdvisories" to state.ignoredAdvisories,
         "ignoredPackages" to state.ignoredPackages,
+        "suppressions" to state.suppressions.map { it.toSidecar() },
     )
 }
 

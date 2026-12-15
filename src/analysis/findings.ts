@@ -4,6 +4,7 @@ import { satisfies } from '../versions/satisfies';
 import { baseVersion, compare, crossesMajor, diffKind, gt, isTagRange, major, prefixOf } from '../versions/semver';
 import { Hit, SEVERITY_RANK, Severity, Vuln } from '../types/index';
 import { DepEntry, Finding, Fix, ScanResult, Settings } from '../types';
+import { activeSuppressions } from './suppressions';
 
 const LABEL: Record<Severity, string> = { critical: 'CRITICAL', high: 'HIGH', moderate: 'MODERATE', low: 'LOW', unknown: 'UNKNOWN' };
 
@@ -51,23 +52,24 @@ function guessedLead(name: string, range: string, installed: string | undefined,
   return `${name} may be vulnerable (version guessed from ${range}${list ? `, which allows affected ${list}` : ''})`;
 }
 
-/** The hits the Findings report: those at or above the minimum Severity whose Advisory is not ignored. */
-export function reportedHits(r: ScanResult, s: Settings): Hit[] {
-  const reported = reportable(s);
+/** The hits the Findings report: those at or above the minimum Severity whose Advisory is not ignored at `now`. */
+export function reportedHits(r: ScanResult, s: Settings, now?: Date): Hit[] {
+  const reported = reportable(s, now);
   return r.hits.filter((h) => reported(h.vuln));
 }
 
-/** Whether an Advisory passes the minimum Severity and is not ignored (by id or alias). */
-export function reportable(s: Settings): (v: Vuln) => boolean {
+/** Whether an Advisory passes the minimum Severity and is not suppressed at `now` (by id or alias). */
+export function reportable(s: Settings, now?: Date): (v: Vuln) => boolean {
   const minRank = SEVERITY_RANK[s.minSeverity];
-  const ignored = new Set(s.ignoredAdvisories);
+  const ignored = activeSuppressions(s, now).advisories;
   // an advisory with no rating is never filtered out by the minimum: hiding what nobody has rated would hide malware records too
   return (v) => (v.severity === 'unknown' || SEVERITY_RANK[v.severity] >= minRank) && !ignored.has(v.id) && !v.aliases?.some((a) => ignored.has(a));
 }
 
-export function buildFindings(r: ScanResult, s: Settings): Finding[] {
+export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[] {
   const out: Finding[] = [];
-  const hits = reportedHits(r, s);
+  const hits = reportedHits(r, s, now);
+  const ignoredPackages = activeSuppressions(s, now).packages;
   const overrideSection = r.pm.overrideSection;
 
   for (const e of r.entries) {
@@ -154,7 +156,7 @@ export function buildFindings(r: ScanResult, s: Settings): Finding[] {
     }
 
     // --- node_modules / lockfile out of step with the declared range
-    if (s.checkSync && !s.ignoredPackages.includes(e.name) && !SKIP_RANGE.test(e.range) && !isTagRange(e.range)) {
+    if (s.checkSync && !ignoredPackages.has(e.name) && !SKIP_RANGE.test(e.range) && !isTagRange(e.range)) {
       const disk = r.onDisk?.get(e.name);
       const from = r.installedFrom?.get(e.name);
       const locked = from === 'lock' ? installed : undefined;
@@ -191,7 +193,7 @@ export function buildFindings(r: ScanResult, s: Settings): Finding[] {
     }
 
     // --- updates / deprecation. Not for a Floor version: nothing is installed, so the copy is only a guess and its status is unknown.
-    if (!s.enableOutdated || !installed || !info || r.installedFrom?.get(e.name) === 'floor' || s.ignoredPackages.includes(e.name)) continue;
+    if (!s.enableOutdated || !installed || !info || r.installedFrom?.get(e.name) === 'floor' || ignoredPackages.has(e.name)) continue;
     const dep = info.deprecated[installed];
     if (dep) {
       out.push({ kind: 'deprecated', entry: e, level: 'warning', message: `${e.name}@${installed} is deprecated: ${dep}`, inline: '⚠ deprecated', fixes: [] });

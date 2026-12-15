@@ -1,5 +1,6 @@
 import type { DepEntry, PackageManager } from './manifest';
 import type { RegistryInfo } from './registry';
+import type { Suppression } from './suppression';
 import type { Hit, Graph } from './vulnerability';
 
 export interface Settings {
@@ -16,6 +17,8 @@ export interface Settings {
   trusted?: boolean;
   ignoredAdvisories: string[];
   ignoredPackages: string[];
+  /** Suppressions with a reason and optional expiry, added from the Findings. The legacy lists above never expire. */
+  suppressions?: Suppression[];
 }
 
 export interface ScanResult {

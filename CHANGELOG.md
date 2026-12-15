@@ -6,6 +6,10 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 
 ## [Unreleased]
 
+### Added
+
+- Ignoring a vulnerability or a package's update suggestions asks for an optional reason and a snooze (7, 30 or 90 days, or until removed). The result is a Suppression: it hides its Finding until it expires, then the Finding returns on the next scan. VS Code and JetBrains both show a Suppressions section that lists each Suppression with its reason and expiry, and can stop ignoring one. The existing `ignoredAdvisories` and `ignoredPackages` settings keep working and never expire.
+
 ### Fixed
 
 - A lockfile in a folder above the project (for example `~/package-lock.json`) is no longer used as the project's lockfile, and a Pin is no longer written to that folder's `package.json`. A parent folder now counts as the workspace root only when it declares the project in `workspaces` or `pnpm-workspace.yaml`, or its lockfile has an entry for it; otherwise the scan notes that the lockfile was ignored.

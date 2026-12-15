@@ -4,6 +4,7 @@ import { formatReport } from '@core/analysis/compat';
 import { BumpKind, CompatReport, Finding, RangeUpdate, RegistryInfo } from '@core/types';
 import { compatFor, latestStable, pinTarget, rangeEdits } from '@core/analysis/fixes';
 import { install, offerInstall, runScript } from '../services/install';
+import { removeSuppression } from '../services/suppressions';
 import { addToSection, locateDeps, stripBom } from '@core/manifest/packageJson';
 import { addSorted, removeDependency } from '@core/manifest/edit';
 import { detectPm } from '@core/manifest/packageManager';
@@ -12,7 +13,7 @@ import { changelogBetween, fetchMeta, npmUrl } from '@core/sources/changelog';
 import { compare, diffKind, isStable } from '@core/versions/semver';
 import { generateUpgradeReport } from '@core/analysis/report';
 import { findProjects, npmrcScope, readText, scanUri, settings, states, State } from '../services/store';
-import { ActionNode, DepNode, ProjectNode, ScriptNode, VersionNode } from '../views/tree';
+import { ActionNode, DepNode, ProjectNode, ScriptNode, SuppressionNode, VersionNode } from '../views/tree';
 import { bumpTargets, newerVersions, previousVersion } from '@core/versions/bump';
 
 type WithUri = { uri: vscode.Uri };
@@ -371,6 +372,11 @@ export function registerCommands(ctx: vscode.ExtensionContext, refresh: () => vo
   reg('pkgGuard.updateAllMajor', (n: WithUri) => updateAll(uriOf(n), 'major'));
   reg('pkgGuard.addDependency', (n: WithUri) => addDependency(uriOf(n)));
   reg('pkgGuard.upgradeReport', (n?: WithUri) => upgradeReport(n));
+  reg('pkgGuard.removeSuppression', async (n: SuppressionNode) => {
+    const { kind, id } = n.suppression;
+    if (!(await removeSuppression(kind, id))) void vscode.window.showInformationMessage(`${id} is also set in your user settings: remove it there to stop ignoring it.`);
+    refresh();
+  });
 
   reg('pkgGuard.runScript', (n: ScriptNode) => {
     runScript(pmFor(n.uri), n.name, path.dirname(n.uri.fsPath));

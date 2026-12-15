@@ -9,6 +9,7 @@ import { clearRegistryCache } from '@core/sources/registry';
 import { scan } from '@core/analysis/scan';
 import { beginScan, cancelScans, commitScan, findProjects, onDidChange, output, pruneStates, scanUri, settings, State, states } from './services/store';
 import { PackagesTree } from './views/tree';
+import { askSuppression, saveSuppression } from './services/suppressions';
 import { registerImportWarnings } from './views/imports';
 
 const timers = new Map<string, NodeJS.Timeout>();
@@ -153,10 +154,10 @@ function updateStatus(ed: vscode.TextEditor | undefined): void {
 async function applyFix(doc: vscode.TextDocument, f: Finding, fx: Fix): Promise<void> {
   const effect = fixEffect(doc.getText(), f.entry, fx, doc.uri.fsPath);
   if (effect.type === 'setting') {
-    const cfg = vscode.workspace.getConfiguration('pkgGuard');
-    // only the workspace's own list: get() would merge in the user's list and copy it into shared workspace settings
-    const own = cfg.inspect<string[]>(effect.key)?.workspaceValue ?? [];
-    await cfg.update(effect.key, [...new Set([...own, effect.value])], vscode.ConfigurationTarget.Workspace);
+    // ignoring asks for an optional reason and a snooze, then keeps the Suppression with them in the workspace's own list
+    const kind = effect.key === 'ignoredAdvisories' ? 'advisory' : 'package';
+    const sup = effect.value ? await askSuppression(kind, effect.value) : undefined;
+    if (sup) await saveSuppression(sup);
     return;
   }
   const st = states.get(doc.uri.toString());

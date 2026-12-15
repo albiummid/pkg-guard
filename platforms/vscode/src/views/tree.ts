@@ -2,22 +2,25 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { attentionSummary, needsAttention } from '@core/analysis/findings';
 import { bumpTargets } from '@core/versions/bump';
-import { BumpKind, BumpTargets, Finding, Section } from '@core/types';
+import { BumpKind, BumpTargets, Finding, Section, Suppression } from '@core/types';
 import { compare } from '@core/versions/semver';
 import { locateDeps, stripBom } from '@core/manifest/packageJson';
 import { locateKeys } from '@core/manifest/edit';
 import { baseVersion } from '@core/versions/semver';
 import { failures, findProjects, onDidChange, readText, scanUri, states } from '../services/store';
+import { listSuppressions } from '../services/suppressions';
 
 export interface ProjectNode { kind: 'project'; uri: vscode.Uri; name: string; duplicate: boolean; solo: boolean }
-export interface GroupNode { kind: 'group'; id: 'scripts' | 'attention' | 'deps' | 'actions'; uri: vscode.Uri; label: string; section?: Section; count: number; description?: string }
+export interface GroupNode { kind: 'group'; id: 'scripts' | 'attention' | 'deps' | 'actions' | 'suppressions'; uri: vscode.Uri; label: string; section?: Section; count: number; description?: string }
 export interface ScriptNode { kind: 'script'; uri: vscode.Uri; name: string; command: string; line: number }
 export interface DepNode { kind: 'dep'; uri: vscode.Uri; name: string; range: string; section: Section }
 export interface ActionNode { kind: 'action'; uri: vscode.Uri; label: string; icon: string; command: string; description?: string }
 export interface MessageNode { kind: 'message'; label: string; busy?: boolean }
+/** One Suppression from the settings: an ignored Advisory or package, with its reason and expiry when it has them. */
+export interface SuppressionNode { kind: 'suppression'; suppression: Suppression; active: boolean }
 /** One available update of a dependency: the newest patch, minor or major version. */
 export interface VersionNode { kind: 'version'; uri: vscode.Uri; name: string; section: Section; version: string; bump: BumpKind; installed: string; fixesVuln: boolean }
-export type Node = ProjectNode | GroupNode | ScriptNode | DepNode | VersionNode | ActionNode | MessageNode;
+export type Node = ProjectNode | GroupNode | ScriptNode | DepNode | VersionNode | ActionNode | MessageNode | SuppressionNode;
 
 const BUMP_LABEL: Record<BumpKind, string> = { patch: 'Patch', minor: 'Minor', major: 'Major' };
 const BUMP_COLOR: Record<BumpKind, string> = { patch: 'charts.green', minor: 'charts.blue', major: 'charts.orange' };
@@ -116,6 +119,8 @@ export class PackagesTree implements vscode.TreeDataProvider<Node>, vscode.Dispo
       // no result yet: keep the section in place with a message, so it does not pop in once the audit finishes
       out.push({ kind: 'group', id: 'attention', uri: p.uri, label: 'Needs attention', count: 0, description: failures.has(p.uri.toString()) ? 'audit failed' : 'auditing…' });
     }
+    const suppressed = listSuppressions().length;
+    if (suppressed) out.push({ kind: 'group', id: 'suppressions', uri: p.uri, label: 'Suppressions', count: suppressed });
     out.push({ kind: 'group', id: 'actions', uri: p.uri, label: 'Actions', count: 0 });
     const scripts = Object.keys(pkg.scripts ?? {}).length;
     if (scripts) out.push({ kind: 'group', id: 'scripts', uri: p.uri, label: 'Scripts', count: scripts });
@@ -149,6 +154,9 @@ export class PackagesTree implements vscode.TreeDataProvider<Node>, vscode.Dispo
       ];
     }
     const entries = locateDeps(text);
+    if (g.id === 'suppressions') {
+      return listSuppressions().map(({ suppression, active }) => ({ kind: 'suppression', suppression, active }) as SuppressionNode);
+    }
     if (g.id === 'attention') {
       const st = states.get(g.uri.toString());
       if (!st) return [failures.has(g.uri.toString()) ? { kind: 'message', label: 'Audit failed, see the Pkg Guard output' } : { kind: 'message', label: 'Auditing dependencies…', busy: true }];
@@ -178,7 +186,7 @@ export class PackagesTree implements vscode.TreeDataProvider<Node>, vscode.Dispo
       }
       case 'group': {
         const it = new vscode.TreeItem(n.label, vscode.TreeItemCollapsibleState.Collapsed); // sections start closed; the header already says what is inside
-        it.iconPath = new vscode.ThemeIcon(n.id === 'scripts' ? 'terminal' : n.id === 'actions' ? 'tools' : n.id === 'attention' ? 'warning' : 'package');
+        it.iconPath = new vscode.ThemeIcon(n.id === 'scripts' ? 'terminal' : n.id === 'actions' ? 'tools' : n.id === 'attention' ? 'warning' : n.id === 'suppressions' ? 'eye-closed' : 'package');
         if (n.description) it.description = n.description;
         else if (n.count) it.description = String(n.count);
         it.id = `${n.uri.toString()}|${n.id}|${n.section ?? ''}`;
@@ -199,6 +207,17 @@ export class PackagesTree implements vscode.TreeDataProvider<Node>, vscode.Dispo
         it.iconPath = new vscode.ThemeIcon(/^(test|e2e|spec)/.test(n.name) ? 'beaker' : /^(dev|start|serve|watch)/.test(n.name) ? 'debug-start' : /^build/.test(n.name) ? 'tools' : 'terminal');
         it.contextValue = 'script';
         it.command = { command: 'pkgGuard.revealScript', title: 'Go to script', arguments: [n] };
+        return it;
+      }
+      case 'suppression': {
+        const { suppression: x, active } = n;
+        const it = new vscode.TreeItem(x.id);
+        const until = x.expires ? (active ? `until ${new Date(x.expires).toLocaleDateString()}` : `expired ${new Date(x.expires).toLocaleDateString()}`) : 'no expiry';
+        it.description = [x.reason, until].filter(Boolean).join(' · ');
+        it.tooltip = `${x.kind === 'advisory' ? 'Advisory' : 'Package'} ${x.id}${x.reason ? `\n${x.reason}` : ''}\n${active ? 'Hidden' : 'Expired: its Finding shows again on the next scan'}`;
+        it.iconPath = new vscode.ThemeIcon(active ? (x.kind === 'advisory' ? 'shield' : 'package') : 'history');
+        it.contextValue = 'suppression';
+        it.command = { command: 'pkgGuard.removeSuppression', title: 'Stop ignoring', arguments: [n] };
         return it;
       }
       case 'dep':

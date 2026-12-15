@@ -5,6 +5,7 @@ export * from './manifest';
 export * from './registry';
 export * from './report';
 export * from './scan';
+export * from './suppression';
 export * from './vulnerability';
 export * from './imports';
 export * from './protocol';

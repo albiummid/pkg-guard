@@ -44,6 +44,8 @@ private data class VersionNode(val file: VirtualFile, val entry: Entry, val vers
 private data class NotesNode(val title: String) : Node
 private data class NoteNode(val text: String) : Node
 private data class ScriptNode(val file: VirtualFile, val name: String, val command: String) : Node
+/** One Suppression: an ignored Advisory or package, with whether it still applies. */
+private data class SuppressionNode(val file: VirtualFile, val suppression: SuppressionState, val active: Boolean) : Node
 
 class PkgGuardToolWindowFactory : ToolWindowFactory, DumbAware {
     override fun createToolWindowContent(project: Project, toolWindow: ToolWindow) {
@@ -147,6 +149,8 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
                     }
                     val attention = needsAttention(st.entries, st.findings)
                     if (attention.entries.isNotEmpty()) p.add(DefaultMutableTreeNode(SectionNode("Needs attention ${attentionSummary(attention)}", attention = true, id = "attention")).also { s -> attention.entries.forEach { s.add(depNode(it)) } })
+                    val sups = listSuppressions(svc.settings.state)
+                    if (sups.isNotEmpty()) p.add(DefaultMutableTreeNode(SectionNode("Suppressions (${sups.size})", id = "suppressions")).also { s -> sups.forEach { (x, active) -> s.add(DefaultMutableTreeNode(SuppressionNode(f, x, active))) } })
                     val sc = scripts[f].orEmpty()
                     if (sc.isNotEmpty()) p.add(DefaultMutableTreeNode(SectionNode("scripts (${sc.size})", id = "scripts")).also { s -> sc.forEach { (n, c) -> s.add(DefaultMutableTreeNode(ScriptNode(f, n, c))) } })
                     for (section in listOf("dependencies", "devDependencies", "optionalDependencies")) {
@@ -196,6 +200,7 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
             is DepNode -> o.entry.name
             is VersionNode -> o.version
             is ScriptNode -> o.name
+            is SuppressionNode -> o.suppression.id
             is NoteNode -> o.text
             else -> ""
         }
@@ -261,6 +266,10 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
                 val pm = svc.states[node.file.path]?.pm?.name ?: "npm"
                 Installer.runScript(project, node.file.parent.path, pm, node.name)
             })
+            is SuppressionNode -> listOf(act("Stop ignoring") {
+                removeSuppression(svc.settings.state, node.suppression.kind, node.suppression.id)
+                svc.refreshAll(clearCaches = false)
+            })
             is SectionNode, is NotesNode, is NoteNode -> emptyList()
         }
     }
@@ -318,6 +327,17 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
                     icon = AllIcons.Actions.Execute
                     append(n.name)
                     append("  ${n.command}", SimpleTextAttributes.GRAYED_ATTRIBUTES)
+                }
+                is SuppressionNode -> {
+                    icon = if (n.active) AllIcons.General.Information else AllIcons.General.Warning
+                    append(n.suppression.id, SimpleTextAttributes.REGULAR_ATTRIBUTES)
+                    val until = when {
+                        n.suppression.expires.isEmpty() -> "no expiry"
+                        n.active -> "until ${n.suppression.expires.take(10)}"
+                        else -> "expired ${n.suppression.expires.take(10)}"
+                    }
+                    val text = listOf(n.suppression.reason, until).filter { it.isNotEmpty() }.joinToString(" · ")
+                    append("  $text", SimpleTextAttributes.GRAYED_ATTRIBUTES)
                 }
             }
         }
