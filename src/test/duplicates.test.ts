@@ -125,6 +125,47 @@ test('#89: a directly declared package keeps its Finding under duplicated parent
   assert.match(on(f, 'b')!.message, /\na is installed in 2 versions \(1\.0\.0, 2\.0\.0\); b pulls in 1\.0\.0\./);
 });
 
+/**
+ * #89 scenario: lodash is declared directly and its hoisted copy is also pulled by one version of a, while a second version of a pulls
+ * the other copy. Both versions of a are duplicated parents, so without the declaration the whole group would be explained away.
+ */
+const declaredAndPulled = (vulnerable: boolean, hoisted = '4.17.21', nested = '3.10.1') => {
+  const hits: Hit[] = vulnerable ? [{ root: 'lodash', path: ['lodash'], vuln: vuln('lodash', hoisted, 'critical') }] : [];
+  return npm({ lodash: '^4.0.0', b: '^1.0.0', c: '^1.0.0' }, {
+    'node_modules/lodash': { version: hoisted },
+    'node_modules/b': { version: '1.0.0', dependencies: { a: '^1.0.0' } },
+    'node_modules/c': { version: '1.0.0', dependencies: { a: '^2.0.0' } },
+    'node_modules/b/node_modules/a': { version: '1.0.0', dependencies: { lodash: '^4.0.0' } },
+    'node_modules/c/node_modules/a': { version: '2.0.0', dependencies: { lodash: `^${nested.split('.')[0]}.0.0` } },
+    'node_modules/c/node_modules/a/node_modules/lodash': { version: nested },
+  }, hits);
+};
+
+test('#89: a declared package also pulled by duplicated parents keeps its Duplicate versions Finding, naming the direct host', async () => {
+  const f = await declaredAndPulled(false);
+  const onLodash = on(f, 'lodash');
+  assert.ok(onLodash, 'the direct dependency keeps its Finding');
+  assert.equal(onLodash.message, 'lodash is installed in 2 versions (3.10.1, 4.17.21); lodash pulls in 4.17.21. No fix offered: its copies are not caret-compatible (3.10.1, 4.17.21).');
+  assert.equal(onLodash.level, 'info');
+  assert.equal(onLodash.inline, '⧉ lodash ×2');
+  assert.ok(onLodash.fixes.some((x) => x.type === 'ignorePackage'), 'the Suppression is still offered');
+});
+
+test('#89: the vulnerable copy is named on the directly declared line when duplicated parents also pull it', async () => {
+  const f = await declaredAndPulled(true);
+  const onLodash = on(f, 'lodash')!;
+  assert.equal(onLodash.level, 'error');
+  assert.match(onLodash.message, /Vulnerable: lodash@4\.17\.21 \(1 known vulnerability\)\./);
+  assert.equal(onLodash.inline, '⧉ lodash ×2 (1 vulnerable)');
+});
+
+test('#89: a retained declared Finding keeps its Update fix when the declared range can be raised to the highest copy', async () => {
+  // lodash declared ^4.0.0 resolves to 4.17.15 (hoisted); the nested copy under c's a is the higher 4.17.21, both in one caret series
+  const f = await declaredAndPulled(false, '4.17.15', '4.17.21');
+  const onLodash = on(f, 'lodash')!;
+  assert.deepEqual(onLodash.fixes.filter(noIgnore), [{ type: 'setVersion', range: '^4.17.21', title: 'Update lodash to ^4.17.21 (the highest copy; copies that accept it merge on install)' }]);
+});
+
 test('copies pulled only by duplicated parents, and not declared directly, are left out', async () => {
   const f = await npm({ b: '^1.0.0', c: '^1.0.0' }, {
     'node_modules/b': { version: '1.0.0', dependencies: { a: '^1.0.0' } },
@@ -230,6 +271,28 @@ test('bun.lock: two direct dependencies pulling different copies are each report
   const f = await duplicates({ a: '^1.0.0', b: '^1.0.0' }, 'bun.lock', lock);
   assert.deepEqual(f.map((x) => x.entry.name), ['a', 'b']);
   assert.match(on(f, 'b')!.message, /^lodash is installed in 2 versions \(3\.10\.1, 4\.17\.21\); b pulls in 3\.10\.1\./);
+});
+
+test('#89 pnpm v6: a declared package also pulled by duplicated parents keeps its Finding, with its vulnerable copy named', async () => {
+  const lock = [
+    "lockfileVersion: '6.0'", '', 'importers:', '  .:', '    dependencies:',
+    '      lodash:', '        specifier: ^4.0.0', '        version: 4.17.21',
+    '      b:', '        specifier: ^1.0.0', '        version: 1.0.0',
+    '      c:', '        specifier: ^1.0.0', '        version: 1.0.0', '',
+    'packages:', '',
+    '  /b@1.0.0:', '    resolution: {integrity: sha512-b}', '    dependencies:', '      a: 1.0.0', '    dev: false', '',
+    '  /c@1.0.0:', '    resolution: {integrity: sha512-c}', '    dependencies:', '      a: 2.0.0', '    dev: false', '',
+    '  /a@1.0.0:', '    resolution: {integrity: sha512-a1}', '    dependencies:', '      lodash: 4.17.21', '    dev: false', '',
+    '  /a@2.0.0:', '    resolution: {integrity: sha512-a2}', '    dependencies:', '      lodash: 3.10.1', '    dev: false', '',
+    '  /lodash@3.10.1:', '    resolution: {integrity: sha512-l3}', '    dev: false', '',
+    '  /lodash@4.17.21:', '    resolution: {integrity: sha512-l4}', '    dev: false', '',
+  ].join('\n');
+  const hits: Hit[] = [{ root: 'lodash', path: ['lodash'], vuln: vuln('lodash', '4.17.21', 'critical') }];
+  const f = await duplicates({ lodash: '^4.0.0', b: '^1.0.0', c: '^1.0.0' }, 'pnpm-lock.yaml', lock, hits);
+  const onLodash = on(f, 'lodash');
+  assert.ok(onLodash, 'the direct dependency keeps its Finding');
+  assert.equal(onLodash.level, 'error');
+  assert.match(onLodash.message, /^lodash is installed in 2 versions \(3\.10\.1, 4\.17\.21\); lodash pulls in 4\.17\.21\. Vulnerable: lodash@4\.17\.21/);
 });
 
 /** lodash declared at `range`, installed at `root` (its own line) with b pulling `nested` under it: two versions, one caret series. */
