@@ -474,6 +474,7 @@ function overrideDetails(o: OverrideRow): string {
 function overridesSection(a: OverrideAudit): string[] {
   const L = ['', '## 🧷 Overrides', '', `Each entry in \`${a.section}\`, compared with what the packages requesting it would get without it.`, '', '| Entry | Value | Verdict | Details |', '| --- | --- | --- | --- |'];
   for (const o of a.rows) L.push(`| ${cell(o.key)} | ${cell(o.value)} | ${VERDICT[o.verdict]} | ${cell(overrideDetails(o))} |`);
+  if (a.notes?.length) L.push('', ...a.notes.map((n) => `- ${n}`));
   if (a.lockfile === 'yarn-classic') L.push('', 'With yarn v1, removing a resolution leaves the old version locked until its lockfile entries are re-resolved: delete those entries from yarn.lock, then run `yarn install`.');
   return L;
 }

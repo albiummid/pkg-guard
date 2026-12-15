@@ -9,7 +9,7 @@ import { buildFindings } from '../analysis/findings';
 import { buildUpgradeReport } from '../analysis/report';
 import { scan } from '../analysis/scan';
 import { clearOsvCache, fixedFor, isAffected, osvQuery } from '../sources/osv';
-import { clearRegistryCache, suggest } from '../sources/registry';
+import { clearRegistryCache, pickAtLeast, suggest } from '../sources/registry';
 import { latestStable } from '../analysis/fixes';
 import { locateDeps } from '../manifest/packageJson';
 import { RegistryInfo, ScanResult, Settings } from '../types';
@@ -217,4 +217,14 @@ test('F14: the report lists a Floor version as not installed, with no upgrades o
   assert.deepEqual(report.unchecked, [{ name: 'p', reason: 'not installed' }]);
   assert.equal(report.vulns.length, 1);
   assert.equal(report.vulns[0].floor, true);
+});
+
+test('F9: a Pin or fix suggestion stops at a held-back stable latest, not at a higher stable version', () => {
+  const info = { latest: '1.9.0', versions: ['1.8.0', '1.9.0', '1.9.1'] } as RegistryInfo;
+  assert.equal(pickAtLeast('1.8.0', '1.7.0', info), '1.9.0');
+});
+
+test('F9: when latest is below the fix floor, the suggestion still meets the floor', () => {
+  const info = { latest: '1.9.0', versions: ['1.9.0', '2.0.0', '2.0.1'] } as RegistryInfo;
+  assert.equal(pickAtLeast('2.0.0', '1.9.0', info), '2.0.1');
 });
