@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import { formatReport } from '@core/analysis/compat';
 import { BumpKind, CompatReport, Finding, RangeUpdate, RegistryInfo } from '@core/types';
 import { compatFor, latestStable, pinTarget, rangeEdits } from '@core/analysis/fixes';
+import { fixPlan, FixPlan } from '@core/analysis/fixPlan';
 import { install, offerInstall, runScript } from '../services/install';
 import { removeSuppression } from '../services/suppressions';
 import { addToSection, locateDeps, stripBom } from '@core/manifest/packageJson';
@@ -247,19 +248,11 @@ async function upgradeReport(arg?: WithUri | vscode.Uri): Promise<void> {
   }
 }
 
-type VulnPlan = { updates: Map<string, RangeUpdate>; pins: Map<string, { section: string; name: string; range: string }> };
+type VulnPlan = FixPlan;
 
-/** The edits that fix the vulnerabilities in `findings`. Pure: nothing is written. */
+/** The edits that fix the vulnerabilities in `findings`. Pure: nothing is written. The merging rule lives in core (fixPlan). */
 function vulnPlan(findings: Finding[]): VulnPlan {
-  const updates = new Map<string, RangeUpdate>();
-  const pins = new Map<string, { section: string; name: string; range: string }>();
-  for (const f of findings) {
-    for (const fx of f.fixes) {
-      if (fx.type === 'setVersion' && f.kind === 'vuln') updates.set(`${f.entry.section}|${f.entry.name}`, { name: f.entry.name, version: fx.range.replace(/^(\^|~|>=)/, ''), section: f.entry.section });
-      if (fx.type === 'addOverride' && f.kind === 'transitive') pins.set(fx.name, fx);
-    }
-  }
-  return { updates, pins };
+  return fixPlan(findings);
 }
 
 type Rescan = (uri: vscode.Uri) => Promise<State | undefined>;
@@ -299,7 +292,7 @@ export async function fixVulns(uri: vscode.Uri, options: { fresh?: State; notice
   // the versions of the texts the preview was built from; the dialog is modal, so the user may edit meanwhile (#88)
   const built = textVersions(uri, pinDoc);
   const detail = [options.notice, lines.join('\n')].filter(Boolean).join('\n\n');
-  const pick = await vscode.window.showWarningMessage(`Fix ${lines.length} vulnerable packages?`, { modal: true, detail }, ok);
+  const pick = await vscode.window.showWarningMessage(`Apply ${lines.length} ${lines.length === 1 ? 'fix' : 'fixes'}?`, { modal: true, detail }, ok);
   if (pick !== ok) return;
   if (!sameVersions(built, textVersions(uri, pinDoc))) {
     const again = await upToDate(uri, rescan);

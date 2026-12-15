@@ -123,8 +123,8 @@ suite('workspace with a package.json', () => {
     window.showWarningMessage = async (message: string, ...rest: unknown[]) => {
       const detail = (rest[0] as { detail?: string } | undefined)?.detail;
       asked.push({ message, detail });
-      const isFix = message.startsWith('Fix ');
-      if (!isFix || asked.filter((a) => a.message.startsWith('Fix ')).length > 1) return undefined;
+      const isFix = message.startsWith('Apply ');
+      if (!isFix || asked.filter((a) => a.message.startsWith('Apply ')).length > 1) return undefined;
       if (typeWhileOpen) {
         const edit = new vscode.WorkspaceEdit();
         edit.insert(manifestUri(), new vscode.Position(0, 0), '\n'); // the user types while the dialog is open
@@ -168,7 +168,7 @@ suite('workspace with a package.json', () => {
     } finally {
       api.states.set(uri.toString(), first);
     }
-    assert.ok(asked.some((a) => a.message.startsWith('Fix ')), 'the Fix question was shown');
+    assert.ok(asked.some((a) => a.message.startsWith('Apply ')), 'the Fix question was shown');
     assert.ok(asked.some((a) => a.message === 'The file changed; the fix no longer applies.'), `got: ${asked.map((a) => a.message).join(' | ')}`);
     assert.ok(!docOf(uri).getText().includes('^1.3.1'), 'the stale fix was not written');
     await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor'); // drop the typed newline
@@ -189,7 +189,7 @@ suite('workspace with a package.json', () => {
     } finally {
       api.states.set(uri.toString(), first);
     }
-    const fixQuestions = asked.filter((a) => a.message.startsWith('Fix '));
+    const fixQuestions = asked.filter((a) => a.message.startsWith('Apply '));
     assert.strictEqual(fixQuestions.length, 2, 'the Fix question is asked again');
     assert.ok(fixQuestions[1].detail?.startsWith('The file changed; the fix was recomputed.'), `detail: ${fixQuestions[1].detail}`);
     assert.ok(fixQuestions[1].detail?.includes('update left-pad → 1.3.2'), `the second list is the recomputed one: ${fixQuestions[1].detail}`);

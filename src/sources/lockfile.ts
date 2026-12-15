@@ -5,6 +5,7 @@ interface YarnPkg {
   name: string;
   version: string;
   deps: Record<string, string>;
+  platform?: boolean;
 }
 
 /** Package name of a yarn.lock key. An alias (`cjs@npm:string-width@^4`) is named after the package it installs, not the alias. */
@@ -94,6 +95,7 @@ function parseBerryLock(text: string): BerryLock {
       const m = /^\s+(\w+):\s*(.*)$/.exec(line);
       inDeps = !!m && m[1] === 'dependencies' && !m[2];
       if (m?.[1] === 'version') cur.pkg.version = unquote(m[2]);
+      else if (m?.[1] === 'conditions') cur.pkg.platform = /\b(os|cpu|libc)=/.test(m[2]);
       else if (m?.[1] === 'resolution') {
         cur.resolution = unquote(m[2]);
         cur.pkg.name = /^(@?[^@]+)@/.exec(cur.resolution)?.[1] ?? '';
@@ -137,7 +139,7 @@ export function buildYarnGraph(text: string, rootDeps: Record<string, string>, f
   const pkgs = new Set(index.values());
   for (const p of pkgs) {
     const id = idOf(p);
-    if (!nodes.has(id)) nodes.set(id, { id, name: p.name, version: p.version, deps: [] });
+    if (!nodes.has(id)) nodes.set(id, { id, name: p.name, version: p.version, deps: [], ...(p.platform ? { platform: true } : {}) });
   }
   for (const p of pkgs) {
     const node = nodes.get(idOf(p))!;
@@ -168,7 +170,7 @@ export function buildNpmGraph(json: any, rootDeps: Record<string, string>, from 
     if (!key || p.link || !p.version || !key.includes('node_modules/')) continue;
     // an alias entry records the real package name; otherwise the name is the folder
     const name: string = typeof p.name === 'string' && p.name ? p.name : key.slice(key.lastIndexOf('node_modules/') + 'node_modules/'.length);
-    nodes.set(key, { id: key, name, version: p.version, deps: [] });
+    nodes.set(key, { id: key, name, version: p.version, deps: [], ...(Array.isArray(p.os) || Array.isArray(p.cpu) ? { platform: true } : {}) });
   }
   const resolve = (dep: string, from: string): string | undefined => {
     let p = from;
@@ -276,7 +278,8 @@ export function buildBunGraph(text: string, rootDeps: Record<string, string>, me
     const version = ident.slice(at + 1);
     // workspace members, file:, git and tarball entries are not registry packages
     if (at <= 0 || !/^\d/.test(version)) continue;
-    nodes.set(key, { id: key, name: ident.slice(0, at), version, deps: [] });
+    const meta = Array.isArray(entry) ? entry[2] : undefined;
+    nodes.set(key, { id: key, name: ident.slice(0, at), version, deps: [], ...(meta?.os || meta?.cpu ? { platform: true } : {}) });
   }
   const resolve = (dep: string, from: string): string | undefined => {
     const segs = from ? keySegments(from) : [];

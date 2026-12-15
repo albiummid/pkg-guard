@@ -28,11 +28,13 @@ class FixPlan(val updates: List<RangeUpdate>, val pins: List<PinParams>) {
         fun of(findings: List<Finding>): FixPlan {
             val updates = LinkedHashMap<Pair<String, String>, RangeUpdate>() // a package declared in two sections is updated in both
             val pins = LinkedHashMap<String, PinParams>()
+            // Duplicate versions Fixes (a bump or a Pin) fill only the slots no vulnerability Fix or Transitive Pin took
             for (f in findings) for (fx in f.fixes) {
-                if (fx.type == "setVersion" && f.kind == "vuln" && fx.range != null) {
+                val duplicate = f.kind == "duplicate"
+                if (fx.type == "setVersion" && (f.kind == "vuln" || (duplicate && (f.entry.section to f.entry.name) !in updates)) && fx.range != null) {
                     updates[f.entry.section to f.entry.name] = RangeUpdate(f.entry.name, fx.range.replace(OPERATOR, ""), f.entry.section)
                 }
-                if (fx.type == "addOverride" && f.kind == "transitive" && fx.name != null && fx.range != null && fx.section != null) {
+                if (fx.type == "addOverride" && (f.kind == "transitive" || (duplicate && fx.name != null && fx.name !in pins)) && fx.name != null && fx.range != null && fx.section != null) {
                     pins[fx.name] = PinParams(fx.section, fx.name, fx.range)
                 }
             }
@@ -66,7 +68,7 @@ object FixVulns {
         }
         val where = if (pinFile === file) file.name else pinFile.path
         val n = plan.updates.size + plan.pins.size
-        val ok = Messages.showOkCancelDialog(project, plan.describe(where), "Fix $n vulnerable ${if (n == 1) "package" else "packages"}?", "Fix", "Cancel", Messages.getWarningIcon())
+        val ok = Messages.showOkCancelDialog(project, plan.describe(where), "Apply $n ${if (n == 1) "fix" else "fixes"}?", "Fix", "Cancel", Messages.getWarningIcon())
         if (ok != Messages.OK) return
 
         if (plan.updates.isNotEmpty()) {
