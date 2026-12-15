@@ -1,0 +1,13 @@
+# Weekly update proposals for the GitHub Actions the workflows use, and for the JetBrains plugin's Gradle build.
+# The Gradle wrapper's own version is in platforms/jetbrains/gradle/wrapper/gradle-wrapper.properties.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: gradle
+    directory: /platforms/jetbrains
+    schedule:
+      interval: weekly
