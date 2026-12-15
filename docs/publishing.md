@@ -63,7 +63,9 @@ After every push to `master` whose CI run passes, `.github/workflows/next.yml` (
 
 The `next` build never reaches a store. It never runs for pull requests or for a failed CI run. Builds queue rather than cancel one another, so the assets are never replaced halfway through.
 
-Setup: the workflow uses the built-in `GITHUB_TOKEN` with `contents: write` on its publish job, so it needs no secret. The `next` tag is not covered by the `v*` tag ruleset.
+Setup: the workflow uses the built-in `GITHUB_TOKEN` with `contents: write` on its publish job, so it needs no secret. The `next` tag is not covered by the `v*` tag ruleset. One repo setting must allow it: Settings > Actions > General > Workflow permissions must be set to *Read and write permissions*, or the publish job cannot move the `next` tag or replace the release files.
+
+A tester on a release candidate (`-rc.N`) is not offered newer next builds: a next build is numbered from the last final release (`0.1.4-next.N` for `v0.1.3`), which sorts below `0.2.0-rc.1`.
 
 ## Re-publishing one registry
 If one registry failed, open Actions > Release > **Run workflow**, enter the existing tag (for example `v0.1.3`) and choose the target `marketplace`, `openvsx`, `jetbrains` or `all`. This publishes the files already attached to that tag's GitHub release (after checking them against its `SHA256SUMS.txt`) without building them again or creating another release; a tag without release files is built from scratch. Every registry rejects a version it already has, so this only helps for a registry the version never reached.

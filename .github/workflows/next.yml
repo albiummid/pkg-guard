@@ -114,7 +114,7 @@ jobs:
             gh release edit next --repo "${REPO}" --title "${title}" --notes-file release-notes.md --prerelease --latest=false
             gh release upload next --repo "${REPO}" --clobber release-assets/*
             # Remove assets left over from earlier builds (their file names carry an older version).
-            for name in $(gh release view next --repo "${REPO}" --json assets --jq '.assets[].name'); do
+            gh release view next --repo "${REPO}" --json assets --jq '.assets[].name' | while read -r name; do
               if [ ! -f "release-assets/${name}" ]; then
                 gh release delete-asset next "${name}" --repo "${REPO}" --yes
               fi
