@@ -19,6 +19,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # Lints the workflow files in .github/workflows. The binary is pinned and its archive is checked against the
+      # release's checksums file before it runs. Bump the version deliberately.
+      - name: Lint workflow files with actionlint
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+        run: |
+          base="https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}"
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --output "$archive" "${base}/${archive}"
+          curl --fail --silent --show-error --location --output checksums.txt "${base}/actionlint_${ACTIONLINT_VERSION}_checksums.txt"
+          grep " ${archive}\$" checksums.txt | sha256sum --check --strict -
+          tar -xzf "$archive" actionlint
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/actionlint" -color
       - uses: ./.github/actions/setup-node-deps
       - name: Versions in sync
         run: |
