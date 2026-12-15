@@ -63,7 +63,7 @@ After every push to `master` whose CI run passes, `.github/workflows/next.yml` (
 
 The `next` build never reaches a store. It never runs for pull requests or for a failed CI run. Builds queue rather than cancel one another, so the assets are never replaced halfway through.
 
-Setup: the workflow uses the built-in `GITHUB_TOKEN` with `contents: write` on its publish job, so it needs no secret. The `next` tag is not covered by the `v*` tag ruleset. One repo setting must allow it: Settings > Actions > General > Workflow permissions must be set to *Read and write permissions*, or the publish job cannot move the `next` tag or replace the release files.
+Setup: the publish job requests `contents: write` for its own `GITHUB_TOKEN` in the workflow file, so it needs no secret and no repo setting change. The `next` tag is not covered by the `v*` tag ruleset. If the first run fails with a 403 on the tag or release call, check Settings > Actions > General > Workflow permissions and any organization policy that caps the workflow token at read-only.
 
 A tester on a release candidate (`-rc.N`) is not offered newer next builds: a next build is numbered from the last final release (`0.1.4-next.N` for `v0.1.3`), which sorts below `0.2.0-rc.1`.
 
