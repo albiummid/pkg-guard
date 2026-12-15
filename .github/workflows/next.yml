@@ -1,0 +1,124 @@
+name: Next build
+
+# A rolling public prerelease named "next", rebuilt from every push to master whose CI run passed, so testers can always
+# download the newest build of both plugins from one link. Nothing here reaches a store. The next version is stamped into
+# the build only (version.yml and the platform manifests are not committed).
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master]
+
+# Builds queue instead of cancelling, so a publish is never interrupted halfway through replacing the assets.
+concurrency:
+  group: next-build
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the next build
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'master' }}
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      # Build the exact commit that passed CI, not whatever master points to by now.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-deps
+      - name: Stamp the next build version (not committed)
+        id: version
+        run: |
+          version="$(node scripts/cli.js next-version "${GITHUB_RUN_NUMBER}")"
+          node scripts/cli.js version "${version}"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+      - name: Build the VS Code extension
+        run: pnpm cli vscode package
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      # Read the cache master's CI keeps warm; never write one.
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+      - name: Build the JetBrains plugin
+        run: bash ./gradlew buildPlugin --no-daemon
+        working-directory: platforms/jetbrains
+      - uses: actions/upload-artifact@v7
+        with:
+          name: next-build
+          path: |
+            output/vscode/*.vsix
+            output/jetbrains/*.zip
+          if-no-files-found: error
+
+  publish:
+    name: Replace the next prerelease
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      VERSION: ${{ needs.build.outputs.version }}
+      CI_RUN_URL: ${{ github.event.workflow_run.html_url }}
+      BUILD_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: next-build
+          path: dist
+      - name: Collect the files and checksums
+        run: |
+          mkdir -p release-assets
+          find dist -type f \( -name '*.vsix' -o -name '*.zip' \) -exec cp {} release-assets/ \;
+          (cd release-assets && sha256sum * > SHA256SUMS.txt)
+          ls -l release-assets
+      - name: Move the next tag to the built commit
+        run: |
+          # The tag is a plain ref, so the rolling build can move it; release tags (v*) are protected separately.
+          if gh api "repos/${REPO}/git/ref/tags/next" > /dev/null 2>&1; then
+            gh api -X PATCH "repos/${REPO}/git/refs/tags/next" -f sha="${SHA}" -F force=true > /dev/null
+          else
+            gh api -X POST "repos/${REPO}/git/refs" -f ref=refs/tags/next -f sha="${SHA}" > /dev/null
+          fi
+      - name: Write the release description
+        run: |
+          cat > release-notes.md <<EOF
+          Rolling build of \`master\` for testing. It is replaced after every passing CI run on \`master\`, so it can change at any time. For a stable build, use the latest release.
+
+          - **Commit:** \`${SHA}\` ([view commit](${GITHUB_SERVER_URL}/${REPO}/commit/${SHA}))
+          - **Run:** [CI run](${CI_RUN_URL}) built by [Next build run](${BUILD_RUN_URL})
+          - **Version:** \`${VERSION}\`
+
+          ### Install
+
+          - **VS Code (and forks):** Extensions view, \`...\`, *Install from VSIX...*, then pick the \`.vsix\` file.
+          - **JetBrains IDEs:** Settings > Plugins > gear icon > *Install Plugin from Disk...*, then pick the \`.zip\` file. The plugin needs Node.js 24 or newer.
+
+          \`SHA256SUMS.txt\` lists the SHA-256 checksum of every file.
+          EOF
+      - name: Replace the prerelease's files
+        run: |
+          title="Pkg Guard next build ${VERSION}"
+          if gh release view next --repo "${REPO}" > /dev/null 2>&1; then
+            gh release edit next --repo "${REPO}" --title "${title}" --notes-file release-notes.md --prerelease --latest=false
+            gh release upload next --repo "${REPO}" --clobber release-assets/*
+            # Remove assets left over from earlier builds (their file names carry an older version).
+            for name in $(gh release view next --repo "${REPO}" --json assets --jq '.assets[].name'); do
+              if [ ! -f "release-assets/${name}" ]; then
+                gh release delete-asset next "${name}" --repo "${REPO}" --yes
+              fi
+            done
+          else
+            gh release create next --repo "${REPO}" --verify-tag --prerelease --latest=false --title "${title}" --notes-file release-notes.md release-assets/*
+          fi

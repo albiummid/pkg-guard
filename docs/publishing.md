@@ -56,6 +56,15 @@ pnpm cli release rc --push
 ```
 Cuts a candidate testers can try before a real release: a release version becomes the next minor's first candidate (`0.1.3` gives `0.2.0-rc.1`), and a candidate becomes the next one (`0.2.0-rc.1` gives `0.2.0-rc.2`). It commits, tags `v0.2.0-rc.1` and pushes like any release, but leaves `CHANGELOG.md` untouched, so Unreleased stays in place. The `-rc.N` tag only creates a GitHub prerelease (its files are attached; nothing reaches the stores). Its release notes are the Unreleased entries, or commit-generated notes when Unreleased is empty (if there are no commits since the previous tag either, the candidate is refused for lack of notes). To ship, run `release patch|minor|major` from the candidate: all three finish it as `0.2.0` and move Unreleased into the dated `0.2.0` section.
 
+### Next builds
+Testers can always get the newest `master` build from one fixed link: the `next` prerelease, https://github.com/albiummid/pkg-guard/releases/tag/next.
+
+After every push to `master` whose CI run passes, `.github/workflows/next.yml` (triggered by `workflow_run` on CI) builds both plugins from that exact commit and replaces the assets of the single `next` prerelease. Its version is the next patch after the newest final release tag plus the run number, for example `0.1.4-next.57` after `v0.1.3`; `pnpm cli next-version <run-number>` prints it, and release candidates are ignored. The version is stamped into the build only, so `version.yml` and the platform manifests stay as committed. The `next` tag is moved to the built commit, and the description names that commit and the runs.
+
+The `next` build never reaches a store. It never runs for pull requests or for a failed CI run. Builds queue rather than cancel one another, so the assets are never replaced halfway through.
+
+Setup: the workflow uses the built-in `GITHUB_TOKEN` with `contents: write` on its publish job, so it needs no secret. The `next` tag is not covered by the `v*` tag ruleset.
+
 ## Re-publishing one registry
 If one registry failed, open Actions > Release > **Run workflow**, enter the existing tag (for example `v0.1.3`) and choose the target `marketplace`, `openvsx`, `jetbrains` or `all`. This publishes the files already attached to that tag's GitHub release (after checking them against its `SHA256SUMS.txt`) without building them again or creating another release; a tag without release files is built from scratch. Every registry rejects a version it already has, so this only helps for a registry the version never reached.
 

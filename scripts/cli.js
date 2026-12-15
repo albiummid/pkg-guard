@@ -532,6 +532,34 @@ CHANGELOG.md unchanged. patch, minor or major from a candidate finishes it as x.
   return 0;
 }
 
+const releaseTagPattern = /^v(\d+)\.(\d+)\.(\d+)$/;
+
+/** The newest final release tag (v x.y.z). Candidates and other prerelease tags are ignored; undefined when there is none. */
+function lastReleaseTag() {
+  const tags = git('tag', '--list', 'v*').split('\n').filter((tag) => releaseTagPattern.test(tag));
+  const key = (tag) => releaseTagPattern.exec(tag).slice(1).map(Number);
+  tags.sort((a, b) => {
+    const [x, y] = [key(a), key(b)];
+    return (x[0] - y[0]) || (x[1] - y[1]) || (x[2] - y[2]);
+  });
+  return tags[tags.length - 1];
+}
+
+/** Version of a rolling next build: the patch after the last release tag plus -next.<run>, or 0.0.1 without a release. */
+function nextBuildVersion(lastTag, runNumber) {
+  if (!/^\d+$/.test(String(runNumber))) throw new Error(`Run number must be a whole number: ${runNumber}`);
+  if (lastTag !== undefined && !releaseTagPattern.test(lastTag)) throw new Error(`Not a release tag: ${lastTag}`);
+  const base = lastTag ? releaseTagPattern.exec(lastTag).slice(1).map(Number) : [0, 0, 0];
+  const next = lastTag ? `${base[0]}.${base[1]}.${base[2] + 1}` : '0.0.1';
+  return `${next}-next.${runNumber}`;
+}
+
+function printNextBuildVersion(args) {
+  if (!args[0]) throw new Error('Usage: pnpm cli next-version <run-number>');
+  console.log(nextBuildVersion(lastReleaseTag(), args[0]));
+  return 0;
+}
+
 async function interactive() {
   const p = require('@clack/prompts');
   p.intro('Pkg Guard repository tasks');
@@ -608,7 +636,7 @@ async function main() {
   const [command, ...args] = process.argv.slice(2);
   if (!command) { process.exitCode = await interactive(); return; }
   if (command === '--help' || command === '-h') {
-    console.log('Usage: pnpm cli [version|changelog|core|build|vscode|jetbrains|release] [arguments]\nRun without arguments to choose a task interactively.');
+    console.log('Usage: pnpm cli [version|changelog|core|build|vscode|jetbrains|release|next-version] [arguments]\nRun without arguments to choose a task interactively.');
     return;
   }
   const status = command === 'version' ? editVersionFiles(args)
@@ -617,7 +645,8 @@ async function main() {
         : command === 'build' ? runBuild(args)
         : command === 'vscode' ? runVscode(args)
         : command === 'jetbrains' ? runJetbrains(args)
-      : command === 'release' ? prepareRelease(args) : undefined;
+      : command === 'release' ? prepareRelease(args)
+        : command === 'next-version' ? printNextBuildVersion(args) : undefined;
   if (status === undefined) throw new Error(`Unknown task: ${command}`);
   process.exitCode = status;
 }
@@ -631,5 +660,5 @@ if (require.main === module) {
 
 module.exports = {
   bumpVersion, changelogProblems, editVersionFiles, formatReleaseNotes, isCandidate, manageChangelog,
-  notesToHtml, releaseNotesBody, parseChangelog, readVersionConfig, renderChangelog,
+  lastReleaseTag, nextBuildVersion, notesToHtml, releaseNotesBody, parseChangelog, readVersionConfig, renderChangelog,
 };
