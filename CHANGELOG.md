@@ -9,11 +9,10 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 ### Improved
 
 - A vulnerability with no fixed version is marked **no fix** in VS Code (sidebar, inline text and hover) and in JetBrains (tool window row), so it no longer looks like something one click can fix. Its message gives mitigation hints (replace the package or its parent, pin it to a version the advisory does not affect, or ignore the advisory) in place of an Update or Pin, and it keeps the level its severity gives (see `docs/adr/0001-level-for-unfixed-findings.md`).
+
 ### Added
 
 - Ignoring a vulnerability or a package's update suggestions asks for an optional reason and a snooze (7, 30 or 90 days, or until removed). The result is a Suppression: it hides its Finding until it expires, then the Finding returns on the next scan. VS Code and JetBrains both show a Suppressions section that lists each Suppression with its reason and expiry, and can stop ignoring one. The existing `ignoredAdvisories` and `ignoredPackages` settings keep working and never expire.
-### Added
-
 - A **Duplicate versions** Finding shows when the lockfile installs a package in two or more versions (for example lodash 4.17.21 and 3.10.1), on each direct dependency that pulls one in, with one line per package. It names every installed version and the ones that dependency reaches, calls out vulnerable copies at the worst of their Severities, and offers a Pin to one version when all versions are caret-compatible (or a range bump on the line of a package the project declares). Platform binaries and alias roots are not counted (yarn classic lockfiles carry no os/cpu, so platform binaries there are not excluded). A package installed in several versions only because duplicated parents each pull it is not reported, unless the project declares it directly (VS Code and JetBrains).
 
 ### Fixed
