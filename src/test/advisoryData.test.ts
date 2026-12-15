@@ -67,6 +67,31 @@ test('F6: a fix in a later affected entry still counts, because entries describe
   assert.equal(fixedFor(affected, 'p', '1.5.0'), '2.0.0');
 });
 
+test('F6: a closed interval followed by an open one in the same range (OSV GO-2026-7067) is open from its introduced version', () => {
+  // trimmed from OSV GO-2026-7067 (github.com/docker/docker), fetched 2026-12-15
+  const affected = [{ package: { name: 'github.com/docker/docker', ecosystem: 'Go' }, ranges: [{ type: 'SEMVER', events: [
+    { introduced: '0' }, { fixed: '25.0.19-0.20260930191804-250d0dd1b699+incompatible' }, { introduced: '26.0.0-rc1+incompatible' },
+  ] }] }];
+  assert.equal(fixedFor(affected, 'github.com/docker/docker', '25.0.0+incompatible'), '25.0.19-0.20260930191804-250d0dd1b699+incompatible');
+  assert.equal(fixedFor(affected, 'github.com/docker/docker', '26.1.0+incompatible'), undefined);
+  assert.equal(isAffected(affected, 'github.com/docker/docker', '26.1.0+incompatible'), true);
+  assert.equal(isAffected(affected, 'github.com/docker/docker', '25.0.19-0.20260930191804-250d0dd1b699+incompatible'), false);
+});
+
+test('F6: PyPI pre-release events (OSV PYSEC-2026-4035, django) do not open the range for lower versions', () => {
+  // trimmed from OSV PYSEC-2026-4035 (django), fetched 2026-12-15: "6.0a1" used to compare equal to every version
+  const affected = affectedOf(semver({ introduced: '0' }, { fixed: '5.2.17' }, { introduced: '6.0a1' }, { fixed: '6.0.8' }));
+  const pypi = [{ package: { name: 'django', ecosystem: 'PyPI' }, ranges: [{ type: 'ECOSYSTEM', events: [
+    { introduced: '0' }, { fixed: '5.2.17' }, { introduced: '6.0a1' }, { fixed: '6.0.8' },
+  ] }] }];
+  assert.equal(isAffected(pypi, 'django', '5.2.17'), false);
+  assert.equal(isAffected(pypi, 'django', '5.2.16'), true);
+  assert.equal(fixedFor(pypi, 'django', '1.0.1'), '5.2.17');
+  assert.equal(isAffected(pypi, 'django', '6.0a1'), true);
+  assert.equal(isAffected(pypi, 'django', '6.0.8'), false);
+  assert.equal(isAffected(affected, 'p', '5.2.17'), false);
+});
+
 // ---------------------------------------------------------------- F7: advisory details expire like the ids
 
 test('F7: advisory details older than 6 h are fetched again', async () => {

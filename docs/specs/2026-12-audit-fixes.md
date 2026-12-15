@@ -94,7 +94,7 @@ The fixes ship as six PRs, in this order. Phases 1 and 2 must merge before a rel
 - **Test:** a transitive `x@1.4.0` that is fixed only in `2.0.0` → no `addOverride` fix, and the note is present.
 
 ### F19: Transitive Pin title overcounts advisories
-- **R3.3:** "fixes N advisories" counts only the advisories with a `fixedIn` that `^need` satisfies. This matches the direct path at `findings.ts:91`.
+- **R3.3:** "fixes N advisories" counts only the advisories with a `fixedIn` that the pinned version fixes, that is `compare(need, fixedIn) >= 0` (the pinned version `need` fixes every advisory with `fixedIn <= need`). This matches the direct path at `findings.ts:91`. (Erratum: the earlier wording said "that `^need` satisfies", which was wrong; the implementation never tested a range.)
 - **Test:** two advisories where only one has `fixedIn` → the title says "fixes 1 advisory".
 
 ### F13: Synthesized root nodes overwrite lockfile nodes (yarn/pnpm)
@@ -183,4 +183,14 @@ The fixes ship as six PRs, in this order. Phases 1 and 2 must merge before a rel
 
 1. **F9:** should "show major updates" still offer versions above `latest` (for example a `next` major that has gone stable but isn't tagged `latest`)? The spec's default is no.
 2. **F14:** should vulnerabilities on a floor version be on by default, or controlled by a setting?
-3. **F6:** this needs checking against real OSV data before changing (see the "Check first" note in R4.1).
+3. **F6:** this needs checking against real OSV data before changing (see the "Check first" note in R4.1). Answered in the F6 evidence note below.
+
+## F6 evidence (OSV records, checked 2026-12-15)
+
+Records fetched with `curl -s https://api.osv.dev/v1/vulns/<ID>` and `POST /v1/query` (only package names and advisory ids were sent). The matcher was `rangeMatch` from `src/sources/osv.ts`, bundled with esbuild for a throwaway check.
+
+- **Multiple ranges in one `affected` entry:** none found. I scanned about 60 packages (npm: minimist, semver, ws, tar, braces, express, axios, node-forge, lodash, qs, jsonwebtoken, next, handlebars, undici, vite, webpack, dompurify, jquery and others; PyPI: django, pillow, jinja2, requests, urllib3, werkzeug, flask, cryptography and others; Go; Maven; RubyGems; crates.io) and 1,477 entries that have an explicit `versions` list. No entry has two SEMVER/ECOSYSTEM ranges. The multi-range entries that do exist pair one GIT range (commit-hash fixes, which the matcher skips) with one ECOSYSTEM/SEMVER range, for example PYSEC-2025-61 (pillow) and PYSEC-2013-19 (django). So the union change is not exercised by any real record I could find.
+- **Union semantics are supported by the spec:** the OSV schema (ossf.github.io/osv-schema) says a version "is considered affected if it lies within any one of the ranges or is listed in the versions list", and that versions above `last_affected` are unaffected. The current `rangeMatch` follows this: a fix is reported only when every covering range closes the version, and the highest such fix is used. No change to R4.1's intent beyond what the code already does.
+- **Within one range, closed then open (GO-2026-7067, github.com/docker/docker, `SEMVER` events `[introduced 0, fixed 25.0.19-0.20260930191804-250d0dd1b699+incompatible, introduced 26.0.0-rc1+incompatible]`):** the matcher gives the fix for 25.0.0+incompatible and no fix for 26.1.0+incompatible, which is correct. Regression test added: "a closed interval followed by an open one in the same range".
+- **Bug found and fixed (PYSEC-2026-4035, django, `ECOSYSTEM` events `[0, fixed 5.2.17, introduced 6.0a1, fixed 6.0.8]`):** PEP 440 pre-releases such as `6.0a1` do not parse as semver, and an unparseable string compares equal to everything. So `introduced: 6.0a1` opened the range for every version, and `5.2.17` (a fixed version) was reported as affected. Across all real entries, 395 (version, fixedIn) pairs were wrong, all PyPI. Fix: `ordered()` in `osv.ts` rewrites `N(.N)*(a|b|rc)N` to semver pre-release form (`6.0-a.1`) before comparing. After the fix, all 65,712 versions in the real `versions` lists are matched, and no reported fix is still affected by its entry. Regression test added: "PyPI pre-release events (OSV PYSEC-2026-4035, django)".
+- **Limit:** this is a narrow shim for a/b/rc pre-releases. Other PEP 440 forms (`.post`, `.dev`) are still unparsed. The schema says ECOSYSTEM versions are uninterpreted strings, so a full ordering per ecosystem would be a separate change.

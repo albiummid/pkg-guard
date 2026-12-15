@@ -78,6 +78,14 @@ export function severityOf(d: any): Severity {
 const eventVersion = (ev: any): string | undefined => ev.introduced ?? ev.fixed ?? ev.last_affected;
 
 /**
+ * PyPI (ECOSYSTEM) pre-releases such as "6.0a1" or "1.9rc2" do not parse as semver, and an unparseable string compares equal to
+ * everything, so an "introduced": "6.0a1" event opened its range for every version. Rewrite them into semver pre-release form
+ * ("6.0-a.1") so they order before the release. Seen in PYSEC-2026-4035 (django), where 5.2.17 was reported as affected.
+ */
+const ordered = (v: string): string => v.replace(/^(\d+(?:\.\d+)*)(a|b|rc)(\d+)$/i, '$1-$2.$3');
+const cmp = (a: string, b: string): number => compare(ordered(a), ordered(b));
+
+/**
  * Where `version` of `name` falls in the SEMVER / ECOSYSTEM ranges of an OSV `affected` list (the explicit `versions` lists are not
  * looked at). `inRange` when a range covers it; `fixed` is the version that closes every interval of the same `affected` entry
  * that covers it (none when one of them is open or closed by "last_affected").
@@ -98,23 +106,23 @@ function rangeMatch(affected: any[] | undefined, name: string, version: string):
     for (const r of a.ranges ?? []) {
       if (r.type !== 'SEMVER' && r.type !== 'ECOSYSTEM') continue;
       // the evaluation in the OSV schema: walk the events in version order, opening at "introduced", closing at "fixed" or after "last_affected"
-      const events = (r.events ?? []).filter((ev: any) => eventVersion(ev) !== undefined).sort((x: any, y: any) => compare(eventVersion(x)!, eventVersion(y)!));
+      const events = (r.events ?? []).filter((ev: any) => eventVersion(ev) !== undefined).sort((x: any, y: any) => cmp(eventVersion(x)!, eventVersion(y)!));
       let hit = false;
       for (const ev of events) {
         if (ev.introduced !== undefined) {
-          if (ev.introduced === '0' || compare(version, ev.introduced) >= 0) hit = true;
+          if (ev.introduced === '0' || cmp(version, ev.introduced) >= 0) hit = true;
         } else if (ev.fixed !== undefined) {
-          if (compare(version, ev.fixed) >= 0) hit = false;
-        } else if (compare(version, ev.last_affected) > 0) {
+          if (cmp(version, ev.fixed) >= 0) hit = false;
+        } else if (cmp(version, ev.last_affected) > 0) {
           hit = false;
         }
       }
       if (!hit) continue;
       covered = true;
       // the first closing event after the version's introducing one
-      const close = events.find((ev: any) => ev.introduced === undefined && (ev.fixed !== undefined ? compare(version, ev.fixed) < 0 : compare(version, ev.last_affected) <= 0));
+      const close = events.find((ev: any) => ev.introduced === undefined && (ev.fixed !== undefined ? cmp(version, ev.fixed) < 0 : cmp(version, ev.last_affected) <= 0));
       if (close?.fixed === undefined) open = true;
-      else if (!entryFixed || compare(close.fixed, entryFixed) > 0) entryFixed = close.fixed;
+      else if (!entryFixed || cmp(close.fixed, entryFixed) > 0) entryFixed = close.fixed;
     }
     if (!covered) continue;
     inRange = true;
