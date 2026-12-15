@@ -38,7 +38,7 @@ _Avoid_: Indirect vulnerability, nested vulnerability
 
 **Unfixed**:
 A Vulnerability or Transitive vulnerability Finding whose Advisories name no fixed version. It offers no Update or Pin, only Suppression, and shows Mitigation hints. Its Level still comes from the Severity ([ADR-0001](docs/adr/0001-level-for-unfixed-findings.md)).
-_Avoid_: Unfixable, no-fix, wontfix
+_Avoid_: Unfixable, unpatched, wontfix
 
 ### Findings
 

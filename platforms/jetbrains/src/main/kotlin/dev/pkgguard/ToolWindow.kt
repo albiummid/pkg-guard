@@ -306,8 +306,9 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
                         if (parts.isNotEmpty()) append("  → " + parts.joinToString(" · "), SimpleTextAttributes.GRAY_ITALIC_ATTRIBUTES)
                     }
                     if (findings.any { it.kind == "vuln" || it.kind == "transitive" }) {
-                        // an Unfixed Finding has no Update or Pin to offer, so the row says so instead of implying one
-                        val unfixed = findings.any { (it.kind == "vuln" || it.kind == "transitive") && it.unfixed == true }
+                        // the row says "no fix" only when every vulnerability on it is unfixed; a fixable one still offers an Update or Pin
+                        val vulns = findings.filter { it.kind == "vuln" || it.kind == "transitive" }
+                        val unfixed = vulns.all { it.unfixed == true }
                         append(if (unfixed) "  ⚠ vulnerable, no fix" else "  ⚠ vulnerable", SimpleTextAttributes.ERROR_ATTRIBUTES)
                     }
                     if (findings.any { it.kind == "deprecated" }) append("  deprecated", SimpleTextAttributes.GRAYED_ATTRIBUTES)

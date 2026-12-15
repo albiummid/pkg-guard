@@ -33,6 +33,12 @@ function mitigation(options: Array<string | undefined>): string {
   return `Mitigate by ${[...steps, 'ignoring the advisory if it does not affect this project'].join(', or ')}`;
 }
 
+/** In a Finding that names a fixed version, the advisories it cannot fix are counted, so the message does not imply they are fixed. */
+function noFixNote(vs: Vuln[]): string {
+  const n = vs.filter((v) => !v.fixedIn).length;
+  return n ? ` ${n} ${n === 1 ? 'advisory has' : 'advisories have'} no fixed version.` : '';
+}
+
 function maxFixed(vs: Vuln[]): string | undefined {
   let m: string | undefined;
   for (const v of vs) if (v.fixedIn && (!m || gt(v.fixedIn, m))) m = v.fixedIn;
@@ -111,7 +117,7 @@ export function buildFindings(r: ScanResult, s: Settings): Finding[] {
         code: worst.id,
         url: worst.url,
         message: (guessed ? `${guessedLead(e.name, e.range, installed, direct)}: ${count}` :`${e.name}@${installed ?? '?'} has ${count}`) + ` (${breakdown(direct)})` +
-          (need ? `. Fixed in ${need}.` : `. No fixed version known. ${mitigation([`replacing ${e.name} with another package`])}.`) + '\n' + advisoryLines(direct),
+          (need ? `. Fixed in ${need}.${noFixNote(direct)}` : `. No fixed version known. ${mitigation([`replacing ${e.name} with another package`])}.`) + '\n' + advisoryLines(direct),
         inline: (target ? `⚠ ${direct.length} vuln${direct.length === 1 ? '' : 's'} → ${prefix + target}` : `⚠ ${direct.length} vuln${direct.length === 1 ? '' : 's'}${need ? '' : ' · no fix'}`) + (guessed ? ' (range floor)' : ''),
         fixes,
         unfixed: !need,
@@ -159,7 +165,7 @@ export function buildFindings(r: ScanResult, s: Settings): Finding[] {
         message: `Transitive: ${worst.pkg}@${worst.version || '?'} (via ${p.join(' › ')}) has ${vs.length} known ${vs.length === 1 ? 'vulnerability' : 'vulnerabilities'} (${breakdown(vs)})` +
           (!need
             ? `. No fixed version known. ${mitigation([declared ? undefined : `pinning ${worst.pkg} to a version the advisory does not affect`, `replacing ${p[0]}`])}.`
-            : !newMajor ? `. Fixed in ${need}.` : `. Pin not offered: fixed only in ${need} (a new major); upgrade the parent ${p[0]}.`) + '\n' + advisoryLines(vs),
+            : (!newMajor ? `. Fixed in ${need}.` : `. Pin not offered: fixed only in ${need} (a new major); upgrade the parent ${p[0]}.`) + noFixNote(vs)) + '\n' + advisoryLines(vs),
         inline: `⚠ ${worst.pkg} ${vs.length} vuln${vs.length === 1 ? '' : 's'}${pinnable ? ` → ^${need}` : need ? '' : ' · no fix'}`,
         fixes,
         unfixed: !need,

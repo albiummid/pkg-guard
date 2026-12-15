@@ -63,14 +63,23 @@ test('an unfixed vulnerability keeps the level its Severity gives', () => {
   assert.equal(vulnFinding(direct([{ root: 'p', path: ['p'], vuln: V('p', '1.0.0', { severity: 'low' }) }])).level, 'info');
 });
 
-test('a Finding with one fixable and one unfixable advisory names the fix and is not marked unfixed', () => {
-  // the Finding has a fixed version to name, so it is not Unfixed (a known gap: the unfixable advisory is not called out)
+test('a Finding with one fixable and one unfixable advisory names the fix, counts the unfixable one and is not marked unfixed', () => {
   const f = vulnFinding(direct([
     { root: 'p', path: ['p'], vuln: V('p', '1.0.0', { id: 'A', fixedIn: '1.1.0' }) },
     { root: 'p', path: ['p'], vuln: V('p', '1.0.0', { id: 'B' }) },
   ]));
   assert.notEqual(f.unfixed, true);
   assert.equal(f.fixes[0].type, 'setVersion');
+  assert.match(f.message, /Fixed in 1\.1\.0\. 1 advisory has no fixed version\./);
+});
+
+test('a transitive Finding with one fixable and one unfixable advisory counts the unfixable one', () => {
+  const f = transitiveFinding(transitive({ qs: ['6.0.0'] }, [
+    { root: 'express', path: ['express', 'qs'], vuln: V('qs', '6.0.0', { id: 'A', fixedIn: '6.0.4' }) },
+    { root: 'express', path: ['express', 'qs'], vuln: V('qs', '6.0.0', { id: 'B' }) },
+  ]));
+  assert.notEqual(f.unfixed, true);
+  assert.match(f.message, /Fixed in 6\.0\.4\. 1 advisory has no fixed version\./);
 });
 
 test('a transitive vulnerability with no fixed version is unfixed, offers no Pin and names the parent to replace', () => {

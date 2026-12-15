@@ -24,16 +24,15 @@ has to be decided one way or the other.
   gives Mitigation hints in place of an Update or Pin.
 - An Unfixed Finding offers no Update and no Pin. Its only Fix is the Suppression of each Advisory. The Mitigation hints (replace
   the package or its parent, pin it to a version the Advisory does not affect, or ignore the Advisory) are text, not Fixes.
-- A Finding with one fixable and one unfixable Advisory is not Unfixed: it names the fixed version it has. The Finding is not
-  split per Advisory.
+- A Finding with one fixable and one unfixable Advisory is not Unfixed: it names the fixed version it has, and its message adds
+  a line counting the advisories with no fixed version ("1 advisory has no fixed version."). The Finding is not split per
+  Advisory, and its Level is still the worst Severity.
 
 ## Consequences
 
 - Needs attention ordering, the Problems severity and the status counts do not change for an Unfixed Finding. A user who
   filters by Level still sees every critical Advisory.
 - An Unfixed Finding looks different from a fixable one of the same Level, so it is not mistaken for something one click fixes.
-- The mixed case above can still hide an unfixable Advisory behind a fixable one's message. Fixing that needs a per-Advisory
-  message, which is not in scope for this decision.
 
 ## Alternatives considered
 

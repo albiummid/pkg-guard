@@ -228,8 +228,13 @@ export class PackagesTree implements vscode.TreeDataProvider<Node>, vscode.Dispo
     const hints = mine.map((f) => f.inline).join('  ');
     it.description = hints ? `${shown}   ${hints}` : shown;
     const lvl = level(mine);
+    // a row whose vulnerabilities all have no fix gets a slashed icon, so it does not read as something one click fixes
+    const vulns = mine.filter((f) => f.kind === 'vuln' || f.kind === 'transitive');
+    const unfixed = vulns.length > 0 && vulns.every((f) => f.unfixed);
     it.iconPath =
-      lvl === 'error' ? new vscode.ThemeIcon('error', new vscode.ThemeColor('problemsErrorIcon.foreground'))
+      unfixed && lvl === 'error' ? new vscode.ThemeIcon('circle-slash', new vscode.ThemeColor('problemsErrorIcon.foreground'))
+      : unfixed && lvl === 'warning' ? new vscode.ThemeIcon('circle-slash', new vscode.ThemeColor('problemsWarningIcon.foreground'))
+      : lvl === 'error' ? new vscode.ThemeIcon('error', new vscode.ThemeColor('problemsErrorIcon.foreground'))
       : lvl === 'warning' ? new vscode.ThemeIcon('warning', new vscode.ThemeColor('problemsWarningIcon.foreground'))
       : lvl === 'info' ? new vscode.ThemeIcon('arrow-circle-up', new vscode.ThemeColor('problemsInfoIcon.foreground'))
       : new vscode.ThemeIcon('package');
