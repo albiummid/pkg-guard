@@ -4,6 +4,7 @@ import * as vscode from 'vscode';
 import { buildFindings } from '@core/analysis/findings';
 import { Finding, ScanResult, Settings, Suppression } from '@core/types';
 import { scan } from '@core/analysis/scan';
+import { effectiveSettings } from '@core/analysis/policy';
 import { NpmrcScope, npmrcScopeFor } from '@core/sources/npmrc';
 import { createScanLedger, pruneMissing } from '@core/analysis/scanLedger';
 
@@ -90,8 +91,10 @@ export function scanUri(uri: vscode.Uri): Promise<State | undefined> {
     const seq = beginScan(key);
     try {
       const { text, version } = await readTextAsync(uri);
-      const result = await scan(text, uri.fsPath, s);
-      const st: State = { version, result, findings: buildFindings(result, s) };
+      const eff = await effectiveSettings(s, uri.fsPath);
+      const result = await scan(text, uri.fsPath, eff.settings);
+      result.notes.push(...eff.notes);
+      const st: State = { version, result, findings: buildFindings(result, eff.settings) };
       if (!commitScan(key, seq, st)) return states.get(key); // a newer scan of the same file already stored its result
       failures.delete(key);
       for (const n of result.notes) output.appendLine(`[${uri.fsPath}] ${n}`);

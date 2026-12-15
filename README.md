@@ -18,6 +18,25 @@ Vulnerability warnings and update suggestions right inside your `package.json`, 
 
 Private registries: versions are looked up on the registry a package's scope maps to in `.npmrc` (`@scope:registry=`), and `registry=` replaces the default when the registry setting is left at the public npm registry. Credentials (`//host/path/:_authToken`, `:_auth`, `:username` with `:_password`, with `${VAR}` expansion) come from your user `.npmrc` (or `NPM_CONFIG_USERCONFIG`) and from `.npmrc` files in the project folder and its parents, are sent only to the registry whose key they match and never to OSV.dev, and a scoped package is never retried on the public registry. In an untrusted VS Code workspace the project `.npmrc` is ignored. Not supported: global `_auth` without a host key, client certificates, proxies and `npmrc` settings from `package.json`. The JetBrains plugin reads the user `.npmrc` only.
 
+## Policy file
+
+Commit a `pkg-guard.json` next to the `package.json` it covers, and the editors and CI read the same rules:
+
+```json
+{
+  "minSeverity": "moderate",
+  "suppressions": [
+    { "kind": "advisory", "id": "GHSA-xxxx-xxxx-xxxx", "reason": "Only reached from the test suite", "expires": "2027-06-30" },
+    { "kind": "package", "id": "left-pad", "reason": "Pinned on purpose until the migration" }
+  ]
+}
+```
+
+- `minSeverity` (optional): `low`, `moderate`, `high` or `critical`. When set, it replaces the host's minimum Severity.
+- `suppressions` (optional): each entry has `kind` (`advisory` to hide an Advisory by id, or `package` to hide a package's update suggestions and Duplicate versions), `id` (the Advisory id or the package name), and optional `reason` and `expires` (an ISO 8601 date or instant; after it the Finding returns). Suppressions from the file add to the ones in your editor settings; each keeps its own expiry.
+
+Any other key, a wrong type, or a date that is not ISO 8601 makes the whole file invalid: none of its rules apply and the scan shows a note with the reason. Host settings still apply. See [ADR-0002](docs/adr/0002-policy-file-precedence.md) for the precedence.
+
 ## Install
 
 | IDE | Package | Guide |

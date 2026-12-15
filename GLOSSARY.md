@@ -97,8 +97,14 @@ Advice in the message of an Unfixed Finding on what to do without a fixed versio
 _Avoid_: Workaround, suggestion
 
 **Suppression**:
-A hidden Finding that leaves the dependency unchanged: either an Advisory ignored by id (any alias matches), or a package whose update suggestions and Duplicate versions Findings are skipped. Stored in host settings with an optional **reason** (why it is ignored) and an optional **expiry** (the snooze; once it passes, the Suppression no longer applies and its Finding returns). The legacy `ignoredAdvisories` / `ignoredPackages` lists are Suppressions without a reason or expiry. Leaves the vulnerable version in place.
+A hidden Finding that leaves the dependency unchanged: either an Advisory ignored by id (any alias matches), or a package whose update suggestions and Duplicate versions Findings are skipped. Stored in host settings, or in the Policy file, with an optional **reason** (why it is ignored) and an optional **expiry** (the snooze; once it passes, the Suppression no longer applies and its Finding returns). The legacy `ignoredAdvisories` / `ignoredPackages` lists are Suppressions without a reason or expiry. Leaves the vulnerable version in place.
 _Avoid_: Ignore fix, dismissal, snooze (as a separate concept: a snooze is only the expiry of a Suppression)
+
+### Policy
+
+**Policy file**:
+The committed `pkg-guard.json` in the folder of the scanned `package.json`, shared by the editors and CI. Holds the minimum Severity and Suppressions. Where it sets the minimum Severity it overrides the host's; its Suppressions add to the host's ([ADR-0002](docs/adr/0002-policy-file-precedence.md)).
+_Avoid_: Config, config file, team settings, rc file
 
 ### Compatibility
 
