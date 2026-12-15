@@ -1,7 +1,7 @@
 import { pickAtLeast, suggest } from '../sources/registry';
 import { SKIP_RANGE } from './scan';
 import { satisfies } from '../versions/satisfies';
-import { baseVersion, compare, crossesMajor, diffKind, gt, isTagRange, major, prefixOf } from '../versions/semver';
+import { baseVersion, compare, crossesMajor, diffKind, gt, isTagRange, major, parse, prefixOf } from '../versions/semver';
 import { DuplicateGroup, Hit, SEVERITY_RANK, Severity, Vuln } from '../types/index';
 import { DepEntry, Finding, Fix, ScanResult, Settings } from '../types';
 
@@ -51,36 +51,92 @@ function guessedLead(name: string, range: string, installed: string | undefined,
   return `${name} may be vulnerable (version guessed from ${range}${list ? `, which allows affected ${list}` : ''})`;
 }
 
+/** The series a caret range (`^x`) accepts: 1.x, 0.4.x, or exactly 0.0.x. A prerelease belongs to its release. */
+function caretSeries(v: string): string | null {
+  const p = parse(v);
+  if (!p) return null;
+  return p.major > 0 ? `${p.major}` : p.minor > 0 ? `0.${p.minor}` : `0.0.${p.patch}`;
+}
+
+/** The highest release of some versions (no prerelease tag), or the highest of them all when every one is a prerelease. */
+function highestRelease(vs: string[]): string {
+  const releases = vs.filter((v) => !parse(v)?.pre);
+  return (releases.length ? releases : vs).reduce((a, b) => (compare(b, a) > 0 ? b : a));
+}
+
+/** One Duplicate versions part for a direct dependency line: a package installed in several versions that this dependency reaches. */
+interface DuplicatePart {
+  message: string;
+  level: Finding['level'];
+  inline: string;
+  fixes: Fix[];
+}
+
+const LEVEL_RANK: Record<Finding['level'], number> = { info: 0, warning: 1, error: 2 };
+
 /**
- * A Duplicate versions Finding on a direct dependency that pulls in copies of a package installed more than once. Vulnerable copies
- * it reaches are named. A Pin to the highest copy dedupes them, when every copy shares its major and the project does not declare
- * the package itself (npm refuses an override that disagrees with a direct dependency).
+ * The part of a Duplicate versions Finding for one package. Vulnerable copies this dependency reaches are named, and the level is the
+ * worst of them (info when none is vulnerable). A dedupe offers a Pin to one version, when every copy is caret-compatible with the
+ * highest release and the project does not declare the package. A package the project declares itself gets a range bump on its own
+ * line instead, when that line is the one this Finding is on.
  */
-function duplicateFinding(e: DepEntry, d: DuplicateGroup, host: DuplicateGroup['hosts'][number], r: ScanResult, hits: Hit[]): Finding {
+function duplicatePart(e: DepEntry, d: DuplicateGroup, host: DuplicateGroup['hosts'][number], r: ScanResult, hits: Hit[]): DuplicatePart {
   const total = d.versions.length;
-  const pulled = [...new Set(host.versions)].sort(compare);
-  const vulnerable = pulled.filter((v) => hits.some((h) => h.vuln.pkg === d.name && h.vuln.version === v));
+  const pulled = host.versions;
+  const vulnHits = hits.filter((h) => h.vuln.pkg === d.name && pulled.includes(h.vuln.version));
+  const vulnerable = pulled.filter((v) => vulnHits.some((h) => h.vuln.version === v));
   const vulnText = vulnerable.map((v) => {
-    const n = new Set(hits.filter((h) => h.vuln.pkg === d.name && h.vuln.version === v).map((h) => h.vuln.id)).size;
+    const n = new Set(vulnHits.filter((h) => h.vuln.version === v).map((h) => h.vuln.id)).size;
     return `${d.name}@${v} (${n} known ${n === 1 ? 'vulnerability' : 'vulnerabilities'})`;
   });
-  const max = d.versions[d.versions.length - 1];
-  const declared = r.entries.some((x) => x.name === d.name) || !!r.rootDeclared?.has(d.name);
-  const sameMajor = d.versions.every((v) => major(v) === major(max));
-  const pinnable = sameMajor && !declared;
-  const reason = declared ? 'the project declares it directly' : 'its copies span more than one major';
+  const level: Finding['level'] = vulnHits.length ? diagLevel(top(vulnHits.map((h) => h.vuln)).severity) : 'info';
+
+  const max = highestRelease(d.versions);
+  const declaredHere = r.entries.some((x) => x.name === d.name);
+  const base = baseVersion(e.range);
+  const fixes: Fix[] = [];
+  let reason = '';
+  if (d.versions.some((v) => caretSeries(v) !== caretSeries(max))) {
+    reason = `its copies are not caret-compatible (${[...new Set(d.versions)].join(', ')})`;
+  } else if (!declaredHere && !r.rootDeclared?.has(d.name)) {
+    fixes.push({
+      type: 'addOverride',
+      section: r.pm.overrideSection,
+      name: d.name,
+      range: `^${max}`,
+      title: `Pin ${d.name} to ^${max} via ${r.pm.overrideSection} (one version for ${total} copies)`,
+    });
+  } else if (e.name === d.name && declaredHere && !SKIP_RANGE.test(e.range) && !isTagRange(e.range) && base && gt(max, base)) {
+    const range = prefixOf(e.range) + max;
+    fixes.push({ type: 'setVersion', range, title: `Update ${d.name} to ${range} (the highest copy; copies that accept it merge on install)` });
+  } else if (declaredHere && e.name !== d.name) {
+    reason = `${d.name} is declared directly; its range is changed on its own line`;
+  } else if (r.rootDeclared?.has(d.name) && !declaredHere) {
+    reason = 'the workspace root declares it';
+  } else {
+    reason = 'the declared range already names the highest copy';
+  }
+  return {
+    message:
+      `${d.name} is installed in ${total} versions (${d.versions.join(', ')}); ${e.name} pulls in ${pulled.join(', ')}.` +
+      (vulnText.length ? ` Vulnerable: ${vulnText.join(', ')}.` : '') +
+      (fixes.length ? '' : ` No fix offered: ${reason}.`),
+    level,
+    inline: `${d.name} ×${total}` + (vulnerable.length ? ` (${vulnerable.length} vulnerable)` : ''),
+    fixes,
+  };
+}
+
+/** One Duplicate versions Finding per dependency line, grouping every package of the kind on it (see GLOSSARY, Finding). */
+function duplicateFinding(e: DepEntry, parts: DuplicatePart[]): Finding {
+  const level = parts.reduce<Finding['level']>((a, p) => (LEVEL_RANK[p.level] > LEVEL_RANK[a] ? p.level : a), 'info');
   return {
     kind: 'duplicate',
     entry: e,
-    level: vulnerable.length ? 'warning' : 'info',
-    message:
-      `${d.name} is installed ${total} times (${[...new Set(d.versions)].join(', ')}); ${e.name} pulls in ${pulled.join(', ')}.` +
-      (vulnText.length ? ` Vulnerable: ${vulnText.join(', ')}.` : '') +
-      (pinnable ? '' : ` No Pin offered: ${reason}.`),
-    inline: `⧉ ${total} copies` + (vulnerable.length ? `, ${vulnerable.length} vulnerable` : ''),
-    fixes: pinnable
-      ? [{ type: 'addOverride', section: r.pm.overrideSection, name: d.name, range: `^${max}`, title: `Pin ${d.name} to ^${max} via ${r.pm.overrideSection} (one version for ${total} copies)` }]
-      : [],
+    level,
+    message: parts.map((p) => p.message).join('\n'),
+    inline: '⧉ ' + parts.map((p) => p.inline).join(' · '),
+    fixes: parts.flatMap((p) => p.fixes),
   };
 }
 
@@ -187,10 +243,11 @@ export function buildFindings(r: ScanResult, s: Settings): Finding[] {
     }
 
     // --- the same package installed more than once, reached through this dependency
-    for (const d of r.duplicates ?? []) {
+    const dupParts = (r.duplicates ?? []).flatMap((d) => {
       const host = d.hosts.find((x) => x.name === e.name);
-      if (host) out.push(duplicateFinding(e, d, host, r, hits));
-    }
+      return host ? [duplicatePart(e, d, host, r, hits)] : [];
+    });
+    if (dupParts.length) out.push(duplicateFinding(e, dupParts));
 
     // --- node_modules / lockfile out of step with the declared range
     if (s.checkSync && !s.ignoredPackages.includes(e.name) && !SKIP_RANGE.test(e.range) && !isTagRange(e.range)) {

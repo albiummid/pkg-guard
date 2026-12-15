@@ -1,4 +1,4 @@
-// Behaviour tests for issue #66: Duplicate versions Findings, from package-lock.json fixtures through scan() to the Findings.
+// Behaviour tests for issue #66 and its follow-up #89: Duplicate versions Findings, from lockfile fixtures through scan() to the Findings.
 import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -13,66 +13,94 @@ const offline: Settings = {
   minSeverity: 'low', auditFallback: false, registry: 'https://registry.example', ignoredAdvisories: [], ignoredPackages: [],
 };
 
-type Packages = Record<string, { version: string; dependencies?: Record<string, string> }>;
+type Packages = Record<string, { version: string; name?: string; dependencies?: Record<string, string>; os?: string[]; cpu?: string[] }>;
 
-/** Runs the scan over a project with the given direct dependencies and package-lock.json entries; returns its duplicate Findings. */
-async function duplicates(deps: Record<string, string>, packages: Packages, hits: Hit[] = []): Promise<Finding[]> {
+/** The package.json of a project with the given direct dependencies. */
+const manifest = (deps: Record<string, string>) => JSON.stringify({ name: 'app', version: '1.0.0', dependencies: deps }, null, 2);
+
+/** A package-lock.json (v3) of the given packages; the project's own entry declares `deps`. */
+const npmLock = (deps: Record<string, string>, packages: Packages) =>
+  JSON.stringify({ name: 'app', version: '1.0.0', lockfileVersion: 3, requires: true, packages: { '': { name: 'app', version: '1.0.0', dependencies: deps }, ...packages } });
+
+/** Scans a project written to a temporary folder (package.json plus its lockfile) and returns its duplicate Findings. */
+async function duplicates(deps: Record<string, string>, lockName: string, lockText: string, hits: Hit[] = []): Promise<Finding[]> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pg-dup-'));
-  const text = JSON.stringify({ name: 'app', version: '1.0.0', dependencies: deps }, null, 2);
-  const lock = { name: 'app', version: '1.0.0', lockfileVersion: 3, requires: true, packages: { '': { name: 'app', version: '1.0.0', dependencies: deps }, ...packages } };
+  const text = manifest(deps);
   fs.writeFileSync(path.join(dir, 'package.json'), text);
-  fs.writeFileSync(path.join(dir, 'package-lock.json'), JSON.stringify(lock));
+  fs.writeFileSync(path.join(dir, lockName), lockText);
   const r = await scan(text, path.join(dir, 'package.json'), offline, { stopAt: dir });
   r.hits = hits;
   return buildFindings(r, offline).filter((f) => f.kind === 'duplicate');
 }
 
-const vuln = (pkg: string, version: string): Hit['vuln'] => ({ id: 'GHSA-test', url: 'https://x', summary: 'bad', severity: 'high', pkg, version });
+const npm = (deps: Record<string, string>, packages: Packages, hits: Hit[] = []) => duplicates(deps, 'package-lock.json', npmLock(deps, packages), hits);
+const vuln = (pkg: string, version: string, severity: Hit['vuln']['severity'] = 'high'): Hit['vuln'] => ({ id: 'GHSA-test', url: 'https://x', summary: 'bad', severity, pkg, version });
+const on = (fs: Finding[], name: string) => fs.find((f) => f.entry.name === name);
 
 test('two direct dependencies that pull different copies of a package each get a Finding naming their copy', async () => {
-  const fs2 = await duplicates({ a: '^1.0.0', b: '^1.0.0' }, {
+  const f = await npm({ a: '^1.0.0', b: '^1.0.0' }, {
     'node_modules/a': { version: '1.0.0', dependencies: { lodash: '^4.0.0' } },
     'node_modules/b': { version: '1.0.0', dependencies: { lodash: '^3.0.0' } },
     'node_modules/lodash': { version: '4.17.21' },
     'node_modules/b/node_modules/lodash': { version: '3.10.1' },
   });
-  assert.deepEqual(fs2.map((f) => f.entry.name), ['a', 'b']);
-  assert.match(fs2[0].message, /^lodash is installed 2 times \(3\.10\.1, 4\.17\.21\); a pulls in 4\.17\.21\./);
-  assert.equal(fs2[0].level, 'info');
-  assert.equal(fs2[0].inline, '⧉ 2 copies');
-  // different majors: a Pin would hit both, so none is offered
-  assert.equal(fs2[0].fixes.length, 0);
-  assert.match(fs2[0].message, /No Pin offered: its copies span more than one major/);
+  assert.deepEqual(f.map((x) => x.entry.name), ['a', 'b']);
+  assert.equal(on(f, 'a')!.message, 'lodash is installed in 2 versions (3.10.1, 4.17.21); a pulls in 4.17.21. No fix offered: its copies are not caret-compatible (3.10.1, 4.17.21).');
+  assert.equal(on(f, 'a')!.level, 'info');
+  assert.equal(on(f, 'a')!.inline, '⧉ lodash ×2');
+  assert.equal(on(f, 'a')!.fixes.length, 0);
 });
 
-test('copies that share a major get a Pin to the highest copy', async () => {
-  const f = await duplicates({ a: '^1.0.0', b: '^1.0.0' }, {
+test('copies that share a caret series get a Pin to the highest release', async () => {
+  const f = await npm({ a: '^1.0.0', b: '^1.0.0' }, {
     'node_modules/a': { version: '1.0.0', dependencies: { lodash: '^4.0.0' } },
     'node_modules/b': { version: '1.0.0', dependencies: { lodash: '^4.0.0' } },
     'node_modules/lodash': { version: '4.17.21' },
     'node_modules/b/node_modules/lodash': { version: '4.17.15' },
   });
   assert.equal(f.length, 2);
-  assert.deepEqual(f[1].fixes, [{ type: 'addOverride', section: 'overrides', name: 'lodash', range: '^4.17.21', title: 'Pin lodash to ^4.17.21 via overrides (one version for 2 copies)' }]);
+  assert.deepEqual(on(f, 'b')!.fixes, [{ type: 'addOverride', section: 'overrides', name: 'lodash', range: '^4.17.21', title: 'Pin lodash to ^4.17.21 via overrides (one version for 2 copies)' }]);
 });
 
-test('a vulnerable copy is called out on the direct dependency that pulls it in', async () => {
-  const hits: Hit[] = [{ root: 'b', path: ['b', 'lodash'], vuln: vuln('lodash', '3.10.1') }];
-  const f = await duplicates({ a: '^1.0.0', b: '^1.0.0' }, {
+test('0.21 and 0.25 are not caret-compatible, so no Pin is offered', async () => {
+  const f = await npm({ x: '^1.0.0', y: '^1.0.0' }, {
+    'node_modules/x': { version: '1.0.0', dependencies: { esbuild: '^0.21.0' } },
+    'node_modules/y': { version: '1.0.0', dependencies: { esbuild: '^0.25.0' } },
+    'node_modules/x/node_modules/esbuild': { version: '0.21.5' },
+    'node_modules/y/node_modules/esbuild': { version: '0.25.0' },
+  });
+  assert.equal(f.length, 2);
+  assert.equal(on(f, 'x')!.fixes.length, 0);
+  assert.match(on(f, 'x')!.message, /not caret-compatible \(0\.21\.5, 0\.25\.0\)/);
+});
+
+test('a version nested under two parents is not a duplicate when no second version is installed', async () => {
+  const f = await npm({ x: '^1.0.0' }, {
+    'node_modules/x': { version: '1.0.0', dependencies: { b: '^1.0.0' } },
+    'node_modules/b': { version: '1.0.0', dependencies: { lodash: '^4.0.0' } },
+    'node_modules/x/node_modules/b': { version: '1.0.0', dependencies: { lodash: '^4.0.0' } },
+    'node_modules/lodash': { version: '4.17.21' },
+  });
+  assert.deepEqual(f, []);
+});
+
+test('a vulnerable copy is called out, and the level is the worst Severity of the vulnerable copies', async () => {
+  const hits: Hit[] = [{ root: 'b', path: ['b', 'lodash'], vuln: vuln('lodash', '3.10.1', 'high') }];
+  const f = await npm({ a: '^1.0.0', b: '^1.0.0' }, {
     'node_modules/a': { version: '1.0.0', dependencies: { lodash: '^4.0.0' } },
     'node_modules/b': { version: '1.0.0', dependencies: { lodash: '^3.0.0' } },
     'node_modules/lodash': { version: '4.17.21' },
     'node_modules/b/node_modules/lodash': { version: '3.10.1' },
   }, hits);
-  const onB = f.find((x) => x.entry.name === 'b')!;
-  assert.equal(onB.level, 'warning');
-  assert.match(onB.message, /Vulnerable: lodash@3\.10\.1 \(1 known vulnerability\)\./);
-  assert.equal(onB.inline, '⧉ 2 copies, 1 vulnerable');
-  assert.doesNotMatch(f.find((x) => x.entry.name === 'a')!.message, /Vulnerable/);
+  assert.equal(on(f, 'b')!.level, 'error');
+  assert.match(on(f, 'b')!.message, /Vulnerable: lodash@3\.10\.1 \(1 known vulnerability\)\./);
+  assert.equal(on(f, 'b')!.inline, '⧉ lodash ×2 (1 vulnerable)');
+  assert.equal(on(f, 'a')!.level, 'info');
+  assert.doesNotMatch(on(f, 'a')!.message, /Vulnerable/);
 });
 
-test('a package the project declares directly keeps its Finding when its copies are pulled by duplicated parents', async () => {
-  // a is installed twice, each copy pulls lodash@3: the lodash copies are explained by a, but lodash is also declared directly
+test('#89: a directly declared package keeps its Finding under duplicated parents, and its vulnerable copy is named on that line', async () => {
+  // a is installed twice, each copy pulls lodash@3; lodash is also declared directly at 4.17.21, which is vulnerable
   const packages: Packages = {
     'node_modules/lodash': { version: '4.17.21' },
     'node_modules/b': { version: '1.0.0', dependencies: { a: '^1.0.0' } },
@@ -82,44 +110,121 @@ test('a package the project declares directly keeps its Finding when its copies 
     'node_modules/b/node_modules/a/node_modules/lodash': { version: '3.10.1' },
     'node_modules/c/node_modules/a/node_modules/lodash': { version: '3.10.1' },
   };
-  const f = await duplicates({ lodash: '^4.0.0', b: '^1.0.0', c: '^1.0.0' }, packages);
-  const onLodash = f.find((x) => x.entry.name === 'lodash');
+  const hits: Hit[] = [{ root: 'lodash', path: ['lodash'], vuln: vuln('lodash', '4.17.21', 'critical') }];
+  const f = await npm({ lodash: '^4.0.0', b: '^1.0.0', c: '^1.0.0' }, packages, hits);
+  const onLodash = on(f, 'lodash');
   assert.ok(onLodash, 'the direct dependency keeps its Finding');
-  assert.match(onLodash.message, /lodash is installed 3 times/);
-  assert.match(onLodash.message, /lodash pulls in 4\.17\.21\./);
-  assert.ok(f.some((x) => x.entry.name === 'b' && /^a is installed 2 times/.test(x.message)));
+  assert.equal(onLodash.level, 'error');
+  assert.match(onLodash.message, /^lodash is installed in 2 versions \(3\.10\.1, 4\.17\.21\); lodash pulls in 4\.17\.21\./);
+  assert.match(onLodash.message, /Vulnerable: lodash@4\.17\.21 \(1 known vulnerability\)\./);
+  assert.match(onLodash.message, /No fix offered: its copies are not caret-compatible/);
+  // the Finding on b (one per line) also carries the group of a, which b pulls in
+  assert.match(on(f, 'b')!.message, /\na is installed in 2 versions \(1\.0\.0, 2\.0\.0\); b pulls in 1\.0\.0\./);
 });
 
 test('copies pulled only by duplicated parents, and not declared directly, are left out', async () => {
-  const packages: Packages = {
+  const f = await npm({ b: '^1.0.0', c: '^1.0.0' }, {
     'node_modules/b': { version: '1.0.0', dependencies: { a: '^1.0.0' } },
     'node_modules/c': { version: '1.0.0', dependencies: { a: '^2.0.0' } },
     'node_modules/b/node_modules/a': { version: '1.0.0', dependencies: { lodash: '^3.0.0' } },
     'node_modules/c/node_modules/a': { version: '2.0.0', dependencies: { lodash: '^3.0.0' } },
     'node_modules/b/node_modules/a/node_modules/lodash': { version: '3.10.1' },
     'node_modules/c/node_modules/a/node_modules/lodash': { version: '3.10.1' },
-  };
-  const f = await duplicates({ b: '^1.0.0', c: '^1.0.0' }, packages);
-  assert.ok(!f.some((x) => x.message.startsWith('lodash ')), 'lodash is explained by the duplicated a');
-  assert.deepEqual(f.map((x) => x.entry.name).sort(), ['b', 'c']);
-  assert.ok(f.every((x) => x.message.startsWith('a is installed 2 times')));
+  });
+  assert.ok(!f.some((x) => x.message.includes('lodash is installed')), 'lodash is explained by the duplicated a');
+  assert.deepEqual(f.map((x) => x.entry.name), ['b', 'c']);
+  assert.ok(f.every((x) => x.message.startsWith('a is installed in 2 versions')));
 });
 
 test('duplicated platform binaries whose copies come from duplicated packages stay suppressed', async () => {
-  const packages: Packages = {
+  const bin = (version: string) => ({ version, os: ['linux'], cpu: ['x64'] });
+  const f = await npm({ x: '^1.0.0', y: '^1.0.0' }, {
     'node_modules/x': { version: '1.0.0', dependencies: { esbuild: '^0.21.0' } },
     'node_modules/y': { version: '1.0.0', dependencies: { esbuild: '^0.25.0' } },
     'node_modules/x/node_modules/esbuild': { version: '0.21.5', dependencies: { '@esbuild/linux-x64': '0.21.5' } },
     'node_modules/y/node_modules/esbuild': { version: '0.25.0', dependencies: { '@esbuild/linux-x64': '0.25.0' } },
-    'node_modules/x/node_modules/@esbuild/linux-x64': { version: '0.21.5' },
-    'node_modules/y/node_modules/@esbuild/linux-x64': { version: '0.25.0' },
-  };
-  const f = await duplicates({ x: '^1.0.0', y: '^1.0.0' }, packages);
-  assert.ok(!f.some((x) => x.message.startsWith('@esbuild/linux-x64 ')));
-  assert.ok(f.some((x) => x.entry.name === 'x' && x.message.startsWith('esbuild is installed 2 times')));
+    'node_modules/x/node_modules/@esbuild/linux-x64': bin('0.21.5'),
+    'node_modules/y/node_modules/@esbuild/linux-x64': bin('0.25.0'),
+  });
+  assert.ok(!f.some((x) => x.message.includes('@esbuild/linux-x64 is installed')));
+  assert.ok(f.some((x) => x.entry.name === 'x' && x.message.startsWith('esbuild is installed in 2 versions')));
+});
+
+test('platform binaries of a direct dependency are not copies, even when two versions are installed', async () => {
+  const f = await npm({ 'sharp-x': '^1.0.0', 'sharp-y': '^1.0.0' }, {
+    'node_modules/sharp-x': { version: '1.0.0', dependencies: { '@img/sharp-linux-x64': '1.0.0' } },
+    'node_modules/sharp-y': { version: '1.0.0', dependencies: { '@img/sharp-linux-x64': '1.0.1' } },
+    'node_modules/@img/sharp-linux-x64': { version: '1.0.0', os: ['linux'], cpu: ['x64'] },
+    'node_modules/sharp-y/node_modules/@img/sharp-linux-x64': { version: '1.0.1', os: ['linux'], cpu: ['x64'] },
+  });
+  assert.deepEqual(f, []);
+});
+
+test('an alias root is no direct use of the package it installs', async () => {
+  const f = await npm({ foo: 'npm:lodash@3.10.1', bar: '^1.0.0' }, {
+    'node_modules/foo': { version: '3.10.1', name: 'lodash' },
+    'node_modules/bar': { version: '1.0.0', dependencies: { lodash: '^4.0.0' } },
+    'node_modules/lodash': { version: '4.17.21' },
+  });
+  assert.equal(f.length, 1);
+  assert.equal(f[0].entry.name, 'bar');
+  assert.equal(f[0].message, 'lodash is installed in 2 versions (3.10.1, 4.17.21); bar pulls in 4.17.21. No fix offered: its copies are not caret-compatible (3.10.1, 4.17.21).');
 });
 
 test('a package installed once gets no Duplicate versions Finding', async () => {
-  const f = await duplicates({ a: '^1.0.0' }, { 'node_modules/a': { version: '1.0.0', dependencies: { lodash: '^4.0.0' } }, 'node_modules/lodash': { version: '4.17.21' } });
+  const f = await npm({ a: '^1.0.0' }, { 'node_modules/a': { version: '1.0.0', dependencies: { lodash: '^4.0.0' } }, 'node_modules/lodash': { version: '4.17.21' } });
   assert.deepEqual(f, []);
+});
+
+test('yarn classic: two direct dependencies pulling different copies are each reported', async () => {
+  const lock = [
+    'a@^1.0.0:', '  version "1.0.0"', '  dependencies:', '    lodash "^4.0.0"', '',
+    'b@^1.0.0:', '  version "1.0.0"', '  dependencies:', '    lodash "^3.0.0"', '',
+    'lodash@^3.0.0:', '  version "3.10.1"', '',
+    'lodash@^4.0.0:', '  version "4.17.21"', '',
+  ].join('\n');
+  const f = await duplicates({ a: '^1.0.0', b: '^1.0.0' }, 'yarn.lock', lock);
+  assert.deepEqual(f.map((x) => x.entry.name), ['a', 'b']);
+  assert.match(on(f, 'b')!.message, /^lodash is installed in 2 versions \(3\.10\.1, 4\.17\.21\); b pulls in 3\.10\.1\./);
+});
+
+test('pnpm v6: two direct dependencies pulling different copies are each reported, and platform binaries are skipped', async () => {
+  const lock = [
+    "lockfileVersion: '6.0'", '', 'importers:', '  .:', '    dependencies:',
+    '      a:', '        specifier: ^1.0.0', '        version: 1.0.0',
+    '      b:', '        specifier: ^1.0.0', '        version: 1.0.0', '',
+    'packages:', '',
+    '  /a@1.0.0:', '    resolution: {integrity: sha512-a}', '    dependencies:', '      lodash: 4.17.21', '    dev: false', '',
+    '  /b@1.0.0:', '    resolution: {integrity: sha512-b}', '    dependencies:', '      lodash: 3.10.1', '    dev: false', '',
+    '  /lodash@3.10.1:', '    resolution: {integrity: sha512-l3}', '    dev: false', '',
+    '  /lodash@4.17.21:', '    resolution: {integrity: sha512-l4}', '    dev: false', '',
+    '  /@img/sharp-linux-x64@1.0.0:', '    resolution: {integrity: sha512-s}', '    os: [linux]', '    cpu: [x64]', '    dev: false', '',
+    '  /@img/sharp-linux-x64@1.0.1:', '    resolution: {integrity: sha512-s1}', '    os: [linux]', '    cpu: [x64]', '    dev: false', '',
+  ].join('\n');
+  const f = await duplicates({ a: '^1.0.0', b: '^1.0.0' }, 'pnpm-lock.yaml', lock);
+  assert.deepEqual(f.map((x) => x.entry.name), ['a', 'b']);
+  assert.match(on(f, 'a')!.message, /^lodash is installed in 2 versions \(3\.10\.1, 4\.17\.21\); a pulls in 4\.17\.21\./);
+  assert.ok(!f.some((x) => x.message.includes('sharp-linux-x64')));
+});
+
+test('bun.lock: two direct dependencies pulling different copies are each reported, the copy nested under the second', async () => {
+  const lock = `{
+  "lockfileVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "app",
+      "dependencies": { "a": "^1.0.0", "b": "^1.0.0" },
+    },
+  },
+  "packages": {
+    "a": ["a@1.0.0", "", { "dependencies": { "lodash": "^4.0.0" } }, "sha512-a"],
+    "b": ["b@1.0.0", "", { "dependencies": { "lodash": "^3.0.0" } }, "sha512-b"],
+    "b/lodash": ["lodash@3.10.1", "", {}, "sha512-l3"],
+    "lodash": ["lodash@4.17.21", "", {}, "sha512-l4"],
+  }
+}
+`;
+  const f = await duplicates({ a: '^1.0.0', b: '^1.0.0' }, 'bun.lock', lock);
+  assert.deepEqual(f.map((x) => x.entry.name), ['a', 'b']);
+  assert.match(on(f, 'b')!.message, /^lodash is installed in 2 versions \(3\.10\.1, 4\.17\.21\); b pulls in 3\.10\.1\./);
 });

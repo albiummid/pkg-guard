@@ -87,6 +87,12 @@ export function buildPnpmGraph(text: string, rootDeps: Record<string, string>, i
     idOfKey.set(norm, id);
     if (!nodes.has(id)) nodes.set(id, { id, name: nv.name, version: nv.version, deps: [] });
   }
+  // a package restricted to a platform (os / cpu on its packages entry, which v9 keeps apart from its snapshot) is a platform binary
+  for (const [key, entry] of Object.entries(isMap(lock.packages) ? lock.packages : {})) {
+    const nv = nameVersion(normKey(key, v5));
+    const node = nv ? nodes.get(`${nv.name}@${nv.version}`) : undefined;
+    if (node && isMap(entry) && (entry.os !== undefined || entry.cpu !== undefined)) node.platform = true;
+  }
   /** Node id of dependency `name` pinned to `ref`; `ref` is a bare version or, for an alias, the real package's key. */
   const resolve = (name: string, ref: string | Yaml | undefined): string | undefined => {
     if (typeof ref !== 'string' || /^(link|file|workspace):/.test(ref)) return undefined;

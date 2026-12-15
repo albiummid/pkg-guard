@@ -8,7 +8,7 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 
 ### Added
 
-- A **Duplicate versions** Finding shows when the lockfile installs a package more than once (for example three copies of lodash), on each direct dependency that pulls in a copy. It names every copy and the copies that dependency reaches, calls out vulnerable copies, and offers a Pin to the highest copy when the copies share a major (VS Code and JetBrains). A package installed twice only because duplicated parents each pull it is not reported, unless the project declares it directly.
+- A **Duplicate versions** Finding shows when the lockfile installs a package in two or more versions (for example lodash 4.17.21 and 3.10.1), on each direct dependency that pulls one in, with one line per package. It names every installed version and the ones that dependency reaches, calls out vulnerable copies at the worst of their Severities, and offers a Pin to one version when all versions are caret-compatible (or a range bump on the line of a package the project declares). Platform binaries and alias roots are not counted. A package installed in several versions only because duplicated parents each pull it is not reported, unless the project declares it directly (VS Code and JetBrains).
 
 ### Fixed
 
