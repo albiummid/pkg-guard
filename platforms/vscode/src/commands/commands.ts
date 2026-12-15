@@ -254,8 +254,10 @@ function vulnPlan(findings: Finding[]): VulnPlan {
   const pins = new Map<string, { section: string; name: string; range: string }>();
   for (const f of findings) {
     for (const fx of f.fixes) {
-      if (fx.type === 'setVersion' && f.kind === 'vuln') updates.set(`${f.entry.section}|${f.entry.name}`, { name: f.entry.name, version: fx.range.replace(/^(\^|~|>=)/, ''), section: f.entry.section });
+      if (fx.type === 'setVersion' && (f.kind === 'vuln' || (f.kind === 'duplicate' && !updates.has(`${f.entry.section}|${f.entry.name}`)))) updates.set(`${f.entry.section}|${f.entry.name}`, { name: f.entry.name, version: fx.range.replace(/^(\^|~|>=)/, ''), section: f.entry.section });
       if (fx.type === 'addOverride' && f.kind === 'transitive') pins.set(fx.name, fx);
+      // a Duplicate versions Pin never replaces a Transitive vulnerability Pin of the same package
+      if (fx.type === 'addOverride' && f.kind === 'duplicate' && !pins.has(fx.name)) pins.set(fx.name, fx);
     }
   }
   return { updates, pins };
@@ -298,7 +300,7 @@ export async function fixVulns(uri: vscode.Uri, options: { fresh?: State; notice
   // the versions of the texts the preview was built from; the dialog is modal, so the user may edit meanwhile (#88)
   const built = textVersions(uri, pinDoc);
   const detail = [options.notice, lines.join('\n')].filter(Boolean).join('\n\n');
-  const pick = await vscode.window.showWarningMessage(`Fix ${lines.length} vulnerable packages?`, { modal: true, detail }, ok);
+  const pick = await vscode.window.showWarningMessage(`Apply ${lines.length} ${lines.length === 1 ? 'fix' : 'fixes'}?`, { modal: true, detail }, ok);
   if (pick !== ok) return;
   if (!sameVersions(built, textVersions(uri, pinDoc))) {
     const again = await upToDate(uri, rescan);

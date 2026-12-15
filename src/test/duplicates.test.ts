@@ -5,6 +5,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { buildFindings } from '../analysis/findings';
+import { fixEffect } from '../analysis/fixes';
 import { scan } from '../analysis/scan';
 import { Finding, Hit, Settings } from '../types';
 
@@ -23,18 +24,20 @@ const npmLock = (deps: Record<string, string>, packages: Packages) =>
   JSON.stringify({ name: 'app', version: '1.0.0', lockfileVersion: 3, requires: true, packages: { '': { name: 'app', version: '1.0.0', dependencies: deps }, ...packages } });
 
 /** Scans a project written to a temporary folder (package.json plus its lockfile) and returns its duplicate Findings. */
-async function duplicates(deps: Record<string, string>, lockName: string, lockText: string, hits: Hit[] = []): Promise<Finding[]> {
+async function duplicates(deps: Record<string, string>, lockName: string, lockText: string, hits: Hit[] = [], s: Settings = offline): Promise<Finding[]> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pg-dup-'));
   const text = manifest(deps);
   fs.writeFileSync(path.join(dir, 'package.json'), text);
   fs.writeFileSync(path.join(dir, lockName), lockText);
   const r = await scan(text, path.join(dir, 'package.json'), offline, { stopAt: dir });
   r.hits = hits;
-  return buildFindings(r, offline).filter((f) => f.kind === 'duplicate');
+  return buildFindings(r, s).filter((f) => f.kind === 'duplicate');
 }
 
-const npm = (deps: Record<string, string>, packages: Packages, hits: Hit[] = []) => duplicates(deps, 'package-lock.json', npmLock(deps, packages), hits);
+const npm = (deps: Record<string, string>, packages: Packages, hits: Hit[] = [], s: Settings = offline) => duplicates(deps, 'package-lock.json', npmLock(deps, packages), hits, s);
 const vuln = (pkg: string, version: string, severity: Hit['vuln']['severity'] = 'high'): Hit['vuln'] => ({ id: 'GHSA-test', url: 'https://x', summary: 'bad', severity, pkg, version });
+/** The Pin, bump and other fixes of a Finding, without the Suppression every Duplicate versions part also offers. */
+const noIgnore = (x: { type: string }) => x.type !== 'ignorePackage';
 const on = (fs: Finding[], name: string) => fs.find((f) => f.entry.name === name);
 
 test('two direct dependencies that pull different copies of a package each get a Finding naming their copy', async () => {
@@ -48,7 +51,7 @@ test('two direct dependencies that pull different copies of a package each get a
   assert.equal(on(f, 'a')!.message, 'lodash is installed in 2 versions (3.10.1, 4.17.21); a pulls in 4.17.21. No fix offered: its copies are not caret-compatible (3.10.1, 4.17.21).');
   assert.equal(on(f, 'a')!.level, 'info');
   assert.equal(on(f, 'a')!.inline, '⧉ lodash ×2');
-  assert.equal(on(f, 'a')!.fixes.length, 0);
+  assert.equal(on(f, 'a')!.fixes.filter(noIgnore).length, 0);
 });
 
 test('copies that share a caret series get a Pin to the highest release', async () => {
@@ -59,7 +62,7 @@ test('copies that share a caret series get a Pin to the highest release', async 
     'node_modules/b/node_modules/lodash': { version: '4.17.15' },
   });
   assert.equal(f.length, 2);
-  assert.deepEqual(on(f, 'b')!.fixes, [{ type: 'addOverride', section: 'overrides', name: 'lodash', range: '^4.17.21', title: 'Pin lodash to ^4.17.21 via overrides (one version for 2 copies)' }]);
+  assert.deepEqual(on(f, 'b')!.fixes.filter(noIgnore), [{ type: 'addOverride', section: 'overrides', name: 'lodash', range: '^4.17.21', title: 'Pin lodash to ^4.17.21 via overrides (one version for 2 copies)' }]);
 });
 
 test('0.21 and 0.25 are not caret-compatible, so no Pin is offered', async () => {
@@ -70,7 +73,7 @@ test('0.21 and 0.25 are not caret-compatible, so no Pin is offered', async () =>
     'node_modules/y/node_modules/esbuild': { version: '0.25.0' },
   });
   assert.equal(f.length, 2);
-  assert.equal(on(f, 'x')!.fixes.length, 0);
+  assert.equal(on(f, 'x')!.fixes.filter(noIgnore).length, 0);
   assert.match(on(f, 'x')!.message, /not caret-compatible \(0\.21\.5, 0\.25\.0\)/);
 });
 
@@ -242,16 +245,16 @@ test('a declared package below the highest copy gets a range bump that keeps its
   for (const [range, bumped] of cases) {
     const f = await declared(range, '4.17.15', '4.17.21');
     const own = on(f, 'lodash')!;
-    assert.deepEqual(own.fixes, [{ type: 'setVersion', range: bumped, title: `Update lodash to ${bumped} (the highest copy; copies that accept it merge on install)` }], range);
+    assert.deepEqual(own.fixes.filter(noIgnore), [{ type: 'setVersion', range: bumped, title: `Update lodash to ${bumped} (the highest copy; copies that accept it merge on install)` }], range);
     // the other line names the bump only because it is offered on the package's own line
     assert.match(on(f, 'b')!.message, /lodash is declared directly; its range is raised on its own line\./, range);
-    assert.deepEqual(on(f, 'b')!.fixes, [], range);
+    assert.deepEqual(on(f, 'b')!.fixes.filter(noIgnore), [], range);
   }
 });
 
 test('no bump when the declared package already resolves to the highest copy', async () => {
   const f = await declared('^4.0.0', '4.17.21', '4.17.15');
-  assert.deepEqual(on(f, 'lodash')!.fixes, []);
+  assert.deepEqual(on(f, 'lodash')!.fixes.filter(noIgnore), []);
   assert.match(on(f, 'lodash')!.message, /No fix offered: the declared range already resolves to the highest copy\./);
   // the other line does not promise a bump that is not offered
   assert.match(on(f, 'b')!.message, /No fix offered: the declared range already resolves to the highest copy\./);
@@ -261,7 +264,7 @@ test('no bump when the declared package already resolves to the highest copy', a
 test('an unparseable declared range gets no bump, and the reason says so', async () => {
   for (const range of ['^4.0.0 || ^4.17.0', 'latest', 'github:lodash/lodash']) {
     const f = await declared(range, '4.17.15', '4.17.21');
-    assert.deepEqual(on(f, 'lodash')!.fixes, [], range);
+    assert.deepEqual(on(f, 'lodash')!.fixes.filter(noIgnore), [], range);
     assert.match(on(f, 'lodash')!.message, new RegExp(`No fix offered: the range ${range.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')} cannot be raised automatically\\.`), range);
     assert.match(on(f, 'b')!.message, /No fix offered: the range .* cannot be raised automatically\./, range);
     assert.doesNotMatch(on(f, 'b')!.message, /raised on its own line/, range);
@@ -282,7 +285,7 @@ test('the merged Finding concatenates every part: titles from all Pins, the wors
   }, [{ root: 'a', path: ['a', 'esbuild'], vuln: vuln('esbuild', '0.21.5', 'high') }]);
   const onA = on(f, 'a')!;
   assert.equal(onA.level, 'error', 'the vulnerable esbuild part is an error, the Pin parts are info');
-  assert.deepEqual(onA.fixes.map((x) => x.title).sort(), ['Pin lodash to ^4.17.21 via overrides (one version for 2 copies)', 'Pin qs to ^6.5.2 via overrides (one version for 2 copies)'].sort());
+  assert.deepEqual(onA.fixes.filter(noIgnore).map((x) => x.title).sort(), ['Pin lodash to ^4.17.21 via overrides (one version for 2 copies)', 'Pin qs to ^6.5.2 via overrides (one version for 2 copies)'].sort());
   assert.equal(onA.message.split('\n').length, 3, 'one line per package on the dependency');
   assert.match(onA.message, /^lodash is installed in 2 versions/m);
   assert.match(onA.message, /^qs is installed in 2 versions/m);
@@ -298,4 +301,26 @@ test('the merged Finding is info when no part is vulnerable', async () => {
     'node_modules/b/node_modules/lodash': { version: '4.17.15' },
   });
   assert.equal(on(f, 'a')!.level, 'info');
+});
+
+const twoCopies: Packages = {
+  'node_modules/a': { version: '1.0.0', dependencies: { lodash: '^4.0.0' } },
+  'node_modules/b': { version: '1.0.0', dependencies: { lodash: '^3.0.0' } },
+  'node_modules/lodash': { version: '4.17.21' },
+  'node_modules/b/node_modules/lodash': { version: '3.10.1' },
+};
+
+test('ignoredPackages hides the duplicate versions of that package only', async () => {
+  assert.equal((await npm({ a: '^1.0.0', b: '^1.0.0' }, twoCopies)).length, 2);
+  assert.deepEqual(await npm({ a: '^1.0.0', b: '^1.0.0' }, twoCopies, [], { ...offline, ignoredPackages: ['lodash'] }), []);
+  // ignoring another package leaves lodash reported
+  const other = await npm({ a: '^1.0.0', b: '^1.0.0' }, twoCopies, [], { ...offline, ignoredPackages: ['react'] });
+  assert.equal(other.length, 2);
+});
+
+test('each Duplicate versions part offers an ignore fix, which writes the ignoredPackages setting', async () => {
+  const f = await npm({ a: '^1.0.0', b: '^1.0.0' }, twoCopies);
+  const ignore = on(f, 'a')!.fixes.find((x) => x.type === 'ignorePackage');
+  assert.deepEqual(ignore, { type: 'ignorePackage', name: 'lodash', title: "Don't report duplicate versions of lodash" });
+  assert.deepEqual(fixEffect('{}', on(f, 'a')!.entry, ignore!), { type: 'setting', key: 'ignoredPackages', value: 'lodash' });
 });

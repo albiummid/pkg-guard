@@ -125,7 +125,7 @@ function duplicatePart(e: DepEntry, d: DuplicateGroup, host: DuplicateGroup['hos
       (fixes.length ? '' : ` No fix offered: ${reason}.`),
     level,
     inline: `${d.name} ×${total}` + (vulnerable.length ? ` (${vulnerable.length} vulnerable)` : ''),
-    fixes,
+    fixes: [...fixes, { type: 'ignorePackage', name: d.name, title: `Don't report duplicate versions of ${d.name}` }],
   };
 }
 
@@ -265,7 +265,8 @@ export function buildFindings(r: ScanResult, s: Settings): Finding[] {
     }
 
     // --- the same package installed more than once, reached through this dependency
-    const dupParts = (r.duplicates ?? []).flatMap((d) => {
+    // a package the user ignored (ignoredPackages, the legacy setting) hides its duplicate versions too
+    const dupParts = (r.duplicates ?? []).filter((d) => !s.ignoredPackages.includes(d.name)).flatMap((d) => {
       const host = d.hosts.find((x) => x.name === e.name);
       return host ? [duplicatePart(e, d, host, r, hits)] : [];
     });
