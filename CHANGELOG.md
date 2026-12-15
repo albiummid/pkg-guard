@@ -31,6 +31,7 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 - The fix version suggested for a Pin or a Transitive vulnerability no longer goes above a held-back stable `latest` version. It is the newest stable version between the fix floor and `latest`; when `latest` is below the fix floor, the suggestion still meets the floor.
 - The override audit notes how many advisories could not be loaded, as the scan does, so its verdicts are not presented as complete when some advisory details failed.
 - A dependency with nothing installed is checked at the lowest version its range allows, so the scan no longer reports a deprecation or an outdated version for that guess. A vulnerability on that guess is still reported, labelled "range floor", and the report lists the dependency as not installed.
+- Advisory ranges with PEP 440 pre-release versions (such as `6.0a1` or `1.9rc2`) are ordered before their release, so an `introduced` pre-release no longer marks every lower version as affected and a fixed version is no longer reported as affected. This prepares OSV matching for other ecosystems; no npm result changes today.
 
 ## [0.2.1] - 2026-12-07
 
