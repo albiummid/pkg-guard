@@ -305,7 +305,11 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
                         val parts = listOfNotNull(b.patch?.let { "patch $it" }, b.minor?.let { "minor $it" }, b.major?.let { "major $it" })
                         if (parts.isNotEmpty()) append("  → " + parts.joinToString(" · "), SimpleTextAttributes.GRAY_ITALIC_ATTRIBUTES)
                     }
-                    if (findings.any { it.kind == "vuln" || it.kind == "transitive" }) append("  ⚠ vulnerable", SimpleTextAttributes.ERROR_ATTRIBUTES)
+                    if (findings.any { it.kind == "vuln" || it.kind == "transitive" }) {
+                        // an Unfixed Finding has no Update or Pin to offer, so the row says so instead of implying one
+                        val unfixed = findings.any { (it.kind == "vuln" || it.kind == "transitive") && it.unfixed == true }
+                        append(if (unfixed) "  ⚠ vulnerable, no fix" else "  ⚠ vulnerable", SimpleTextAttributes.ERROR_ATTRIBUTES)
+                    }
                     if (findings.any { it.kind == "deprecated" }) append("  deprecated", SimpleTextAttributes.GRAYED_ATTRIBUTES)
                     if (findings.any { it.kind == "unsynced" }) append("  out of sync", SimpleTextAttributes.GRAYED_ATTRIBUTES)
                 }

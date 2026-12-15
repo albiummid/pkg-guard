@@ -24,6 +24,15 @@ function diagLevel(s: Severity): Finding['level'] {
   return s === 'critical' || s === 'high' ? 'error' : s === 'low' ? 'info' : 'warning';
 }
 
+/**
+ * Mitigation hints for an Unfixed Finding: the ways to act on it without a fixed version. Text only, not a Fix. Ignoring the
+ * advisory is always last, since it is the one action offered as a button (see the Fix list).
+ */
+function mitigation(options: Array<string | undefined>): string {
+  const steps = options.filter((x): x is string => !!x);
+  return `Mitigate by ${[...steps, 'ignoring the advisory if it does not affect this project'].join(', or ')}`;
+}
+
 function maxFixed(vs: Vuln[]): string | undefined {
   let m: string | undefined;
   for (const v of vs) if (v.fixedIn && (!m || gt(v.fixedIn, m))) m = v.fixedIn;
@@ -102,9 +111,10 @@ export function buildFindings(r: ScanResult, s: Settings): Finding[] {
         code: worst.id,
         url: worst.url,
         message: (guessed ? `${guessedLead(e.name, e.range, installed, direct)}: ${count}` :`${e.name}@${installed ?? '?'} has ${count}`) + ` (${breakdown(direct)})` +
-          (need ? `. Fixed in ${need}.` : '. No fixed version known.') + '\n' + advisoryLines(direct),
-        inline: (target ? `⚠ ${direct.length} vuln${direct.length === 1 ? '' : 's'} → ${prefix + target}` : `⚠ ${direct.length} vuln${direct.length === 1 ? '' : 's'}`) + (guessed ? ' (range floor)' : ''),
+          (need ? `. Fixed in ${need}.` : `. No fixed version known. ${mitigation([`replacing ${e.name} with another package`])}.`) + '\n' + advisoryLines(direct),
+        inline: (target ? `⚠ ${direct.length} vuln${direct.length === 1 ? '' : 's'} → ${prefix + target}` : `⚠ ${direct.length} vuln${direct.length === 1 ? '' : 's'}${need ? '' : ' · no fix'}`) + (guessed ? ' (range floor)' : ''),
         fixes,
+        unfixed: !need,
       });
     }
 
@@ -147,9 +157,12 @@ export function buildFindings(r: ScanResult, s: Settings): Finding[] {
         code: worst.id,
         url: worst.url,
         message: `Transitive: ${worst.pkg}@${worst.version || '?'} (via ${p.join(' › ')}) has ${vs.length} known ${vs.length === 1 ? 'vulnerability' : 'vulnerabilities'} (${breakdown(vs)})` +
-          (!need ? '.' : !newMajor ? `. Fixed in ${need}.` : `. Pin not offered: fixed only in ${need} (a new major); upgrade the parent ${p[0]}.`) + '\n' + advisoryLines(vs),
-        inline: `⚠ ${worst.pkg} ${vs.length} vuln${vs.length === 1 ? '' : 's'}${pinnable ? ` → ^${need}` : ''}`,
+          (!need
+            ? `. No fixed version known. ${mitigation([declared ? undefined : `pinning ${worst.pkg} to a version the advisory does not affect`, `replacing ${p[0]}`])}.`
+            : !newMajor ? `. Fixed in ${need}.` : `. Pin not offered: fixed only in ${need} (a new major); upgrade the parent ${p[0]}.`) + '\n' + advisoryLines(vs),
+        inline: `⚠ ${worst.pkg} ${vs.length} vuln${vs.length === 1 ? '' : 's'}${pinnable ? ` → ^${need}` : need ? '' : ' · no fix'}`,
         fixes,
+        unfixed: !need,
       });
     }
 

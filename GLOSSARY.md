@@ -36,6 +36,10 @@ _Avoid_: Issue, finding
 A Vulnerability in a package the user did not declare, shown on the direct dependency that pulls it in.
 _Avoid_: Indirect vulnerability, nested vulnerability
 
+**Unfixed**:
+A Vulnerability or Transitive vulnerability Finding whose Advisories name no fixed version. It offers no Update or Pin, only Suppression, and shows Mitigation hints. Its Level still comes from the Severity ([ADR-0001](docs/adr/0001-level-for-unfixed-findings.md)).
+_Avoid_: Unfixable, no-fix, wontfix
+
 ### Findings
 
 **Finding**:
@@ -59,7 +63,7 @@ How serious a Vulnerability is: critical, high, moderate, low or unknown. Comes 
 _Avoid_: Risk, priority
 
 **Level**:
-How a Finding or Compatibility issue is presented: error, warning or info. For a Finding, derived from the Severity of its worst Vulnerability.
+How a Finding or Compatibility issue is presented: error, warning or info. For a Finding, derived from the Severity of its worst Vulnerability, whether or not the Finding is Unfixed ([ADR-0001](docs/adr/0001-level-for-unfixed-findings.md)).
 _Avoid_: Severity
 
 **Needs attention**:
@@ -83,6 +87,10 @@ _Avoid_: Override, resolution
 **Sync**:
 A Fix that runs the package manager's install so `node_modules` and the lockfile match `package.json`. Doesn't change the Declared range.
 _Avoid_: Reinstall, restore
+
+**Mitigation hint**:
+Advice in the message of an Unfixed Finding on what to do without a fixed version (replace the package or its parent, pin it to a version the Advisory does not affect, or ignore the Advisory). Text only: it is not a Fix and has no button.
+_Avoid_: Workaround, suggestion
 
 **Suppression**:
 A one-click action that hides a finding without changing the dependency, stored in host settings. Either ignoring an Advisory or ignoring a package. Leaves the vulnerable version in place.
