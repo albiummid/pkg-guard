@@ -92,13 +92,12 @@ function duplicatePart(e: DepEntry, d: DuplicateGroup, host: DuplicateGroup['hos
   const level: Finding['level'] = vulnHits.length ? diagLevel(top(vulnHits.map((h) => h.vuln)).severity) : 'info';
 
   const max = highestRelease(d.versions);
-  const declaredHere = r.entries.some((x) => x.name === d.name);
-  const base = baseVersion(e.range);
+  const own = r.entries.find((x) => x.name === d.name);
   const fixes: Fix[] = [];
   let reason = '';
   if (d.versions.some((v) => caretSeries(v) !== caretSeries(max))) {
     reason = `its copies are not caret-compatible (${[...new Set(d.versions)].join(', ')})`;
-  } else if (!declaredHere && !r.rootDeclared?.has(d.name)) {
+  } else if (!own && !r.rootDeclared?.has(d.name)) {
     fixes.push({
       type: 'addOverride',
       section: r.pm.overrideSection,
@@ -106,15 +105,18 @@ function duplicatePart(e: DepEntry, d: DuplicateGroup, host: DuplicateGroup['hos
       range: `^${max}`,
       title: `Pin ${d.name} to ^${max} via ${r.pm.overrideSection} (one version for ${total} copies)`,
     });
-  } else if (e.name === d.name && declaredHere && !SKIP_RANGE.test(e.range) && !isTagRange(e.range) && base && gt(max, base)) {
-    const range = prefixOf(e.range) + max;
-    fixes.push({ type: 'setVersion', range, title: `Update ${d.name} to ${range} (the highest copy; copies that accept it merge on install)` });
-  } else if (declaredHere && e.name !== d.name) {
-    reason = `${d.name} is declared directly; its range is changed on its own line`;
-  } else if (r.rootDeclared?.has(d.name) && !declaredHere) {
-    reason = 'the workspace root declares it';
+  } else if (own) {
+    // the bump is written on the package's own line; a Finding on another line only names it when that bump is offered
+    const range = raisedRange(own, max, r);
+    if (range && e.name === d.name) {
+      fixes.push({ type: 'setVersion', range, title: `Update ${d.name} to ${range} (the highest copy; copies that accept it merge on install)` });
+    } else if (range) {
+      reason = `${d.name} is declared directly; its range is raised on its own line`;
+    } else {
+      reason = declinedReason(own, r);
+    }
   } else {
-    reason = 'the declared range already names the highest copy';
+    reason = 'the workspace root declares it';
   }
   return {
     message:
@@ -125,6 +127,26 @@ function duplicatePart(e: DepEntry, d: DuplicateGroup, host: DuplicateGroup['hos
     inline: `${d.name} ×${total}` + (vulnerable.length ? ` (${vulnerable.length} vulnerable)` : ''),
     fixes,
   };
+}
+
+/** A declared range the bump can rewrite: a plain caret, tilde, >= or exact version, not a union, tag, workspace, git or alias. */
+const rewritable = (range: string): boolean => !SKIP_RANGE.test(range) && !isTagRange(range) && baseVersion(range) !== null;
+
+/**
+ * The range a declared package takes to resolve to `max` (the highest copy), keeping its operator. Undefined when the range cannot be
+ * rewritten, nothing is installed, or the installed copy already is `max`: only a bump that changes the resolved copy is offered.
+ */
+function raisedRange(entry: DepEntry, max: string, r: ScanResult): string | undefined {
+  const installed = r.installed.get(entry.name);
+  if (!rewritable(entry.range) || !installed || !gt(max, installed)) return undefined;
+  return prefixOf(entry.range) + max;
+}
+
+/** Why a declared package gets no bump: its range cannot be rewritten, nothing is installed, or it already resolves to the highest copy. */
+function declinedReason(entry: DepEntry, r: ScanResult): string {
+  if (!rewritable(entry.range)) return `the range ${entry.range} cannot be raised automatically`;
+  if (!r.installed.get(entry.name)) return `nothing is installed for ${entry.name}`;
+  return 'the declared range already resolves to the highest copy';
 }
 
 /** One Duplicate versions Finding per dependency line, grouping every package of the kind on it (see GLOSSARY, Finding). */

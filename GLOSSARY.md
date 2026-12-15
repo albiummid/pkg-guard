@@ -43,7 +43,7 @@ A warning shown on one dependency line in `package.json`, with the Fixes and Sup
 _Avoid_: Issue, diagnostic, alert
 
 **Duplicate versions**:
-A Finding on a direct dependency that pulls in copies of a package the lockfile installs more than once (e.g. three copies of lodash). Copies are counted by installed version, and platform binaries and alias roots are not counted. It names every installed version and the versions this dependency reaches, calls out the vulnerable ones, and offers a Pin to the highest release when all versions are caret-compatible (or a range bump on the declared line). Left out when every copy is pulled only by duplicated parents, unless the project declares the package itself.
+A Finding on a direct dependency that pulls in copies of a package the lockfile installs more than once (e.g. three copies of lodash). Copies are counted by installed version, and platform binaries and alias roots are not counted (yarn classic lockfiles carry no os/cpu, so platform binaries there are not excluded). It names every installed version and the versions this dependency reaches, calls out the vulnerable ones, and offers a Pin to the highest release when all versions are caret-compatible (or a range bump on the declared line). Left out when every copy is pulled only by duplicated parents, unless the project declares the package itself.
 _Avoid_: Duplicate dependency, multiple copies, dedupe finding
 
 **Import warning**:

@@ -228,3 +228,74 @@ test('bun.lock: two direct dependencies pulling different copies are each report
   assert.deepEqual(f.map((x) => x.entry.name), ['a', 'b']);
   assert.match(on(f, 'b')!.message, /^lodash is installed in 2 versions \(3\.10\.1, 4\.17\.21\); b pulls in 3\.10\.1\./);
 });
+
+/** lodash declared at `range`, installed at `root` (its own line) with b pulling `nested` under it: two versions, one caret series. */
+const declared = (range: string, root: string, nested: string) =>
+  npm({ lodash: range, b: '^1.0.0' }, {
+    'node_modules/lodash': { version: root },
+    'node_modules/b': { version: '1.0.0', dependencies: { lodash: '^4.0.0' } },
+    'node_modules/b/node_modules/lodash': { version: nested },
+  });
+
+test('a declared package below the highest copy gets a range bump that keeps its operator', async () => {
+  const cases: [string, string][] = [['^4.0.0', '^4.17.21'], ['~4.17.0', '~4.17.21'], ['>=4.0.0', '>=4.17.21'], ['4.17.15', '4.17.21']];
+  for (const [range, bumped] of cases) {
+    const f = await declared(range, '4.17.15', '4.17.21');
+    const own = on(f, 'lodash')!;
+    assert.deepEqual(own.fixes, [{ type: 'setVersion', range: bumped, title: `Update lodash to ${bumped} (the highest copy; copies that accept it merge on install)` }], range);
+    // the other line names the bump only because it is offered on the package's own line
+    assert.match(on(f, 'b')!.message, /lodash is declared directly; its range is raised on its own line\./, range);
+    assert.deepEqual(on(f, 'b')!.fixes, [], range);
+  }
+});
+
+test('no bump when the declared package already resolves to the highest copy', async () => {
+  const f = await declared('^4.0.0', '4.17.21', '4.17.15');
+  assert.deepEqual(on(f, 'lodash')!.fixes, []);
+  assert.match(on(f, 'lodash')!.message, /No fix offered: the declared range already resolves to the highest copy\./);
+  // the other line does not promise a bump that is not offered
+  assert.match(on(f, 'b')!.message, /No fix offered: the declared range already resolves to the highest copy\./);
+  assert.doesNotMatch(on(f, 'b')!.message, /raised on its own line/);
+});
+
+test('an unparseable declared range gets no bump, and the reason says so', async () => {
+  for (const range of ['^4.0.0 || ^4.17.0', 'latest', 'github:lodash/lodash']) {
+    const f = await declared(range, '4.17.15', '4.17.21');
+    assert.deepEqual(on(f, 'lodash')!.fixes, [], range);
+    assert.match(on(f, 'lodash')!.message, new RegExp(`No fix offered: the range ${range.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')} cannot be raised automatically\\.`), range);
+    assert.match(on(f, 'b')!.message, /No fix offered: the range .* cannot be raised automatically\./, range);
+    assert.doesNotMatch(on(f, 'b')!.message, /raised on its own line/, range);
+  }
+});
+
+test('the merged Finding concatenates every part: titles from all Pins, the worst level, one line per package', async () => {
+  const f = await npm({ a: '^1.0.0', y: '^1.0.0' }, {
+    'node_modules/a': { version: '1.0.0', dependencies: { lodash: '^4.0.0', esbuild: '^0.21.0', x: '^1.0.0', qs: '^6.5.0' } },
+    'node_modules/y': { version: '1.0.0', dependencies: { esbuild: '^0.25.0' } },
+    'node_modules/lodash': { version: '4.17.21' },
+    'node_modules/qs': { version: '6.5.2' },
+    'node_modules/a/node_modules/x': { version: '1.0.0', dependencies: { lodash: '^4.17.15', qs: '^6.5.0' } },
+    'node_modules/a/node_modules/x/node_modules/lodash': { version: '4.17.15' },
+    'node_modules/a/node_modules/x/node_modules/qs': { version: '6.5.0' },
+    'node_modules/a/node_modules/esbuild': { version: '0.21.5' },
+    'node_modules/y/node_modules/esbuild': { version: '0.25.0' },
+  }, [{ root: 'a', path: ['a', 'esbuild'], vuln: vuln('esbuild', '0.21.5', 'high') }]);
+  const onA = on(f, 'a')!;
+  assert.equal(onA.level, 'error', 'the vulnerable esbuild part is an error, the Pin parts are info');
+  assert.deepEqual(onA.fixes.map((x) => x.title).sort(), ['Pin lodash to ^4.17.21 via overrides (one version for 2 copies)', 'Pin qs to ^6.5.2 via overrides (one version for 2 copies)'].sort());
+  assert.equal(onA.message.split('\n').length, 3, 'one line per package on the dependency');
+  assert.match(onA.message, /^lodash is installed in 2 versions/m);
+  assert.match(onA.message, /^qs is installed in 2 versions/m);
+  assert.match(onA.message, /^esbuild is installed in 2 versions \(0\.21\.5, 0\.25\.0\); a pulls in 0\.21\.5\. Vulnerable: esbuild@0\.21\.5 \(1 known vulnerability\)\./m);
+  assert.match(onA.inline, /^⧉ .*esbuild ×2 \(1 vulnerable\)/);
+});
+
+test('the merged Finding is info when no part is vulnerable', async () => {
+  const f = await npm({ a: '^1.0.0', b: '^1.0.0' }, {
+    'node_modules/a': { version: '1.0.0', dependencies: { lodash: '^4.0.0' } },
+    'node_modules/b': { version: '1.0.0', dependencies: { lodash: '^4.0.0' } },
+    'node_modules/lodash': { version: '4.17.21' },
+    'node_modules/b/node_modules/lodash': { version: '4.17.15' },
+  });
+  assert.equal(on(f, 'a')!.level, 'info');
+});
