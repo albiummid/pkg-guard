@@ -319,6 +319,8 @@ function formatReleaseNotes(version) {
     `**VS Code**: Extensions view -> \`...\` -> *Install from VSIX...*, or \`code --install-extension pkg-guard-${version}.vsix\``,
     '**JetBrains**: *Settings > Plugins > Gear icon > Install Plugin from Disk...* and select the `.zip` (requires Node.js 24+)',
     '',
+    `Testing guide (install steps, checksums, how to report a bug): [docs/tester-guide.md](https://github.com/albiummid/pkg-guard/blob/v${version}/docs/tester-guide.md)`,
+    '',
   );
   return out.join('\n');
 }

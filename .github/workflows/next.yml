@@ -106,6 +106,8 @@ jobs:
           - **JetBrains IDEs:** Settings > Plugins > gear icon > *Install Plugin from Disk...*, then pick the \`.zip\` file. The plugin needs Node.js 24 or newer.
 
           \`SHA256SUMS.txt\` lists the SHA-256 checksum of every file.
+
+          Testing guide (install steps, checksums, how to report a bug): [docs/tester-guide.md](${GITHUB_SERVER_URL}/${REPO}/blob/${SHA}/docs/tester-guide.md)
           EOF
       - name: Replace the prerelease's files
         run: |

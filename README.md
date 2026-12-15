@@ -27,6 +27,8 @@ Private registries: versions are looked up on the registry a package's scope map
 
 Fixes only edit `package.json`; run your package manager afterwards to refresh the lockfile.
 
+**Testing a build that is not on a store?** The [tester guide](docs/tester-guide.md) explains how to install the `.vsix` (VS Code and its forks) and the JetBrains `.zip` (which needs Node.js 24 or newer), how to check files against `SHA256SUMS.txt`, and how to report a bug. The newest `master` build is on the [`next` prerelease](https://github.com/albiummid/pkg-guard/releases/tag/next). That prerelease is created by the first successful `next` build after this change is merged to `master`, so it does not exist yet.
+
 ## Repository layout
 
 | Folder | Contents |

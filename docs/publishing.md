@@ -8,6 +8,14 @@ Releases publish to three registries from `.github/workflows/release.yml`:
 
 The VS Code extension uses the publisher/namespace `albiummid` (`publisher` in `platforms/vscode/package.json`).
 
+## Terms
+
+Three kinds of build are published. Testers' install steps for each are in the [tester guide](tester-guide.md).
+
+- **Release**: a final version `x.y.z`, tagged `vx.y.z`. `pnpm cli release patch|minor|major --push` makes it. It gets a GitHub release with the `.vsix`, the JetBrains `.zip` and `SHA256SUMS.txt`, and it is published to the three marketplaces above (see [Releasing](#releasing)).
+- **Release candidate**: a preview `x.y.z-rc.N`, tagged `vx.y.z-rc.N`, of the next minor version. `pnpm cli release rc --push` makes it. It gets a GitHub prerelease with the same files, `CHANGELOG.md` is not changed, and nothing reaches a marketplace (see [Release candidates](#release-candidates)).
+- **Next build**: the rolling `next` prerelease, version `<last release>+1 patch -next.<run number>` (for example `0.1.4-next.57` after `v0.1.3`). `.github/workflows/next.yml` builds it from every passing CI run on `master` and replaces its files and its `next` tag. It gets the same files and nothing reaches a marketplace (see [Next builds](#next-builds)).
+
 ## One-time setup
 
 ### VS Code Marketplace
