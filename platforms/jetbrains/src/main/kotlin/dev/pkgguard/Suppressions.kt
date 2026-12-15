@@ -52,7 +52,7 @@ fun SuppressionState.toSidecar(): Map<String, Any> {
 fun askSuppression(project: Project, kind: String, id: String): SuppressionState? {
     val reason = Messages.showInputDialog(project, "Why ignore $id? (optional)", "Pkg Guard", Messages.getQuestionIcon()) ?: return null
     val options = SNOOZES.map { it.first }.toTypedArray()
-    val choice = Messages.showChooseDialog(project, "How long to ignore $id?", "Pkg Guard", Messages.getQuestionIcon(), options, options[0])
+    val choice = Messages.showDialog(project, "How long to ignore $id?", "Pkg Guard", options, 0, Messages.getQuestionIcon())
     if (choice < 0 || choice >= SNOOZES.size) return null
     val days = SNOOZES[choice].second
     return SuppressionState().apply {

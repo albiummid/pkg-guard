@@ -81,7 +81,7 @@ jobs:
         run: |
           mkdir -p release-assets
           find dist -type f \( -name '*.vsix' -o -name '*.zip' \) -exec cp {} release-assets/ \;
-          (cd release-assets && sha256sum * > SHA256SUMS.txt)
+          (cd release-assets && sha256sum -- * > SHA256SUMS.txt)
           ls -l release-assets
       - name: Move the next tag to the built commit
         run: |
