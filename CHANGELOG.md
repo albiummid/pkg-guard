@@ -29,6 +29,7 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 - When an advisory's details cannot be loaded, it is no longer reported as affecting every version a range allows; the scan notes how many advisories could not be loaded. The next scan requests them again.
 - Version suggestions never go above the registry's stable `latest` version, so a maintenance release on an older major, or a version newer than a held-back `latest`, is no longer suggested.
 - A dependency with nothing installed is checked at the lowest version its range allows, so the scan no longer reports a deprecation or an outdated version for that guess. A vulnerability on that guess is still reported, labelled "range floor", and the report lists the dependency as not installed.
+- Advisory ranges with PEP 440 pre-release versions (such as `6.0a1` or `1.9rc2`) are ordered before their release, so an `introduced` pre-release no longer marks every lower version as affected and a fixed version is no longer reported as affected. This prepares OSV matching for other ecosystems; no npm result changes today.
 
 ## [0.2.1] - 2026-12-07
 
