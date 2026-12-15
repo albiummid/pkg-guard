@@ -6,6 +6,10 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 
 ## [Unreleased]
 
+### Improved
+
+- A vulnerability with no fixed version is marked **no fix** in VS Code (sidebar, inline text and hover) and in JetBrains (tool window row), so it no longer looks like something one click can fix. Its message gives mitigation hints (replace the package or its parent, pin it to a version the advisory does not affect, or ignore the advisory) in place of an Update or Pin, and it keeps the level its severity gives (see `docs/adr/0001-level-for-unfixed-findings.md`).
+
 ### Fixed
 
 - A lockfile in a folder above the project (for example `~/package-lock.json`) is no longer used as the project's lockfile, and a Pin is no longer written to that folder's `package.json`. A parent folder now counts as the workspace root only when it declares the project in `workspaces` or `pnpm-workspace.yaml`, or its lockfile has an entry for it; otherwise the scan notes that the lockfile was ignored.

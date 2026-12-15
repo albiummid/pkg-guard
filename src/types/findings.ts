@@ -36,4 +36,9 @@ export interface Finding {
   /** short ghost text shown at the end of the line */
   inline: string;
   fixes: Fix[];
+  /**
+   * Set on a vulnerability or transitive Finding when none of its Advisories names a fixed version (an Unfixed Finding). Such a
+   * Finding offers no Update or Pin, only Suppression. Its level still comes from the Severity (see docs/adr/0001).
+   */
+  unfixed?: boolean;
 }

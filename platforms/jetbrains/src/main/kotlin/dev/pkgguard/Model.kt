@@ -32,6 +32,8 @@ data class Finding(
     val url: String? = null,
     val inline: String,
     val fixes: List<Fix> = emptyList(),
+    /** Set on a vulnerability or transitive Finding whose Advisories name no fixed version (an Unfixed Finding). */
+    val unfixed: Boolean? = null,
 )
 
 /** A bare package specifier in a JS/TS import / require; columns of the quoted string on its line. */
