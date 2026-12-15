@@ -153,7 +153,12 @@ export async function auditOverrides(text: string, pkgFile: string, r: ScanResul
   }
   const keys = overrideKeys(manifest, r.pm);
   if (!keys.length) return undefined;
-  const audit = (lockfile: OverrideAudit['lockfile'], rows: OverrideRow[]): OverrideAudit => ({ section: r.pm.overrideSection, lockfile, rows });
+  const audit = (lockfile: OverrideAudit['lockfile'], rows: OverrideRow[], notes?: string[]): OverrideAudit => ({
+    section: r.pm.overrideSection,
+    lockfile,
+    rows,
+    ...(notes?.length ? { notes } : {}),
+  });
   const skipAll = (lockfile: OverrideAudit['lockfile'], reason: string) => audit(lockfile, keys.map((k) => judgeOverride({ ...k, requests: [], notChecked: k.notChecked ?? reason })));
 
   const dir = path.dirname(pkgFile);
@@ -183,8 +188,9 @@ export async function auditOverrides(text: string, pkgFile: string, r: ScanResul
     if (v) fresh.set(`${x.name}@${v}`, { name: x.name, version: v });
   }
   let found: Map<string, Vuln[]> | undefined;
+  const loading = { unloaded: 0 };
   try {
-    found = fresh.size ? await osvQuery([...fresh.values()]) : new Map();
+    found = fresh.size ? await osvQuery([...fresh.values()], loading) : new Map();
   } catch {
     found = undefined;
   }
@@ -199,5 +205,6 @@ export async function auditOverrides(text: string, pkgFile: string, r: ScanResul
     }
     x.advisories = byVersion;
   }
-  return audit(lockfile, inputs.map(judgeOverride));
+  const notes = loading.unloaded ? [`${loading.unloaded} ${loading.unloaded === 1 ? 'advisory' : 'advisories'} could not be loaded; results may be incomplete`] : undefined;
+  return audit(lockfile, inputs.map(judgeOverride), notes);
 }

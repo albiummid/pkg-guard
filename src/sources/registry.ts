@@ -82,10 +82,16 @@ export function suggest(installed: string, info: RegistryInfo): Suggestion {
   return { inMajor, nextMajor };
 }
 
-/** Newest stable version >= `min`, preferring the installed major (a fix is usually followed by more patches). */
+/**
+ * Newest stable version in [min, ceiling], preferring the installed major (a fix is usually followed by more patches). The ceiling is the
+ * stable `latest` dist-tag, so a held-back `latest` is not overridden by a higher stable version; it is ignored when it is below `min`,
+ * so the fix floor is never lost.
+ */
 export function pickAtLeast(min: string, _installed: string, info: RegistryInfo | null): string {
   if (!info) return min;
-  const stable = info.versions.filter((v) => isStable(v) && compare(v, min) >= 0);
+  const ceiling = stableCeiling(info);
+  const cap = ceiling && compare(ceiling, min) >= 0 ? ceiling : undefined;
+  const stable = info.versions.filter((v) => isStable(v) && compare(v, min) >= 0 && (!cap || compare(v, cap) <= 0));
   const sameMajor = stable.filter((v) => major(v) === major(min));
   const pool = sameMajor.length ? sameMajor : stable;
   if (!pool.length) return min;

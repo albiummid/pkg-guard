@@ -44,4 +44,6 @@ export interface OverrideAudit {
   section: string;
   lockfile: 'yarn-classic' | 'yarn-berry' | 'npm' | 'pnpm' | 'bun' | 'none';
   rows: OverrideRow[];
+  /** caveats on the verdicts, such as advisories whose details could not be loaded; absent when there are none */
+  notes?: string[];
 }
