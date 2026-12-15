@@ -89,7 +89,7 @@ A Fix that runs the package manager's install so `node_modules` and the lockfile
 _Avoid_: Reinstall, restore
 
 **Suppression**:
-A one-click action that hides a finding without changing the dependency, stored in host settings. Either ignoring an Advisory or ignoring a package. Leaves the vulnerable version in place.
+A one-click action that hides a finding without changing the dependency, stored in host settings. Either ignoring an Advisory or ignoring a package. Ignoring a package also hides its update suggestions and Duplicate versions Findings. Leaves the vulnerable version in place.
 _Avoid_: Ignore fix, dismissal
 
 ### Compatibility

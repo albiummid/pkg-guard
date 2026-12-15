@@ -125,7 +125,7 @@ function duplicatePart(e: DepEntry, d: DuplicateGroup, host: DuplicateGroup['hos
       (fixes.length ? '' : ` No fix offered: ${reason}.`),
     level,
     inline: `${d.name} ×${total}` + (vulnerable.length ? ` (${vulnerable.length} vulnerable)` : ''),
-    fixes: [...fixes, { type: 'ignorePackage', name: d.name, title: `Don't report duplicate versions of ${d.name}` }],
+    fixes: [...fixes, { type: 'ignorePackage', name: d.name, title: `Ignore ${d.name} (hides its duplicate and update findings)` }],
   };
 }
 

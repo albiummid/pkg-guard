@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import { formatReport } from '@core/analysis/compat';
 import { BumpKind, CompatReport, Finding, RangeUpdate, RegistryInfo } from '@core/types';
 import { compatFor, latestStable, pinTarget, rangeEdits } from '@core/analysis/fixes';
+import { fixPlan, FixPlan } from '@core/analysis/fixPlan';
 import { install, offerInstall, runScript } from '../services/install';
 import { addToSection, locateDeps, stripBom } from '@core/manifest/packageJson';
 import { addSorted, removeDependency } from '@core/manifest/edit';
@@ -246,21 +247,11 @@ async function upgradeReport(arg?: WithUri | vscode.Uri): Promise<void> {
   }
 }
 
-type VulnPlan = { updates: Map<string, RangeUpdate>; pins: Map<string, { section: string; name: string; range: string }> };
+type VulnPlan = FixPlan;
 
-/** The edits that fix the vulnerabilities in `findings`. Pure: nothing is written. */
+/** The edits that fix the vulnerabilities in `findings`. Pure: nothing is written. The merging rule lives in core (fixPlan). */
 function vulnPlan(findings: Finding[]): VulnPlan {
-  const updates = new Map<string, RangeUpdate>();
-  const pins = new Map<string, { section: string; name: string; range: string }>();
-  for (const f of findings) {
-    for (const fx of f.fixes) {
-      if (fx.type === 'setVersion' && (f.kind === 'vuln' || (f.kind === 'duplicate' && !updates.has(`${f.entry.section}|${f.entry.name}`)))) updates.set(`${f.entry.section}|${f.entry.name}`, { name: f.entry.name, version: fx.range.replace(/^(\^|~|>=)/, ''), section: f.entry.section });
-      if (fx.type === 'addOverride' && f.kind === 'transitive') pins.set(fx.name, fx);
-      // a Duplicate versions Pin never replaces a Transitive vulnerability Pin of the same package
-      if (fx.type === 'addOverride' && f.kind === 'duplicate' && !pins.has(fx.name)) pins.set(fx.name, fx);
-    }
-  }
-  return { updates, pins };
+  return fixPlan(findings);
 }
 
 type Rescan = (uri: vscode.Uri) => Promise<State | undefined>;

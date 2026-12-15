@@ -321,6 +321,6 @@ test('ignoredPackages hides the duplicate versions of that package only', async 
 test('each Duplicate versions part offers an ignore fix, which writes the ignoredPackages setting', async () => {
   const f = await npm({ a: '^1.0.0', b: '^1.0.0' }, twoCopies);
   const ignore = on(f, 'a')!.fixes.find((x) => x.type === 'ignorePackage');
-  assert.deepEqual(ignore, { type: 'ignorePackage', name: 'lodash', title: "Don't report duplicate versions of lodash" });
+  assert.deepEqual(ignore, { type: 'ignorePackage', name: 'lodash', title: 'Ignore lodash (hides its duplicate and update findings)' });
   assert.deepEqual(fixEffect('{}', on(f, 'a')!.entry, ignore!), { type: 'setting', key: 'ignoredPackages', value: 'lodash' });
 });
