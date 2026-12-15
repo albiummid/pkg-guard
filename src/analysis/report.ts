@@ -2,6 +2,7 @@
 import * as path from 'path';
 import { compatFor } from './fixes';
 import { reportedHits } from './findings';
+import { activeSuppressions } from './suppressions';
 import { auditOverrides } from './overrides';
 import { bumpTargets } from '../versions/bump';
 import { stripBom } from '../manifest/packageJson';
@@ -160,9 +161,9 @@ interface VulnGroup {
 }
 
 /** One group per affected package@version, from the hits the Findings report. */
-function vulnGroups(r: ScanResult, s: Settings): Map<string, VulnGroup> {
+function vulnGroups(r: ScanResult, s: Settings, now?: Date): Map<string, VulnGroup> {
   const groups = new Map<string, VulnGroup>();
-  for (const h of reportedHits(r, s)) {
+  for (const h of reportedHits(r, s, now)) {
     const key = `${h.vuln.pkg}@${h.vuln.version}`;
     let g = groups.get(key);
     if (!g) {
@@ -265,18 +266,20 @@ function describeFixes(r: ScanResult, findings: Finding[], groups: Map<string, V
   }
 }
 
-export function buildUpgradeReport(r: ScanResult, findings: Finding[], s: Settings, title = 'project', compat?: CompatMap, overrides?: OverrideAudit): UpgradeReport {
+/** `now` decides which Suppressions still apply; it defaults to the current time. */
+export function buildUpgradeReport(r: ScanResult, findings: Finding[], s: Settings, title = 'project', compat?: CompatMap, overrides?: OverrideAudit, now?: Date): UpgradeReport {
   const rows: ReportRow[] = [];
   const deprecated: DeprecatedRow[] = [];
   const notes: string[] = [];
   const compatOf = new Map<ReportRow, CompatReport>();
   const unchecked: UncheckedDep[] = [];
-  const groups = vulnGroups(r, s);
+  const groups = vulnGroups(r, s, now);
+  const ignoredPackages = activeSuppressions(s, now).packages;
 
   if (!s.enableOutdated) notes.push('Update checks are disabled (pkgGuard.enableOutdated), so no upgrades were collected.');
 
   for (const e of s.enableOutdated ? r.entries : []) {
-    if (s.ignoredPackages.includes(e.name)) continue;
+    if (ignoredPackages.has(e.name)) continue;
     const installed = r.installed.get(e.name);
     const info = r.info.get(e.name);
     // a Floor version is a guess from the range, not an installed copy: no upgrades or deprecations are claimed for it
@@ -356,20 +359,21 @@ export function buildUpgradeReport(r: ScanResult, findings: Finding[], s: Settin
 }
 
 /** Every upgrade the report could show, before patch rows are folded into minor rows (which ones survive depends on the check). */
-function candidates(r: ScanResult, s: Settings): { name: string; kind: BumpKind; target: string }[] {
+function candidates(r: ScanResult, s: Settings, now?: Date): { name: string; kind: BumpKind; target: string }[] {
   if (!s.enableOutdated) return [];
+  const ignoredPackages = activeSuppressions(s, now).packages;
   return r.entries.flatMap((e) => {
     const installed = r.installed.get(e.name);
     const info = r.info.get(e.name);
-    if (s.ignoredPackages.includes(e.name) || !installed || !info) return [];
+    if (ignoredPackages.has(e.name) || !installed || !info) return [];
     const targets = bumpTargets(installed, info.versions);
     return (['patch', 'minor', 'major'] as BumpKind[]).flatMap((kind) => (targets[kind] ? [{ name: e.name, kind, target: targets[kind]! }] : []));
   });
 }
 
 /** Run the peer / engines compatibility check for each candidate upgrade (network + node_modules); failures just leave that row unchecked. */
-export async function collectCompat(text: string, pkgFile: string, r: ScanResult, s: Settings): Promise<CompatMap> {
-  const jobs = candidates(r, s);
+export async function collectCompat(text: string, pkgFile: string, r: ScanResult, s: Settings, now?: Date): Promise<CompatMap> {
+  const jobs = candidates(r, s, now);
   const out: CompatMap = new Map();
   let i = 0;
   await Promise.all(
@@ -390,15 +394,15 @@ export async function collectCompat(text: string, pkgFile: string, r: ScanResult
 }
 
 /** Scan result -> report with compatibility verified, plus its Markdown. */
-export async function generateUpgradeReport(text: string, pkgFile: string, r: ScanResult, findings: Finding[], s: Settings) {
+export async function generateUpgradeReport(text: string, pkgFile: string, r: ScanResult, findings: Finding[], s: Settings, now?: Date) {
   let title = path.basename(path.dirname(pkgFile));
   try {
     title = JSON.parse(stripBom(text)).name ?? title;
   } catch {
     /* keep folder name */
   }
-  const [compat, overrides] = await Promise.all([collectCompat(text, pkgFile, r, s), auditOverrides(text, pkgFile, r, s).catch(() => undefined)]);
-  const report = buildUpgradeReport(r, findings, s, title, compat, overrides);
+  const [compat, overrides] = await Promise.all([collectCompat(text, pkgFile, r, s, now), auditOverrides(text, pkgFile, r, s).catch(() => undefined)]);
+  const report = buildUpgradeReport(r, findings, s, title, compat, overrides, now);
   return { report, markdown: formatUpgradeReport(report) };
 }
 

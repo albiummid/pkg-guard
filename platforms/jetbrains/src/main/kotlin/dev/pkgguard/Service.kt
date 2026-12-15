@@ -39,6 +39,7 @@ class PkgGuardService(private val project: Project) : Disposable {
     private val log = logger<PkgGuardService>()
     private val alarm = Alarm(Alarm.ThreadToUse.POOLED_THREAD, this)
     private val periodic = Alarm(Alarm.ThreadToUse.POOLED_THREAD, this)
+    private val expiry = Alarm(Alarm.ThreadToUse.POOLED_THREAD, this)
 
     /** Import warnings per JS/TS file path, for the end-of-line text. */
     val importStates = ConcurrentHashMap<String, List<ImportFinding>>()
@@ -103,8 +104,19 @@ class PkgGuardService(private val project: Project) : Disposable {
     /** Cancelled when the service is disposed, which interrupts a refresh that is waiting on the scanner. */
     private val lifetime = EmptyProgressIndicator()
 
+    /**
+     * Wakes at the earliest Suppression expiry and re-scans, so its Finding returns on time. Arms again from the current settings each
+     * time, so a change or a finished re-scan replaces the old timer.
+     */
+    fun scheduleExpiryRefresh() {
+        expiry.cancelAllRequests()
+        val delay = nextSuppressionExpiryDelayMs(settings.state) ?: return
+        expiry.addRequest({ refreshAll(clearCaches = false) }, delay)
+    }
+
     /** Re-scans every package.json of the project in the background, then re-runs the inspections. */
     fun refreshAll(clearCaches: Boolean) {
+        scheduleExpiryRefresh()
         ApplicationManager.getApplication().executeOnPooledThread {
             try {
                 // runs under an indicator tied to this service, so the waits in the scanner client can be cancelled

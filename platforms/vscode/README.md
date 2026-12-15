@@ -56,6 +56,7 @@ Dependents are checked among your direct dependencies, using their installed `no
 | `pkgGuard.registry` | `https://registry.npmjs.org` | |
 | `pkgGuard.ignoredAdvisories` | `[]` | |
 | `pkgGuard.ignoredPackages` | `[]` | |
+| `pkgGuard.suppressions` | `[]` | Findings hidden with an optional reason and expiry. Added from a Finding's ignore action; an expired one shows its Finding again. Listed under Suppressions in the sidebar. |
 
 ## Notes
 

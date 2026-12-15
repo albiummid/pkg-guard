@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { buildFindings } from '@core/analysis/findings';
-import { Finding, ScanResult, Settings } from '@core/types';
+import { Finding, ScanResult, Settings, Suppression } from '@core/types';
 import { scan } from '@core/analysis/scan';
 import { NpmrcScope, npmrcScopeFor } from '@core/sources/npmrc';
 import { createScanLedger, pruneMissing } from '@core/analysis/scanLedger';
@@ -53,6 +53,7 @@ export function settings(trusted = vscode.workspace.isTrusted): Settings {
     trusted, // a project .npmrc is only read in a trusted workspace
     ignoredAdvisories: c.get('ignoredAdvisories', []),
     ignoredPackages: c.get('ignoredPackages', []),
+    suppressions: c.get<Suppression[]>('suppressions', []),
   };
 }
 

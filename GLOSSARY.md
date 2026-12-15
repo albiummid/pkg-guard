@@ -93,8 +93,8 @@ Advice in the message of an Unfixed Finding on what to do without a fixed versio
 _Avoid_: Workaround, suggestion
 
 **Suppression**:
-A one-click action that hides a finding without changing the dependency, stored in host settings. Either ignoring an Advisory or ignoring a package. Leaves the vulnerable version in place.
-_Avoid_: Ignore fix, dismissal
+A hidden Finding that leaves the dependency unchanged: either an Advisory ignored by id (any alias matches), or a package whose update suggestions are skipped. Stored in host settings with an optional **reason** (why it is ignored) and an optional **expiry** (the snooze; once it passes, the Suppression no longer applies and its Finding returns). The legacy `ignoredAdvisories` / `ignoredPackages` lists are Suppressions without a reason or expiry. Leaves the vulnerable version in place.
+_Avoid_: Ignore fix, dismissal, snooze (as a separate concept: a snooze is only the expiry of a Suppression)
 
 ### Compatibility
 

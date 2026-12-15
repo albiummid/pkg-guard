@@ -44,6 +44,8 @@ private data class VersionNode(val file: VirtualFile, val entry: Entry, val vers
 private data class NotesNode(val title: String) : Node
 private data class NoteNode(val text: String) : Node
 private data class ScriptNode(val file: VirtualFile, val name: String, val command: String) : Node
+/** One Suppression: an ignored Advisory or package, with whether it still applies. */
+private data class SuppressionNode(val suppression: SuppressionState, val active: Boolean) : Node
 
 class PkgGuardToolWindowFactory : ToolWindowFactory, DumbAware {
     override fun createToolWindowContent(project: Project, toolWindow: ToolWindow) {
@@ -157,6 +159,12 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
                     if (st.notes.isNotEmpty()) p.add(DefaultMutableTreeNode(NotesNode("Notes (${st.notes.size}) · source: ${sourceLabel(st.source)}")).also { n -> st.notes.forEach { n.add(DefaultMutableTreeNode(NoteNode(it))) } })
                     root.add(p)
                 }
+                // One Suppressions section for the whole workspace, after the projects, not repeated under each of them.
+                val projectCount = root.childCount
+                val sups = listSuppressions(svc.settings.state)
+                if (sups.isNotEmpty() && projectCount > 0) {
+                    root.add(DefaultMutableTreeNode(SectionNode("Suppressions (${sups.size})", id = "suppressions")).also { s -> sups.forEach { (x, active) -> s.add(DefaultMutableTreeNode(SuppressionNode(x, active))) } })
+                }
                 val expanded = (0 until tree.rowCount).filter { tree.isExpanded(it) }.mapNotNull { tree.getPathForRow(it)?.let(::keyOf) }.toSet()
                 tree.emptyText.text = emptyStateText(files.size)
                 model.setRoot(root)
@@ -171,15 +179,16 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
                         }
                     }
                 }
-                for (i in 0 until root.childCount) {
+                for (i in 0 until projectCount) {
                     val path = TreePath(arrayOf(root, root.getChildAt(i)))
                     val key = keyOf(path)
                     val firstDraw = knownProjects.add(key)
-                    if (if (firstDraw) root.childCount == 1 else key in expanded) {
+                    if (if (firstDraw) projectCount == 1 else key in expanded) {
                         tree.expandPath(path)
                         restore(path)
                     }
                 }
+                if (sups.isNotEmpty() && projectCount > 0 && "suppressions" in expanded) tree.expandPath(TreePath(arrayOf(root, root.lastChild as DefaultMutableTreeNode)))
             }, project.disposed)
         }
     }
@@ -196,6 +205,7 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
             is DepNode -> o.entry.name
             is VersionNode -> o.version
             is ScriptNode -> o.name
+            is SuppressionNode -> o.suppression.id
             is NoteNode -> o.text
             else -> ""
         }
@@ -261,6 +271,10 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
                 val pm = svc.states[node.file.path]?.pm?.name ?: "npm"
                 Installer.runScript(project, node.file.parent.path, pm, node.name)
             })
+            is SuppressionNode -> listOf(act("Stop ignoring") {
+                removeSuppression(svc.settings.state, node.suppression.kind, node.suppression.id)
+                svc.refreshAll(clearCaches = false)
+            })
             is SectionNode, is NotesNode, is NoteNode -> emptyList()
         }
     }
@@ -323,6 +337,17 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
                     icon = AllIcons.Actions.Execute
                     append(n.name)
                     append("  ${n.command}", SimpleTextAttributes.GRAYED_ATTRIBUTES)
+                }
+                is SuppressionNode -> {
+                    icon = if (n.active) AllIcons.General.Information else AllIcons.General.Warning
+                    append(n.suppression.id, SimpleTextAttributes.REGULAR_ATTRIBUTES)
+                    val until = when {
+                        n.suppression.expires.isEmpty() -> "no expiry"
+                        n.active -> "until ${n.suppression.expires.take(10)}"
+                        else -> "expired ${n.suppression.expires.take(10)}"
+                    }
+                    val text = listOf(n.suppression.reason, until).filter { it.isNotEmpty() }.joinToString(" · ")
+                    append("  $text", SimpleTextAttributes.GRAYED_ATTRIBUTES)
                 }
             }
         }
