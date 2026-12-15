@@ -70,6 +70,15 @@ fun listSuppressions(state: PkgGuardSettings.State, now: Instant = Instant.now()
     return (legacy + state.suppressions).map { it to it.isActive(now) }
 }
 
+/**
+ * Milliseconds until the earliest active Suppression expires, kept within what an Alarm accepts. Null when no active Suppression has an
+ * expiry. Pure: the caller passes the clock.
+ */
+fun nextSuppressionExpiryDelayMs(state: PkgGuardSettings.State, now: Instant = Instant.now()): Long? {
+    val earliest = state.suppressions.filter { it.isActive(now) && it.expires.isNotEmpty() }.mapNotNull { expiresAt(it.expires) }.minOrNull() ?: return null
+    return Duration.between(now, earliest).toMillis().coerceIn(1L, Int.MAX_VALUE.toLong())
+}
+
 /** Removes a Suppression from the structured list and from the legacy ignore list it may have come from. */
 fun removeSuppression(state: PkgGuardSettings.State, kind: String, id: String) {
     state.suppressions.removeAll { it.kind == kind && it.id == id }

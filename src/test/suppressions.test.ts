@@ -1,7 +1,7 @@
 // Behaviour tests for issue #61: Suppressions with a reason and an optional expiry, and the legacy ignore lists they sit beside.
 import * as assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { activeSuppressions, isActive } from '../analysis/suppressions';
+import { activeSuppressions, isActive, MAX_TIMER_DELAY_MS, nextExpiryDelay } from '../analysis/suppressions';
 import { buildFindings } from '../analysis/findings';
 import { locateDeps } from '../manifest/packageJson';
 import { ScanResult, Settings, Suppression, Vuln } from '../types';
@@ -71,4 +71,27 @@ test('package Suppressions are active only until they expire', () => {
 
 test('an empty expiry means no expiry', () => {
   assert.equal(isActive({ kind: 'advisory', id: 'x', expires: '' }, NOW), true);
+});
+
+test('nextExpiryDelay: the earliest active expiry, clamped to what setTimeout accepts', () => {
+  const at = (ms: number) => new Date(NOW.getTime() + ms).toISOString();
+  const withSup = (suppressions: Suppression[]) => ({ ...settings, suppressions });
+  assert.equal(nextExpiryDelay(withSup([]), NOW), undefined);
+  assert.equal(nextExpiryDelay(withSup([{ kind: 'package', id: 'a' }]), NOW), undefined, 'no expiry: nothing to wake for');
+  assert.equal(nextExpiryDelay(withSup([{ kind: 'advisory', id: 'x', expires: at(-1000) }]), NOW), undefined, 'already expired: nothing to wake for');
+  const picked = withSup([
+    { kind: 'advisory', id: 'far', expires: at(5_000_000) },
+    { kind: 'advisory', id: 'near', expires: at(60_000) },
+    { kind: 'advisory', id: 'gone', expires: at(-60_000) },
+  ]);
+  assert.equal(nextExpiryDelay(picked, NOW), 60_000);
+  assert.equal(nextExpiryDelay(withSup([{ kind: 'package', id: 'p', expires: at(10 * 2_147_483_647) }]), NOW), MAX_TIMER_DELAY_MS, 'capped, then re-armed');
+  assert.equal(nextExpiryDelay(withSup([{ kind: 'package', id: 'p', expires: 'not a date' }]), NOW), undefined, 'an unreadable expiry is expired already');
+});
+
+test('nextExpiryDelay reads the clock it is given, so a later now shortens the delay', () => {
+  const s = { ...settings, suppressions: [{ kind: 'advisory' as const, id: 'x', expires: '2026-06-01T00:10:00Z' }] };
+  assert.equal(nextExpiryDelay(s, NOW), 600_000);
+  assert.equal(nextExpiryDelay(s, new Date('2026-06-01T00:09:59Z')), 1_000);
+  assert.equal(nextExpiryDelay(s, new Date('2026-06-01T00:10:00Z')), undefined);
 });

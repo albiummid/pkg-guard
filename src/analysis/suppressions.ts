@@ -25,3 +25,21 @@ export function activeSuppressions(s: Settings, now: Date = new Date()): ActiveS
   }
   return { advisories, packages };
 }
+
+/** The longest delay setTimeout accepts (about 24.8 days); a later expiry is reached by re-arming. */
+export const MAX_TIMER_DELAY_MS = 2_147_483_647;
+
+/**
+ * Milliseconds until the earliest Suppression that is still active expires, clamped to MAX_TIMER_DELAY_MS. Undefined when no active
+ * Suppression has an expiry. Hosts arm one timer with it, re-scan when it fires, and arm again from the new settings.
+ */
+export function nextExpiryDelay(s: Settings, now: Date = new Date()): number | undefined {
+  let earliest: number | undefined;
+  for (const x of s.suppressions ?? []) {
+    if (!x.expires || !isActive(x, now)) continue;
+    const at = Date.parse(x.expires);
+    if (earliest === undefined || at < earliest) earliest = at;
+  }
+  if (earliest === undefined) return undefined;
+  return Math.min(Math.max(earliest - now.getTime(), 1), MAX_TIMER_DELAY_MS);
+}

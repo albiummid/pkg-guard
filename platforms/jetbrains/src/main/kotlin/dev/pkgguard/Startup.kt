@@ -9,6 +9,7 @@ class PkgGuardStartup : ProjectActivity {
     override suspend fun execute(project: Project) {
         val service = project.service<PkgGuardService>()
         service.schedulePeriodicRefresh()
+        service.scheduleExpiryRefresh()
         service.scanAllOnOpen()
     }
 }
