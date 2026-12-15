@@ -45,7 +45,7 @@ private data class NotesNode(val title: String) : Node
 private data class NoteNode(val text: String) : Node
 private data class ScriptNode(val file: VirtualFile, val name: String, val command: String) : Node
 /** One Suppression: an ignored Advisory or package, with whether it still applies. */
-private data class SuppressionNode(val file: VirtualFile, val suppression: SuppressionState, val active: Boolean) : Node
+private data class SuppressionNode(val suppression: SuppressionState, val active: Boolean) : Node
 
 class PkgGuardToolWindowFactory : ToolWindowFactory, DumbAware {
     override fun createToolWindowContent(project: Project, toolWindow: ToolWindow) {
@@ -149,8 +149,6 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
                     }
                     val attention = needsAttention(st.entries, st.findings)
                     if (attention.entries.isNotEmpty()) p.add(DefaultMutableTreeNode(SectionNode("Needs attention ${attentionSummary(attention)}", attention = true, id = "attention")).also { s -> attention.entries.forEach { s.add(depNode(it)) } })
-                    val sups = listSuppressions(svc.settings.state)
-                    if (sups.isNotEmpty()) p.add(DefaultMutableTreeNode(SectionNode("Suppressions (${sups.size})", id = "suppressions")).also { s -> sups.forEach { (x, active) -> s.add(DefaultMutableTreeNode(SuppressionNode(f, x, active))) } })
                     val sc = scripts[f].orEmpty()
                     if (sc.isNotEmpty()) p.add(DefaultMutableTreeNode(SectionNode("scripts (${sc.size})", id = "scripts")).also { s -> sc.forEach { (n, c) -> s.add(DefaultMutableTreeNode(ScriptNode(f, n, c))) } })
                     for (section in listOf("dependencies", "devDependencies", "optionalDependencies")) {
@@ -160,6 +158,12 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
                     }
                     if (st.notes.isNotEmpty()) p.add(DefaultMutableTreeNode(NotesNode("Notes (${st.notes.size}) · source: ${sourceLabel(st.source)}")).also { n -> st.notes.forEach { n.add(DefaultMutableTreeNode(NoteNode(it))) } })
                     root.add(p)
+                }
+                // One Suppressions section for the whole workspace, after the projects, not repeated under each of them.
+                val projectCount = root.childCount
+                val sups = listSuppressions(svc.settings.state)
+                if (sups.isNotEmpty() && projectCount > 0) {
+                    root.add(DefaultMutableTreeNode(SectionNode("Suppressions (${sups.size})", id = "suppressions")).also { s -> sups.forEach { (x, active) -> s.add(DefaultMutableTreeNode(SuppressionNode(x, active))) } })
                 }
                 val expanded = (0 until tree.rowCount).filter { tree.isExpanded(it) }.mapNotNull { tree.getPathForRow(it)?.let(::keyOf) }.toSet()
                 tree.emptyText.text = emptyStateText(files.size)
@@ -175,15 +179,16 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
                         }
                     }
                 }
-                for (i in 0 until root.childCount) {
+                for (i in 0 until projectCount) {
                     val path = TreePath(arrayOf(root, root.getChildAt(i)))
                     val key = keyOf(path)
                     val firstDraw = knownProjects.add(key)
-                    if (if (firstDraw) root.childCount == 1 else key in expanded) {
+                    if (if (firstDraw) projectCount == 1 else key in expanded) {
                         tree.expandPath(path)
                         restore(path)
                     }
                 }
+                if (sups.isNotEmpty() && projectCount > 0 && "suppressions" in expanded) tree.expandPath(TreePath(arrayOf(root, root.lastChild as DefaultMutableTreeNode)))
             }, project.disposed)
         }
     }

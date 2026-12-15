@@ -11,16 +11,18 @@ import { failures, findProjects, onDidChange, readText, scanUri, states } from '
 import { listSuppressions } from '../services/suppressions';
 
 export interface ProjectNode { kind: 'project'; uri: vscode.Uri; name: string; duplicate: boolean; solo: boolean }
-export interface GroupNode { kind: 'group'; id: 'scripts' | 'attention' | 'deps' | 'actions' | 'suppressions'; uri: vscode.Uri; label: string; section?: Section; count: number; description?: string }
+export interface GroupNode { kind: 'group'; id: 'scripts' | 'attention' | 'deps' | 'actions'; uri: vscode.Uri; label: string; section?: Section; count: number; description?: string }
 export interface ScriptNode { kind: 'script'; uri: vscode.Uri; name: string; command: string; line: number }
 export interface DepNode { kind: 'dep'; uri: vscode.Uri; name: string; range: string; section: Section }
 export interface ActionNode { kind: 'action'; uri: vscode.Uri; label: string; icon: string; command: string; description?: string }
 export interface MessageNode { kind: 'message'; label: string; busy?: boolean }
+/** The workspace's Suppressions, one top-level section whatever the number of projects. */
+export interface SuppressionsNode { kind: 'suppressions'; count: number }
 /** One Suppression from the settings: an ignored Advisory or package, with its reason and expiry when it has them. */
 export interface SuppressionNode { kind: 'suppression'; suppression: Suppression; active: boolean }
 /** One available update of a dependency: the newest patch, minor or major version. */
 export interface VersionNode { kind: 'version'; uri: vscode.Uri; name: string; section: Section; version: string; bump: BumpKind; installed: string; fixesVuln: boolean }
-export type Node = ProjectNode | GroupNode | ScriptNode | DepNode | VersionNode | ActionNode | MessageNode | SuppressionNode;
+export type Node = ProjectNode | GroupNode | ScriptNode | DepNode | VersionNode | ActionNode | MessageNode | SuppressionsNode | SuppressionNode;
 
 const BUMP_LABEL: Record<BumpKind, string> = { patch: 'Patch', minor: 'Minor', major: 'Major' };
 const BUMP_COLOR: Record<BumpKind, string> = { patch: 'charts.green', minor: 'charts.blue', major: 'charts.orange' };
@@ -86,8 +88,13 @@ export class PackagesTree implements vscode.TreeDataProvider<Node>, vscode.Dispo
       const count = new Map<string, number>();
       for (const p of projects) count.set(p.name, (count.get(p.name) ?? 0) + 1);
       for (const p of projects) p.duplicate = (count.get(p.name) ?? 0) > 1;
-      return projects;
+      const out: Node[] = [...projects];
+      // one Suppressions section for the workspace, after the projects, not repeated under each of them
+      const suppressed = listSuppressions().length;
+      if (suppressed) out.push({ kind: 'suppressions', count: suppressed });
+      return out;
     }
+    if (el.kind === 'suppressions') return listSuppressions().map(({ suppression, active }) => ({ kind: 'suppression', suppression, active }) as SuppressionNode);
     if (el.kind === 'project') return this.projectChildren(el);
     if (el.kind === 'group') return this.groupChildren(el);
     if (el.kind === 'dep') return this.versionChildren(el);
@@ -119,8 +126,6 @@ export class PackagesTree implements vscode.TreeDataProvider<Node>, vscode.Dispo
       // no result yet: keep the section in place with a message, so it does not pop in once the audit finishes
       out.push({ kind: 'group', id: 'attention', uri: p.uri, label: 'Needs attention', count: 0, description: failures.has(p.uri.toString()) ? 'audit failed' : 'auditing…' });
     }
-    const suppressed = listSuppressions().length;
-    if (suppressed) out.push({ kind: 'group', id: 'suppressions', uri: p.uri, label: 'Suppressions', count: suppressed });
     out.push({ kind: 'group', id: 'actions', uri: p.uri, label: 'Actions', count: 0 });
     const scripts = Object.keys(pkg.scripts ?? {}).length;
     if (scripts) out.push({ kind: 'group', id: 'scripts', uri: p.uri, label: 'Scripts', count: scripts });
@@ -154,9 +159,6 @@ export class PackagesTree implements vscode.TreeDataProvider<Node>, vscode.Dispo
       ];
     }
     const entries = locateDeps(text);
-    if (g.id === 'suppressions') {
-      return listSuppressions().map(({ suppression, active }) => ({ kind: 'suppression', suppression, active }) as SuppressionNode);
-    }
     if (g.id === 'attention') {
       const st = states.get(g.uri.toString());
       if (!st) return [failures.has(g.uri.toString()) ? { kind: 'message', label: 'Audit failed, see the Pkg Guard output' } : { kind: 'message', label: 'Auditing dependencies…', busy: true }];
@@ -186,7 +188,7 @@ export class PackagesTree implements vscode.TreeDataProvider<Node>, vscode.Dispo
       }
       case 'group': {
         const it = new vscode.TreeItem(n.label, vscode.TreeItemCollapsibleState.Collapsed); // sections start closed; the header already says what is inside
-        it.iconPath = new vscode.ThemeIcon(n.id === 'scripts' ? 'terminal' : n.id === 'actions' ? 'tools' : n.id === 'attention' ? 'warning' : n.id === 'suppressions' ? 'eye-closed' : 'package');
+        it.iconPath = new vscode.ThemeIcon(n.id === 'scripts' ? 'terminal' : n.id === 'actions' ? 'tools' : n.id === 'attention' ? 'warning' : 'package');
         if (n.description) it.description = n.description;
         else if (n.count) it.description = String(n.count);
         it.id = `${n.uri.toString()}|${n.id}|${n.section ?? ''}`;
@@ -216,8 +218,15 @@ export class PackagesTree implements vscode.TreeDataProvider<Node>, vscode.Dispo
         it.description = [x.reason, until].filter(Boolean).join(' · ');
         it.tooltip = `${x.kind === 'advisory' ? 'Advisory' : 'Package'} ${x.id}${x.reason ? `\n${x.reason}` : ''}\n${active ? 'Hidden' : 'Expired: its Finding shows again on the next scan'}`;
         it.iconPath = new vscode.ThemeIcon(active ? (x.kind === 'advisory' ? 'shield' : 'package') : 'history');
+        // no click action: removing is a deliberate menu choice (Stop ignoring), not a side effect of selecting the row
         it.contextValue = 'suppression';
-        it.command = { command: 'pkgGuard.removeSuppression', title: 'Stop ignoring', arguments: [n] };
+        return it;
+      }
+      case 'suppressions': {
+        const it = new vscode.TreeItem('Suppressions', vscode.TreeItemCollapsibleState.Collapsed);
+        it.iconPath = new vscode.ThemeIcon('eye-closed');
+        it.description = String(n.count);
+        it.contextValue = 'group.suppressions';
         return it;
       }
       case 'dep':

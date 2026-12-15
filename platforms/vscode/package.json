@@ -361,6 +361,11 @@
       ],
       "view/item/context": [
         {
+          "command": "pkgGuard.removeSuppression",
+          "when": "view == pkgGuard.packages && viewItem == suppression",
+          "group": "inline@1"
+        },
+        {
           "command": "pkgGuard.installAll",
           "when": "view == pkgGuard.packages && viewItem == project",
           "group": "inline@1"
@@ -625,6 +630,7 @@
             }
           },
           "default": [],
+          "markdownDescription": "Findings hidden on purpose, with an optional reason and expiry. Added from a Finding's ignore action; an expired one shows its Finding again. See the Suppressions section in the sidebar.",
           "description": "Findings hidden on purpose, with an optional reason and expiry. Added from a Finding's ignore action; an expired one shows its Finding again."
         }
       }
