@@ -3,7 +3,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { workspaceRootOf } from '../manifest/packageManager';
+import { workspaceRootOf } from './packageManager';
 
 /** Where a lookup happens: the folder of the manifest (to find the project .npmrc) and whether the workspace is trusted. */
 export interface NpmrcScope {

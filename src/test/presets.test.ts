@@ -3,7 +3,7 @@ import * as assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildFindings } from '../analysis/findings';
 import { DEFAULT_PRESET, isPreset, PRESET_SETTINGS, PRESETS, PresetOverrides, resolvePresetSettings } from '../analysis/presets';
-import { locateDeps } from '../manifest/packageJson';
+import { locateDeps } from '../ecosystems/npm/packageJson';
 import { ScanResult, Settings, Vuln } from '../types';
 
 const PKG = '{\n  "dependencies": {\n    "p": "^1.0.0"\n  }\n}\n';

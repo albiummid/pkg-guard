@@ -1,6 +1,6 @@
-import { compare, gt, isStable, major } from '../versions/semver';
+import { compare, gt, isStable, major } from './semver';
 import { NpmrcScope, resolveRegistry } from './npmrc';
-import { Manifest, RegistryInfo, Suggestion } from '../types';
+import { Manifest, RegistryInfo, Suggestion } from '../../types';
 
 const TTL = 60 * 60 * 1000;
 /** A failure that may be temporary (rate limit, timeout, 5xx) is only remembered briefly. */
@@ -68,6 +68,15 @@ async function load(name: string, registry: string, authorization: string | unde
 /** The `latest` dist-tag when it is a stable version: nothing above it is suggested, not even a maintenance release on an old major. */
 export function stableCeiling(info: RegistryInfo): string | undefined {
   return info.latest && isStable(info.latest) ? info.latest : undefined;
+}
+
+/** The newest stable version to suggest: the `latest` dist-tag when it is stable, otherwise the newest stable version listed. */
+export function latestStable(info: RegistryInfo): string | undefined {
+  const ceiling = stableCeiling(info);
+  if (ceiling) return ceiling;
+  let best: string | undefined;
+  for (const v of info.versions) if (isStable(v) && (!best || gt(v, best))) best = v;
+  return best;
 }
 
 export function suggest(installed: string, info: RegistryInfo): Suggestion {

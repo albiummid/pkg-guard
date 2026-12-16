@@ -6,7 +6,7 @@ import { Finding, ScanResult, Settings, Suppression } from '@core/types';
 import { scan } from '@core/analysis/scan';
 import { effectiveSettings } from '@core/analysis/policy';
 import { DEFAULT_PRESET, resolvePresetSettings } from '@core/analysis/presets';
-import { NpmrcScope, npmrcScopeFor } from '@core/sources/npmrc';
+import { NpmrcScope, npmrcScopeFor } from '@core/ecosystems/npm/npmrc';
 import { createScanLedger, pruneMissing } from '@core/analysis/scanLedger';
 
 export interface State {

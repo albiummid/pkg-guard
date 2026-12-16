@@ -103,17 +103,22 @@ A new IDE or language gets its own folder under `platforms/` and reuses `src/`.
 
 ### Shared engine (`src/`)
 
+The engine is an ecosystem-neutral **core** plus one **Ecosystem adapter** per package ecosystem (see [`GLOSSARY.md`](GLOSSARY.md) and [ADR-0005](docs/adr/0005-ecosystem-adapter-seam.md)). npm is the only adapter so far.
+
 | Folder | Purpose |
 |---|---|
-| `types/` | Shared type definitions, one file per domain |
-| `versions/` | Semver, range matching and bump targets (pure, no I/O) |
-| `manifest/` | package.json parsing and editing, package-manager detection |
-| `sources/` | npm registry, changelog, OSV, audit output and lockfile graphs |
-| `analysis/` | Scan, findings, compatibility, fixes and the upgrade report |
-| `imports/` | Locating package imports in JS/TS source and matching them to findings |
+| `types/` | Shared type definitions and the protocol replies, one file per domain |
+| `analysis/` | The core: scan pipeline, Findings, Levels, Suppressions, policy file, Needs attention, upgrade report, scan ledger |
+| `sources/` | The OSV client |
+| `imports/` | Import warnings: matching a source file's imports to Findings (the import locator itself is the adapter's) |
+| `cli/` | The `check` command and its Markdown and SARIF renderers |
+| `ecosystems/` | The adapter interface (`adapter.ts`) and the ecosystem registry (`registry.ts`), which lists every adapter with its `preview` or `stable` status |
+| `ecosystems/npm/` | The npm adapter: `package.json` parsing and editing, package-manager and workspace detection, npm / yarn / pnpm / bun lockfiles, `node_modules`, the npm registry and `.npmrc`, semver and ranges, Pins, the Compatibility check, audit fallback, and the JS/TS import locator and usage scan |
 | `test/` | Unit tests |
 
-- `src/server.ts` is a Node sidecar speaking line-delimited JSON-RPC over stdin/stdout (`scan`, `fixEffect`, `rangeEdits`, `importFindings`, `compat`, `changelog`, `repoUrl`, `clearCache`). A new IDE or language integration only needs to spawn it and speak this protocol.
+Core modules reach an ecosystem only through the registry and the adapter interface; `src/test/ecosystemBoundary.test.ts` fails when one imports an adapter's modules. To add an ecosystem, write an adapter under `ecosystems/<id>/` and add one entry to `listEcosystems` in `ecosystems/registry.ts`.
+
+- `src/server.ts` is a Node sidecar speaking line-delimited JSON-RPC over stdin/stdout (`scan`, `fixEffect`, `rangeEdits`, `importFindings`, `compat`, `changelog`, `repoUrl`, `clearCache`). A new IDE or language integration only needs to spawn it and speak this protocol. A request picks its ecosystem with an optional `ecosystem` param, or by the manifest named in `pkgFile`; the scan reply says which one it was in `ecosystem` (`"npm"`).
 - `pnpm cli core build:server` writes the bundled sidecar to `dist/sidecar/server.js`; `pnpm cli core test` runs the unit tests.
 
 ## Development

@@ -2,13 +2,14 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { attribute, parseNpmAudit, parseYarnAudit } from '../sources/audit';
+import { attribute } from '../analysis/attribute';
+import { parseNpmAudit, parseYarnAudit } from '../ecosystems/npm/audit';
 import { buildFindings } from '../analysis/findings';
-import { buildBunGraph, buildNpmGraph, buildYarnGraph, lockRequests, npmLockRequests } from '../sources/lockfile';
+import { buildBunGraph, buildNpmGraph, buildYarnGraph, lockRequests, npmLockRequests } from '../ecosystems/npm/lockfile';
 import { fixedFor } from '../sources/osv';
-import { addToSection, locateDeps } from '../manifest/packageJson';
-import { pickAtLeast, suggest } from '../sources/registry';
-import { baseVersion, compare, diffKind, prefixOf } from '../versions/semver';
+import { addToSection, locateDeps } from '../ecosystems/npm/packageJson';
+import { pickAtLeast, suggest } from '../ecosystems/npm/registry';
+import { baseVersion, compare, diffKind, prefixOf } from '../ecosystems/npm/semver';
 import { Vuln } from '../types/index';
 import { ScanResult, Settings } from '../types';
 
@@ -226,7 +227,7 @@ test('detectPm: lockfile, packageManager field, fallback; override section per m
   const fs = require('node:fs') as typeof import('node:fs');
   const os = require('node:os') as typeof import('node:os');
   const path = require('node:path') as typeof import('node:path');
-  const { detectPm } = require('../manifest/packageManager') as typeof import('../manifest/packageManager');
+  const { detectPm } = require('../ecosystems/npm/packageManager') as typeof import('../ecosystems/npm/packageManager');
   const mk = (file?: string) => {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), 'pg-'));
     if (file) fs.writeFileSync(path.join(d, file), '');

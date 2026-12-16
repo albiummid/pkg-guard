@@ -1,8 +1,26 @@
 # Pkg Guard
 
-Shows vulnerability warnings and update suggestions for the dependencies declared in a `package.json`, and offers safe fixes.
+Shows vulnerability warnings and update suggestions for the dependencies declared in a Manifest (today a `package.json`), and offers safe fixes.
 
 ## Language
+
+### Ecosystems
+
+**Ecosystem**:
+A family of packages with its own Manifest format, registry, version scheme and tools. npm is the only one supported so far. An Ecosystem's id is also the name OSV.dev uses for it (`npm`), and a scan response names it.
+_Avoid_: Language, package manager (a package manager is one of an Ecosystem's tools), platform (that is an IDE)
+
+**Ecosystem adapter**:
+The part of the engine that knows one Ecosystem: which Manifests it handles, how it reads them and their lockfiles, which versions are installed, how its registry and version scheme work, how Declared ranges are edited, and, where the Ecosystem has them, Pins, Syncs, Compatibility rules and an import locator. The core reaches an Ecosystem only through its adapter, taken from the one Ecosystem registry in the engine, which also gives each adapter a status of `preview` or `stable` ([ADR-0005](docs/adr/0005-ecosystem-adapter-seam.md)).
+_Avoid_: Plugin, driver, provider, language support
+
+**Framework pack**:
+Optional knowledge about one framework on top of an Ecosystem (Laravel on Composer, Flutter on Pub), used when the Ecosystem's adapter recognises the framework from the Manifest. It can add Compatibility issues, name packages that must be updated together (Companion updates), skip packages the SDK provides, and add end-of-life notices. No framework pack exists yet.
+_Avoid_: Plugin, preset (a Preset is a different thing)
+
+**Manifest**:
+The file in which a project declares its dependencies and their Declared ranges, such as `package.json` for npm. One Manifest is one scan: every Finding sits on a line of it, and its folder holds the Policy file.
+_Avoid_: Package file, config file
 
 ### Versions
 
@@ -43,7 +61,7 @@ _Avoid_: Unfixable, unpatched, wontfix
 ### Findings
 
 **Finding**:
-A warning shown on one dependency line in `package.json`, with the Fixes and Suppressions available for it. Its kind is one of: vulnerability, Transitive vulnerability, Duplicate versions, available Update, deprecation, Stale range, or Out-of-sync install. One Finding groups every Vulnerability of its kind on that line.
+A warning shown on one dependency line in a Manifest (for example `package.json`), with the Fixes and Suppressions available for it. Its kind is one of: vulnerability, Transitive vulnerability, Duplicate versions, available Update, deprecation, Stale range, or Out-of-sync install. One Finding groups every Vulnerability of its kind on that line.
 _Avoid_: Issue, diagnostic, alert
 
 **Duplicate versions**:
@@ -71,7 +89,7 @@ A Finding on a Declared range whose floor is below the Installed version that th
 _Avoid_: Outdated range, behind
 
 **Out-of-sync install**:
-A Finding on a dependency whose `node_modules` copy is missing or doesn't satisfy the Declared range, or whose lockfile version doesn't satisfy the range or differs from the `node_modules` copy. Reported only when a `node_modules` folder exists, and never for optional dependencies. Its Fix is a Sync.
+A Finding on a dependency whose installed copy is missing or doesn't satisfy the Declared range, or whose lockfile version doesn't satisfy the range or differs from the installed copy. In npm the installed copy is the one in `node_modules`: it is reported only when a `node_modules` folder exists, and never for optional dependencies. Its Fix is a Sync.
 _Avoid_: Missing dependency, drift
 
 **Severity**:
@@ -89,7 +107,7 @@ _Avoid_: Urgent dependencies, problem dependencies
 ### Actions
 
 **Fix**:
-A one-click action that makes a finding go away. Either an Update or a Pin, which edit `package.json`, or a Sync.
+A one-click action that makes a finding go away. Either an Update or a Pin, which edit the Manifest, or a Sync.
 _Avoid_: Patch, remediation
 
 **Update**:
@@ -97,11 +115,11 @@ A Fix that changes a dependency's Declared range to a newer version.
 _Avoid_: Upgrade, bump
 
 **Pin**:
-A Fix that forces the version of a transitive package through `resolutions` or `overrides`.
+A Fix that forces the version of a transitive package from the Manifest, in an Ecosystem that has a way to. In npm it is written to `resolutions` (yarn) or `overrides` (npm, bun, pnpm) in the workspace root's `package.json`. An Ecosystem with no such way offers no Pin.
 _Avoid_: Override, resolution
 
 **Sync**:
-A Fix that runs the package manager's install so `node_modules` and the lockfile match `package.json`. Doesn't change the Declared range.
+A Fix that runs the Ecosystem's install command so the installed copies and the lockfile match the Manifest. In npm that is the package manager's install (`npm install`, `yarn install`, ...), which updates `node_modules` and the lockfile. Doesn't change the Declared range.
 _Avoid_: Reinstall, restore
 
 **Mitigation hint**:

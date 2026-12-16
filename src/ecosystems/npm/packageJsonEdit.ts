@@ -1,5 +1,5 @@
 import { detectIndent, stripBom } from './packageJson';
-import { KeyLoc, Section } from '../types';
+import { KeyLoc, Section } from '../../types';
 
 function rewrite(text: string, obj: unknown): string {
   const eol = text.includes('\r\n') ? '\r\n' : '\n';

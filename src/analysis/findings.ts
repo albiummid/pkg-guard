@@ -1,7 +1,5 @@
-import { pickAtLeast, suggest } from '../sources/registry';
-import { SKIP_RANGE } from './scan';
-import { satisfies } from '../versions/satisfies';
-import { baseVersion, compare, crossesMajor, diffKind, gt, isTagRange, major, parse, prefixOf } from '../versions/semver';
+import type { EcosystemAdapter } from '../ecosystems/adapter';
+import { resolveAdapter } from '../ecosystems/registry';
 import { DuplicateGroup, Hit, SEVERITY_RANK, Severity, Vuln } from '../types/index';
 import { DepEntry, Finding, Fix, ScanResult, Settings } from '../types';
 import { activeSuppressions } from './suppressions';
@@ -40,7 +38,7 @@ function noFixNote(vs: Vuln[]): string {
   return n ? ` ${n} ${n === 1 ? 'advisory has' : 'advisories have'} no fixed version.` : '';
 }
 
-function maxFixed(vs: Vuln[]): string | undefined {
+function maxFixed(vs: Vuln[], gt: (a: string, b: string) => boolean): string | undefined {
   let m: string | undefined;
   for (const v of vs) if (v.fixedIn && (!m || gt(v.fixedIn, m))) m = v.fixedIn;
   return m;
@@ -54,30 +52,23 @@ function advisoryLines(vs: Vuln[]): string {
 }
 
 /** The affected Allowed versions of a dependency checked with nothing installed, oldest first ("1.0.1, 1.0.2 and 3 more"). */
-function versionList(vs: Vuln[]): string {
+function versionList(vs: Vuln[], compare: (a: string, b: string) => number): string {
   const all = [...new Set(vs.flatMap((v) => v.affectedAllowed ?? []))].sort(compare);
   return all.length > 4 ? `${all.slice(0, 4).join(', ')} and ${all.length - 4} more` : all.join(', ');
 }
 
 /** "p may be vulnerable (…)" for a dependency with nothing installed; names the affected Allowed versions when they were checked and are known. */
-function guessedLead(name: string, range: string, installed: string | undefined, vs: Vuln[]): string {
+function guessedLead(name: string, range: string, installed: string | undefined, vs: Vuln[], compare: (a: string, b: string) => number): string {
   // only the Floor version was checked (Allowed versions not known): the version is the one guessed
   if (!vs.some((v) => v.affectedAllowed)) return `${name}@${installed ?? '?'} may be vulnerable (version guessed from ${range})`;
-  const list = versionList(vs);
+  const list = versionList(vs, compare);
   return `${name} may be vulnerable (version guessed from ${range}${list ? `, which allows affected ${list}` : ''})`;
 }
 
-/** The series a caret range (`^x`) accepts: 1.x, 0.4.x, or exactly 0.0.x. A prerelease belongs to its release. */
-function caretSeries(v: string): string | null {
-  const p = parse(v);
-  if (!p) return null;
-  return p.major > 0 ? `${p.major}` : p.minor > 0 ? `0.${p.minor}` : `0.0.${p.patch}`;
-}
-
 /** The highest release of some versions (no prerelease tag), or the highest of them all when every one is a prerelease. */
-function highestRelease(vs: string[]): string {
-  const releases = vs.filter((v) => !parse(v)?.pre);
-  return (releases.length ? releases : vs).reduce((a, b) => (compare(b, a) > 0 ? b : a));
+function highestRelease(vs: string[], a: EcosystemAdapter): string {
+  const releases = vs.filter((v) => !a.versions.isPrerelease(v));
+  return (releases.length ? releases : vs).reduce((x, y) => (a.versions.compare(y, x) > 0 ? y : x));
 }
 
 /** One Duplicate versions part for a direct dependency line: a package installed in several versions that this dependency reaches. */
@@ -96,7 +87,7 @@ const LEVEL_RANK: Record<Finding['level'], number> = { info: 0, warning: 1, erro
  * highest release and the project does not declare the package. A package the project declares itself gets a range bump on its own
  * line instead, when that line is the one this Finding is on.
  */
-function duplicatePart(e: DepEntry, d: DuplicateGroup, host: DuplicateGroup['hosts'][number], r: ScanResult, hits: Hit[]): DuplicatePart {
+function duplicatePart(e: DepEntry, d: DuplicateGroup, host: DuplicateGroup['hosts'][number], r: ScanResult, hits: Hit[], a: EcosystemAdapter): DuplicatePart {
   const total = d.versions.length;
   const pulled = host.versions;
   const vulnHits = hits.filter((h) => h.vuln.pkg === d.name && pulled.includes(h.vuln.version));
@@ -107,12 +98,14 @@ function duplicatePart(e: DepEntry, d: DuplicateGroup, host: DuplicateGroup['hos
   });
   const level: Finding['level'] = vulnHits.length ? diagLevel(top(vulnHits.map((h) => h.vuln)).severity) : 'info';
 
-  const max = highestRelease(d.versions);
+  const max = highestRelease(d.versions, a);
   const own = r.entries.find((x) => x.name === d.name);
   const fixes: Fix[] = [];
   let reason = '';
-  if (d.versions.some((v) => caretSeries(v) !== caretSeries(max))) {
+  if (d.versions.some((v) => a.versions.series(v) !== a.versions.series(max))) {
     reason = `its copies are not caret-compatible (${[...new Set(d.versions)].join(', ')})`;
+  } else if (!a.pin) {
+    reason = `${a.id} has no way to pin a transitive version`;
   } else if (!own && !r.rootDeclared?.has(d.name)) {
     fixes.push({
       type: 'addOverride',
@@ -123,13 +116,13 @@ function duplicatePart(e: DepEntry, d: DuplicateGroup, host: DuplicateGroup['hos
     });
   } else if (own) {
     // the bump is written on the package's own line; a Finding on another line only names it when that bump is offered
-    const range = raisedRange(own, max, r);
+    const range = raisedRange(own, max, r, a);
     if (range && e.name === d.name) {
       fixes.push({ type: 'setVersion', range, title: `Update ${d.name} to ${range} (the highest copy; copies that accept it merge on install)` });
     } else if (range) {
       reason = `${d.name} is declared directly; its range is raised on its own line`;
     } else {
-      reason = declinedReason(own, r);
+      reason = declinedReason(own, r, a);
     }
   } else {
     reason = 'the workspace root declares it';
@@ -146,21 +139,21 @@ function duplicatePart(e: DepEntry, d: DuplicateGroup, host: DuplicateGroup['hos
 }
 
 /** A declared range the bump can rewrite: a plain caret, tilde, >= or exact version, not a union, tag, workspace, git or alias. */
-const rewritable = (range: string): boolean => !SKIP_RANGE.test(range) && !isTagRange(range) && baseVersion(range) !== null;
+const rewritable = (range: string, a: EcosystemAdapter): boolean => a.isRegistryRange(range) && !a.versions.isTagRange(range) && a.versions.floorVersion(range) !== null;
 
 /**
  * The range a declared package takes to resolve to `max` (the highest copy), keeping its operator. Undefined when the range cannot be
  * rewritten, nothing is installed, or the installed copy already is `max`: only a bump that changes the resolved copy is offered.
  */
-function raisedRange(entry: DepEntry, max: string, r: ScanResult): string | undefined {
+function raisedRange(entry: DepEntry, max: string, r: ScanResult, a: EcosystemAdapter): string | undefined {
   const installed = r.installed.get(entry.name);
-  if (!rewritable(entry.range) || !installed || !gt(max, installed)) return undefined;
-  return prefixOf(entry.range) + max;
+  if (!rewritable(entry.range, a) || !installed || !a.versions.gt(max, installed)) return undefined;
+  return a.versions.rangePrefix(entry.range) + max;
 }
 
 /** Why a declared package gets no bump: its range cannot be rewritten, nothing is installed, or it already resolves to the highest copy. */
-function declinedReason(entry: DepEntry, r: ScanResult): string {
-  if (!rewritable(entry.range)) return `the range ${entry.range} cannot be raised automatically`;
+function declinedReason(entry: DepEntry, r: ScanResult, a: EcosystemAdapter): string {
+  if (!rewritable(entry.range, a)) return `the range ${entry.range} cannot be raised automatically`;
   if (!r.installed.get(entry.name)) return `nothing is installed for ${entry.name}`;
   return 'the declared range already resolves to the highest copy';
 }
@@ -193,6 +186,8 @@ export function reportable(s: Settings, now?: Date): (v: Vuln) => boolean {
 }
 
 export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[] {
+  const a = resolveAdapter({ ecosystem: r.ecosystem });
+  const v = a.versions;
   const out: Finding[] = [];
   const hits = reportedHits(r, s, now);
   const ignoredPackages = activeSuppressions(s, now).packages;
@@ -201,7 +196,7 @@ export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[]
   for (const e of r.entries) {
     const installed = r.installed.get(e.name);
     const info = r.info.get(e.name);
-    const prefix = prefixOf(e.range);
+    const prefix = v.rangePrefix(e.range);
     const mine = hits.filter((h) => h.root === e.name);
 
     // --- vulnerabilities in the dependency itself
@@ -209,14 +204,14 @@ export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[]
     let appliedTarget: string | undefined;
     if (direct.length) {
       const worst = top(direct);
-      const need = maxFixed(direct);
-      const target = need ? pickAtLeast(need, installed ?? need, info ?? null) : undefined;
+      const need = maxFixed(direct, v.gt);
+      const target = need ? a.registry.pickAtLeast(need, installed ?? need, info ?? null) : undefined;
       const fixes: Fix[] = [];
       appliedTarget = target;
       if (target) {
         const range = prefix + target;
         // only advisories that name a fixed version are known to be fixed by the target
-        const fixed = direct.filter((v) => v.fixedIn && compare(target, v.fixedIn) >= 0).length;
+        const fixed = direct.filter((x) => x.fixedIn && v.compare(target, x.fixedIn) >= 0).length;
         fixes.push({ type: 'setVersion', range, title: `Update ${e.name} to ${range} (fixes ${fixed} ${fixed === 1 ? 'advisory' : 'advisories'})` });
       }
       for (const id of new Set(direct.map((v) => v.id))) fixes.push({ type: 'ignoreAdvisory', id, title: `Ignore advisory ${id}` });
@@ -229,7 +224,7 @@ export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[]
         level: diagLevel(worst.severity),
         code: worst.id,
         url: worst.url,
-        message: (guessed ? `${guessedLead(e.name, e.range, installed, direct)}: ${count}` :`${e.name}@${installed ?? '?'} has ${count}`) + ` (${breakdown(direct)})` +
+        message: (guessed ? `${guessedLead(e.name, e.range, installed, direct, v.compare)}: ${count}` :`${e.name}@${installed ?? '?'} has ${count}`) + ` (${breakdown(direct)})` +
           (need ? `. Fixed in ${need}.${noFixNote(direct)}` : `. No fixed version known. ${mitigation([`replacing ${e.name} with another package`])}.`) + '\n' + advisoryLines(direct),
         inline: (target ? `⚠ ${direct.length} vuln${direct.length === 1 ? '' : 's'} → ${prefix + target}` : `⚠ ${direct.length} vuln${direct.length === 1 ? '' : 's'}${need ? '' : ' · no fix'}`) + (guessed ? ' (range floor)' : ''),
         fixes,
@@ -246,20 +241,20 @@ export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[]
     for (const hs of groups.values()) {
       const vs = [...new Map(hs.map((h) => [h.vuln.id, h.vuln])).values()];
       const worst = top(vs);
-      const need = maxFixed(vs);
+      const need = maxFixed(vs, v.gt);
       const p = hs[0].path;
       const fixes: Fix[] = [];
       // A Pin forces every copy of the package. It is not offered when that would drag a copy in another major along, or when the
       // package is also declared directly (npm refuses an override that disagrees with a direct dependency; fix that line instead).
-      const others = (r.copies?.get(worst.pkg) ?? []).filter((v) => v !== worst.version);
+      const others = (r.copies?.get(worst.pkg) ?? []).filter((c) => c !== worst.version);
       const declared = r.entries.some((x) => x.name === worst.pkg) || !!r.rootDeclared?.has(worst.pkg);
       // a Pin keeps the vulnerable copy in its own major, so a fix that only exists in a newer major needs the parent upgraded instead
-      const newMajor = !!need && crossesMajor(worst.version, need);
-      const pinnable = !!need && !newMajor && !declared && !others.some((v) => major(v) !== major(need));
+      const newMajor = !!need && v.crossesMajor(worst.version, need);
+      const pinnable = !!a.pin && !!need && !newMajor && !declared && !others.some((c) => v.major(c) !== v.major(need));
       if (need && pinnable) {
         const range = `^${need}`;
         // a Pin fixes the advisories whose fixed version the pinned version reaches, as the direct path counts them
-        const fixed = vs.filter((v) => v.fixedIn && compare(need, v.fixedIn) >= 0).length;
+        const fixed = vs.filter((x) => x.fixedIn && v.compare(need, x.fixedIn) >= 0).length;
         fixes.push({
           type: 'addOverride',
           section: overrideSection,
@@ -289,38 +284,30 @@ export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[]
     // a package the user ignored (ignoredPackages, the legacy setting) hides its duplicate versions too
     const dupParts = (r.duplicates ?? []).filter((d) => !ignoredPackages.has(d.name)).flatMap((d) => {
       const host = d.hosts.find((x) => x.name === e.name);
-      return host ? [duplicatePart(e, d, host, r, hits)] : [];
+      return host ? [duplicatePart(e, d, host, r, hits, a)] : [];
     });
     if (dupParts.length) out.push(duplicateFinding(e, dupParts));
 
     // --- node_modules / lockfile out of step with the declared range
-    if (s.checkSync && !ignoredPackages.has(e.name) && !SKIP_RANGE.test(e.range) && !isTagRange(e.range)) {
-      const disk = r.onDisk?.get(e.name);
+    if (s.checkSync && !ignoredPackages.has(e.name) && a.isRegistryRange(e.range) && !v.isTagRange(e.range)) {
       const from = r.installedFrom?.get(e.name);
-      const locked = from === 'lock' ? installed : undefined;
-      const why =
-        !r.hasNodeModules || e.section === 'optionalDependencies' ? undefined
-        : !disk ? 'is not installed'
-        : !satisfies(disk, e.range) ? `has ${disk} installed, which doesn't satisfy ${e.range}`
-        : locked && !satisfies(locked, e.range) ? `is locked at ${locked}, which doesn't satisfy ${e.range}`
-        : locked && locked !== disk ? `has ${disk} in node_modules but ${locked} in the lockfile`
-        : undefined;
-      const base = baseVersion(e.range);
-      if (why) {
+      const unsynced = a.outOfSync(e, r);
+      const base = v.floorVersion(e.range);
+      if (unsynced) {
         out.push({
           kind: 'unsynced',
           entry: e,
           level: 'warning',
-          message: `${e.name} ${why}. Run ${r.pm.installCmd} to sync node_modules with package.json.`,
-          inline: disk ? `⟳ ${disk} installed` : '⟳ not installed',
+          message: unsynced.message,
+          inline: unsynced.inline,
           fixes: [{ type: 'install', title: `Run \`${r.pm.installCmd}\`` }],
         });
-      } else if (installed && base && (prefix === '^' || prefix === '~') && (from === 'lock' || from === 'node_modules') && gt(installed, base) && satisfies(installed, e.range)) {
+      } else if (installed && base && (prefix === '^' || prefix === '~') && (from === 'lock' || from === 'node_modules') && v.gt(installed, base) && v.satisfies(installed, e.range)) {
         out.push({
           kind: 'stale',
           entry: e,
           level: 'info',
-          message: `${e.name}: ${installed} is installed but package.json still says ${e.range}`,
+          message: `${e.name}: ${installed} is installed but ${a.manifestNames[0]} still says ${e.range}`,
           inline: `≡ ${installed} installed`,
           fixes: [
             { type: 'setVersion', range: prefix + installed, title: `Set ${e.name} range to ${prefix + installed} (matches installed)` },
@@ -336,9 +323,9 @@ export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[]
     if (dep) {
       out.push({ kind: 'deprecated', entry: e, level: 'warning', message: `${e.name}@${installed} is deprecated: ${dep}`, inline: '⚠ deprecated', fixes: [] });
     }
-    const sug = suggest(installed, info);
-    if (sug.inMajor && !(appliedTarget && compare(sug.inMajor, appliedTarget) <= 0)) {
-      const kind = diffKind(installed, sug.inMajor)!;
+    const sug = a.registry.suggest(installed, info);
+    if (sug.inMajor && !(appliedTarget && v.compare(sug.inMajor, appliedTarget) <= 0)) {
+      const kind = v.diffKind(installed, sug.inMajor)!;
       const range = prefix + sug.inMajor;
       out.push({
         kind: 'outdated',

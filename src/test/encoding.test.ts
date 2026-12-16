@@ -8,8 +8,8 @@ import * as path from 'node:path';
 import { test } from 'node:test';
 import { fixEffect, pinsEffect } from '../analysis/fixes';
 import { scan } from '../analysis/scan';
-import { addSorted, removeDependency } from '../manifest/edit';
-import { addToSection, locateDeps, stripBom } from '../manifest/packageJson';
+import { addSorted, removeDependency } from '../ecosystems/npm/packageJsonEdit';
+import { addToSection, locateDeps, stripBom } from '../ecosystems/npm/packageJson';
 import { Fix, Settings, TextEdit } from '../types';
 
 const BOM = '\uFEFF';

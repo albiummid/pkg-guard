@@ -8,7 +8,7 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { CheckIo, EXIT, runCheck } from '../cli/check';
 import { clearOsvCache } from '../sources/osv';
-import { clearRegistryCache } from '../sources/registry';
+import { clearRegistryCache } from '../ecosystems/npm/registry';
 import { sarifProblems } from './sarifStructure';
 
 type Advisory = { id: string; severity?: string };

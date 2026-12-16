@@ -9,9 +9,8 @@ import { buildFindings } from '../analysis/findings';
 import { buildUpgradeReport } from '../analysis/report';
 import { scan } from '../analysis/scan';
 import { clearOsvCache, fixedFor, isAffected, osvQuery } from '../sources/osv';
-import { clearRegistryCache, pickAtLeast, suggest } from '../sources/registry';
-import { latestStable } from '../analysis/fixes';
-import { locateDeps } from '../manifest/packageJson';
+import { clearRegistryCache, latestStable, pickAtLeast, suggest } from '../ecosystems/npm/registry';
+import { locateDeps } from '../ecosystems/npm/packageJson';
 import { RegistryInfo, ScanResult, Settings } from '../types';
 import { Vuln } from '../types/index';
 

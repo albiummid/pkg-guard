@@ -5,11 +5,13 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { fixEffect, pinsEffect, pinTarget } from '../analysis/fixes';
-import { findLock, scan } from '../analysis/scan';
-import { locateDeps } from '../manifest/packageJson';
-import { detectPm } from '../manifest/packageManager';
-import { coversFolder, matchesWorkspaces } from '../manifest/workspace';
+import { fixEffect, pinsEffect } from '../analysis/fixes';
+import { pinTarget } from '../ecosystems/npm/pin';
+import { scan } from '../analysis/scan';
+import { findLock } from '../ecosystems/npm/resolve';
+import { locateDeps } from '../ecosystems/npm/packageJson';
+import { detectPm } from '../ecosystems/npm/packageManager';
+import { coversFolder, matchesWorkspaces } from '../ecosystems/npm/workspace';
 import { Fix, Settings } from '../types';
 
 const offline: Settings = {

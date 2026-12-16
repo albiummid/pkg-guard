@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fixEffect, rangeEdits, replaceAll } from '../analysis/fixes';
-import { locateDeps } from '../manifest/packageJson';
+import { locateDeps } from '../ecosystems/npm/packageJson';
 import { PassThrough, Writable } from 'node:stream';
-import { removeDependency } from '../manifest/edit';
+import { removeDependency } from '../ecosystems/npm/packageJsonEdit';
 import { handle, serveStdio } from '../server';
 
 const PKG = '{\n  "dependencies": {\n    "left-pad": "^1.0.0",\n    "zod": "3.1.0"\n  }\n}\n';

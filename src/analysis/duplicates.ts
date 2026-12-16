@@ -1,5 +1,4 @@
 import { DuplicateGroup, GNode, Graph } from '../types/index';
-import { compare } from '../versions/semver';
 
 /** Every node reachable from `from`, the node itself included. */
 function reach(g: Graph, from: string): GNode[] {
@@ -27,7 +26,7 @@ function reach(g: Graph, from: string): GNode[] {
  * A group is left out when every copy is pulled only by parents that are duplicated themselves, because fixing those parents dedupes
  * it. The project's own declaration of a copy is an independent puller, so such a group is kept.
  */
-export function duplicateGroups(g: Graph): DuplicateGroup[] {
+export function duplicateGroups(g: Graph, compare: (a: string, b: string) => number): DuplicateGroup[] {
   const isDirect = (key: string, id: string) => g.nodes.get(id)?.name === key;
   const declared = new Set<string>();
   for (const [key, id] of g.roots) if (isDirect(key, id)) declared.add(id);

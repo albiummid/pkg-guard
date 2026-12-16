@@ -3,7 +3,7 @@ import * as assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { activeSuppressions, isActive, MAX_TIMER_DELAY_MS, nextExpiryDelay } from '../analysis/suppressions';
 import { buildFindings } from '../analysis/findings';
-import { locateDeps } from '../manifest/packageJson';
+import { locateDeps } from '../ecosystems/npm/packageJson';
 import { ScanResult, Settings, Suppression, Vuln } from '../types';
 
 const settings: Settings = {

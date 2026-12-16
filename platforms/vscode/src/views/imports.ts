@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { importFindings } from '@core/imports/findings';
-import { createManifestLookup } from '@core/imports/manifestLookup';
+import { createManifestLookup } from '@core/ecosystems/npm/imports/manifestLookup';
 import { ImportFinding, ManifestFindings } from '@core/types';
 import { onDidChange, scanUri, states } from '../services/store';
 

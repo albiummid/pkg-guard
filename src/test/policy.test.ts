@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import { test } from 'node:test';
 import { applyPolicy, effectiveSettings, parsePolicy, POLICY_FILE, readPolicy } from '../analysis/policy';
 import { buildFindings } from '../analysis/findings';
-import { locateDeps } from '../manifest/packageJson';
+import { locateDeps } from '../ecosystems/npm/packageJson';
 import { ScanResult, Settings, Vuln } from '../types';
 
 const settings: Settings = {

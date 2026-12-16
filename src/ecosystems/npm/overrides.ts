@@ -2,17 +2,18 @@
 // The verdict logic (judgeOverride) is pure; auditOverrides does the lockfile read, registry lookups and one OSV query.
 import * as fs from 'fs';
 import * as path from 'path';
-import { reportable } from './findings';
-import { findLock } from './scan';
-import { isBerryLock, LockRequest, lockRequests, npmLockRequests } from '../sources/lockfile';
-import { osvQuery } from '../sources/osv';
-import { fetchInfo } from '../sources/registry';
-import { npmrcScopeFor } from '../sources/npmrc';
-import { isRange, satisfies } from '../versions/satisfies';
-import { compare, isStable, parse } from '../versions/semver';
-import { PackageManager, ScanResult, Settings, Vuln } from '../types';
-import { OverrideAudit, OverrideRequest, OverrideRow, RangeRequest } from '../types/overrides';
-import { stripBom } from '../manifest/packageJson';
+import { reportable } from '../../analysis/findings';
+import { findLock } from './resolve';
+import { isBerryLock, LockRequest, lockRequests, npmLockRequests } from './lockfile';
+import { npmVersions } from './scheme';
+import { osvQuery } from '../../sources/osv';
+import { fetchInfo } from './registry';
+import { npmrcScopeFor } from './npmrc';
+import { isRange, satisfies } from './satisfies';
+import { compare, isStable, parse } from './semver';
+import { PackageManager, ScanResult, Settings, Vuln } from '../../types';
+import { OverrideAudit, OverrideRequest, OverrideRow, RangeRequest } from '../../types/overrides';
+import { stripBom } from '../../text';
 
 /** One key of the override section, parsed. */
 export interface OverrideKey {
@@ -190,7 +191,7 @@ export async function auditOverrides(text: string, pkgFile: string, r: ScanResul
   let found: Map<string, Vuln[]> | undefined;
   const loading = { unloaded: 0 };
   try {
-    found = fresh.size ? await osvQuery([...fresh.values()], loading) : new Map();
+    found = fresh.size ? await osvQuery([...fresh.values()], loading, { id: 'npm', versions: npmVersions }) : new Map();
   } catch {
     found = undefined;
   }

@@ -22,6 +22,8 @@ export interface Settings {
 }
 
 export interface ScanResult {
+  /** The id of the Ecosystem adapter that read the manifest (see src/ecosystems/registry.ts). Absent means the default ecosystem. */
+  ecosystem?: string;
   entries: DepEntry[];
   installed: Map<string, string>;
   /** where each installed version came from; floor = guessed from the range */

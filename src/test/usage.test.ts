@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { countImportUsage, createUsageCache, formatUsageHover, isTestOrConfigFile, scanWorkspaceUsage } from '../imports/usage';
+import { countImportUsage, createUsageCache, formatUsageHover, isTestOrConfigFile, scanWorkspaceUsage } from '../ecosystems/npm/imports/usage';
 import { handle } from '../server';
 
 const p = (...parts: string[]) => path.resolve(...parts);

@@ -6,7 +6,7 @@ import * as path from 'path';
 import { buildFindings, reportedHits } from '../analysis/findings';
 import { applyPolicy, POLICY_FILE, readPolicy } from '../analysis/policy';
 import { scan } from '../analysis/scan';
-import { declaredPatterns, matchesWorkspaces } from '../manifest/workspace';
+import { defaultAdapter } from '../ecosystems/registry';
 import { Finding, Hit, Policy, ScanResult, Settings, SEVERITY_RANK } from '../types';
 import { renderMarkdown } from './markdown';
 import { renderSarif } from './sarif';
@@ -165,6 +165,11 @@ export function parseArgs(args: string[]): ParsedArgs | { error: string } {
 
 const MAX_WORKSPACE_DEPTH = 8;
 
+/** The check command reads the default ecosystem's manifests (and the workspaces it declares) until it learns to find the others. */
+const ADAPTER = defaultAdapter();
+const MANIFEST = ADAPTER.manifestNames[0];
+const workspaces = ADAPTER.workspaces ?? { declaredPatterns: () => [], matches: () => false };
+
 /** A workspace glob as segments, without a leading `./` or trailing `/`. */
 const globSegments = (pattern: string): string[] => pattern.trim().replace(/^\.\//, '').replace(/\/+$/, '').split('/').filter(Boolean);
 
@@ -200,8 +205,8 @@ function workspaceMembers(root: string, patterns: string[]): string[] {
       const childRel = [...rel, entry.name];
       if (!descend.some((p) => mayMatchBelow(p, childRel))) continue;
       const child = path.join(dir, entry.name);
-      const manifest = path.join(child, 'package.json');
-      if (matchesWorkspaces(patterns, childRel.join('/')) && fs.existsSync(manifest)) out.push(manifest);
+      const manifest = path.join(child, MANIFEST);
+      if (workspaces.matches(patterns, childRel.join('/')) && fs.existsSync(manifest)) out.push(manifest);
       walk(child, childRel);
     }
   };
@@ -218,11 +223,11 @@ function locate(target: string): { error: string } | { root: string; manifests: 
   } catch {
     return { error: `${target} does not exist` };
   }
-  const root = stat.isDirectory() ? abs : path.basename(abs) === 'package.json' ? path.dirname(abs) : undefined;
+  const root = stat.isDirectory() ? abs : path.basename(abs) === MANIFEST ? path.dirname(abs) : undefined;
   if (!root) return { error: `${target} is not a folder or a package.json` };
-  const manifest = path.join(root, 'package.json');
+  const manifest = path.join(root, MANIFEST);
   if (!fs.existsSync(manifest)) return { error: `No package.json in ${target}` };
-  const patterns = declaredPatterns(root);
+  const patterns = workspaces.declaredPatterns(root);
   const members = patterns.length ? workspaceMembers(root, patterns) : [];
   // Declared workspaces that match nothing would otherwise be checked as the root alone, which looks like a complete check.
   if (patterns.length && !members.length) return { error: `${target} declares workspaces, but no package.json matches them (folders are searched to depth ${MAX_WORKSPACE_DEPTH}; symlinked folders are not followed)` };
