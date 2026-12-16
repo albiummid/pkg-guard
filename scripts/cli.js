@@ -634,11 +634,31 @@ async function interactive() {
   return prepareRelease(push ? [bump, '--push'] : [bump]);
 }
 
+/** `check` runs the compiled core (pnpm cli core compile); the scan engine is not duplicated here. Its exit codes are in src/cli/check.ts. */
+// Exit 2 covers a setup or internal failure too, so it never collides with 1 (a Finding met --fail-on).
+async function runCheckCommand(args) {
+  const compiled = path.join(root, 'dist', 'cli', 'check.js');
+  if (!fs.existsSync(compiled)) {
+    console.error('The core is not compiled. Run "pnpm cli core compile" first.');
+    return 2;
+  }
+  try {
+    return await require(compiled).runCheck(args);
+  } catch (error) {
+    console.error(`check failed unexpectedly: ${error.message}`);
+    return 2;
+  }
+}
+
 async function main() {
   const [command, ...args] = process.argv.slice(2);
   if (!command) { process.exitCode = await interactive(); return; }
   if (command === '--help' || command === '-h') {
-    console.log('Usage: pnpm cli [version|changelog|core|build|vscode|jetbrains|release|next-version] [arguments]\nRun without arguments to choose a task interactively.');
+    console.log('Usage: pnpm cli [version|changelog|core|build|vscode|jetbrains|release|next-version|check] [arguments]\nRun without arguments to choose a task interactively.');
+    return;
+  }
+  if (command === 'check') {
+    process.exitCode = await runCheckCommand(args);
     return;
   }
   const status = command === 'version' ? editVersionFiles(args)
