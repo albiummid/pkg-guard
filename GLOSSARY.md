@@ -106,6 +106,12 @@ _Avoid_: Ignore fix, dismissal, snooze (as a separate concept: a snooze is only 
 The committed `pkg-guard.json` in the folder of the scanned `package.json`, shared by the editors and CI. Holds the minimum Severity and Suppressions. Where it sets the minimum Severity it overrides the host's; its Suppressions add to the host's ([ADR-0002](docs/adr/0002-policy-file-precedence.md)).
 _Avoid_: Config, config file, team settings, rc file
 
+### Settings
+
+**Preset**:
+A named choice (Quiet, Balanced or Strict) that sets the minimum Severity and the update options (update suggestions, major updates, out-of-sync checks) in one go. Quiet shows the fewest Findings, Strict the most, and Strict is the default. A setting the user sets explicitly overrides the Preset for that option only. Vulnerability checks are not part of a Preset.
+_Avoid_: Profile, mode, level (a Finding's Level is a different thing)
+
 ### Compatibility
 
 **Compatibility check**:
