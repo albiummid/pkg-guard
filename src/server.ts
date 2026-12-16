@@ -10,13 +10,14 @@ import { compatFor, fixEffect, pinsEffect, latestStable, rangeEdits, replaceAll 
 import { buildFindings } from './analysis/findings';
 import { addSorted, locateKeys, removeDependency } from './manifest/edit';
 import { importFindings } from './imports/findings';
+import { clearUsageCache, scanWorkspaceUsage } from './imports/usage';
 import { clearOsvCache } from './sources/osv';
 import { clearRegistryCache, fetchInfo } from './sources/registry';
 import { changelogBetween, fetchMeta, npmUrl } from './sources/changelog';
 import { scan } from './analysis/scan';
 import { effectiveSettings } from './analysis/policy';
 import { compare, isStable } from './versions/semver';
-import { DepEntry, Fix, ManifestFindings, PinRequest, RangeUpdate, ScanResult, Section, Settings, ScanResponse, CompatResponse, VersionsResponse, ChangelogResponse, RepoUrlResponse } from './types';
+import { DepEntry, Fix, ImportUsageParams, ManifestFindings, PinRequest, RangeUpdate, ScanResult, Section, Settings, ScanResponse, CompatResponse, VersionsResponse, ChangelogResponse, RepoUrlResponse } from './types';
 
 type Params = Record<string, any>;
 
@@ -115,9 +116,18 @@ const methods: Record<string, (p: Params) => unknown | Promise<unknown>> = {
   fixEffect: (p) => fixEffect(p.text, p.entry as DepEntry, p.fix as Fix, p.pkgFile),
   pinsEffect: (p) => pinsEffect(p.text, p.pins as PinRequest[], p.pkgFile),
   importFindings: (p) => importFindings(p.text, p.manifests as ManifestFindings[]),
+  importUsage: (p) => {
+    const req = p as Partial<ImportUsageParams>;
+    return scanWorkspaceUsage(
+      req.roots ?? [],
+      req.manifests ?? [],
+      req.overrides ? new Map(Object.entries(req.overrides)) : undefined,
+    );
+  },
   clearCache: () => {
     clearOsvCache();
     clearRegistryCache();
+    clearUsageCache();
     return true;
   },
 };

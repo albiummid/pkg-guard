@@ -48,6 +48,14 @@ data class ImportFinding(
     val url: String? = null,
 )
 
+data class DepUsage(val files: Int, val devOnly: Boolean, val unknown: Boolean? = null, val tag: String)
+
+data class UsageManifestInput(val pkgFile: String, val declared: List<String>)
+
+data class ImportUsageParams(val roots: List<String>, val manifests: List<UsageManifestInput>, val overrides: Map<String, String>? = null)
+
+data class ImportUsageResponse(val usage: Map<String, Map<String, DepUsage>>, val incomplete: Boolean? = null)
+
 data class Pm(val name: String, val installCmd: String, val overrideSection: String, val root: String? = null)
 
 data class VersionInfo(val latest: String? = null, val versions: List<String> = emptyList(), val deprecated: Map<String, String> = emptyMap())

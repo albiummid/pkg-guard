@@ -54,6 +54,18 @@ _Avoid_: Duplicate dependency, multiple copies, dedupe finding
 The vulnerability and Transitive vulnerability Findings of a dependency, repeated on an `import` / `require` of that package in a JS or TS source file. Uses the nearest `package.json` above the file that declares the package.
 _Avoid_: Import finding, import diagnostic
 
+**Usage tag**:
+A label shown on a dependency in the sidebar, hover, and Needs attention entries reporting how many source files import it (`imported in N file(s)`, `dev-only`, `not imported`, or `usage unknown` when the workspace scan hit its file or size limit). Built on the same import scan as Import warnings; tooling dependencies referenced only via CLI scripts or non-JS configuration are not detected as imports and read `not imported`.
+_Avoid_: Usage badge, import count badge
+
+**dev-only**:
+A Usage tag assigned when at least one source file imports a dependency and every importing file is a test file (`.test.` or `.spec.` suffix, or under `test`, `tests`, `__tests__`, `__mocks__`, or `e2e`) or a known tool config file at a package root (such as `vite.config.*`, `vitest.config.*`, `jest.config.*`, `eslint.config.*`, or `.eslintrc.*`).
+_Avoid_: Test-only, config-only
+
+**nearest declaring package.json**:
+The closest `package.json` above a source file (walking upward folder by folder to the workspace root) that lists the imported package in its dependencies. Both Import warnings and Usage tags resolve monorepo imports through it so each package counts only the imports it owns.
+_Avoid_: Owning manifest, root package.json
+
 **Stale range**:
 A Finding on a Declared range whose floor is below the Installed version that the lockfile or `node_modules` confirms, while the range still allows that version. For example, `^4.17.15` with 4.17.21 installed. Its Update raises the range to the Installed version.
 _Avoid_: Outdated range, behind

@@ -2,6 +2,7 @@ import type { DepEntry, PackageManager, Section } from './manifest';
 import type { BumpTargets } from './bump';
 import type { CompatReport } from './compat';
 import type { Finding } from './findings';
+import type { DepUsage } from './imports';
 import type { UpgradeReport } from './report';
 import type { ScanResult } from './scan';
 
@@ -64,4 +65,24 @@ export interface RemoveDependencyParams {
   name: string;
   /** The section the user removed it from. Optional: without it the package is removed from every dependency section. */
   section?: Section;
+}
+
+/** One package.json manifest passed to `importUsage`. */
+export interface UsageManifestInput {
+  pkgFile: string;
+  declared: string[];
+}
+
+/** Params of `importUsage`. */
+export interface ImportUsageParams {
+  roots: string[];
+  manifests: UsageManifestInput[];
+  overrides?: Record<string, string>;
+}
+
+/** Reply of `importUsage`: per-manifest usage counts and whether the scan was incomplete. */
+export interface ImportUsageResponse {
+  usage: Record<string, Record<string, DepUsage>>;
+  /** True when the workspace scan hit the file cap or skipped oversized/unreadable files. */
+  incomplete?: boolean;
 }
