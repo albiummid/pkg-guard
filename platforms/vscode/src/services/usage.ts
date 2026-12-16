@@ -2,7 +2,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { DepUsage, UsageManifestInput } from '@core/types';
 import { SOURCE_EXTENSIONS, scanWorkspaceUsage } from '@core/imports/usage';
-import { onDidChange, states } from './store';
+import { onDidChange, output, states } from './store';
 
 /** Per-manifest import usage map, keyed by manifest URI string (same keys as `states`). */
 export const usages = new Map<string, Record<string, DepUsage>>();
@@ -69,7 +69,7 @@ export function scheduleUsageRefresh(delay = 300): void {
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(() => {
     refreshTimer = undefined;
-    void refreshUsage();
+    void refreshUsage().catch((e) => output.appendLine(`usage refresh failed: ${e}`));
   }, delay);
 }
 

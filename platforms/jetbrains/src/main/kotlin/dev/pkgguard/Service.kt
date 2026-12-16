@@ -156,11 +156,17 @@ class PkgGuardService(private val project: Project) : Disposable {
     /** A deleted or moved package.json must not keep showing counts: forget its results and tell the listeners. */
     private fun dropMissing(files: Collection<VirtualFile>) {
         val paths = files.map { it.path }.toSet()
-        usageGen.incrementAndGet()
-        usages = usages.filterKeys { it in paths }
-        if (coordinator.retainOnly(paths) && !project.isDisposed) {
-            project.messageBus.syncPublisher(PKG_GUARD_TOPIC).changed()
-            scheduleUsageRefresh(300)
+        val prevUsages = usages
+        val filtered = prevUsages.filterKeys { it in paths }
+        val usagesDropped = filtered.size != prevUsages.size
+        val stateDropped = coordinator.retainOnly(paths)
+        if (usagesDropped || stateDropped) {
+            usageGen.incrementAndGet()
+            usages = filtered
+            if (!project.isDisposed) {
+                project.messageBus.syncPublisher(PKG_GUARD_TOPIC).changed()
+                scheduleUsageRefresh(300)
+            }
         }
     }
 
