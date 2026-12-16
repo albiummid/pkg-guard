@@ -9,6 +9,7 @@ import { afterEach, beforeEach, test } from 'node:test';
 import { CheckIo, EXIT, runCheck } from '../cli/check';
 import { clearOsvCache } from '../sources/osv';
 import { clearRegistryCache } from '../sources/registry';
+import { sarifProblems } from './sarifStructure';
 
 type Advisory = { id: string; severity?: string };
 
@@ -483,4 +484,51 @@ test('child process: a missing build (core not compiled) exits 2, not 1', () => 
   const result = runCli([project({})], { env: { PKG_GUARD_ROOT: emptyRoot } });
   assert.equal(result.status, EXIT.usage);
   assert.match(result.stderr, /The core is not compiled/);
+});
+
+// --- output formats: the exit code is the same for every format, and --output keeps stdout to nothing
+
+test('--format does not change the exit code, and --output keeps stdout empty', async () => {
+  const dir = project(LODASH);
+  await withStubbedNetwork({ lodash: CRITICAL }, async () => {
+    for (const format of ['text', 'markdown', 'sarif']) {
+      const { io, out } = capture();
+      assert.equal(await runCheck([dir, '--fail-on', 'high', '--format', format], io), EXIT.findings, format);
+      assert.notEqual(out(), '', format);
+    }
+    const file = path.join(dir, 'report.sarif');
+    const quiet = capture();
+    assert.equal(await runCheck([dir, '--fail-on', 'high', '--format=sarif', `--output=${file}`], quiet.io), EXIT.findings);
+    assert.equal(quiet.out(), '');
+    const log = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.deepEqual(sarifProblems(log), []);
+    assert.equal(log.runs[0].results[0].ruleId, 'pkg-guard/vulnerability');
+  });
+});
+
+test('an OSV outage in Markdown still names the incomplete check and exits 4 under --fail-on', async () => {
+  const dir = project(LODASH);
+  await withStubbedNetwork({ lodash: CRITICAL }, async () => {
+    const { io, out } = capture();
+    assert.equal(await runCheck([dir, '--fail-on', 'high', '--format', 'markdown'], io), EXIT.unchecked);
+    assert.match(out(), /### Vulnerability check incomplete/);
+    assert.match(out(), /OSV\\\.dev unreachable/);
+  }, 'outage');
+});
+
+test('an unknown format, or --output without a path, exits 2', async () => {
+  const dir = project(LODASH);
+  for (const args of [[dir, '--format', 'html'], [dir, '--output']]) {
+    const { io, err } = capture();
+    assert.equal(await runCheck(args, io), EXIT.usage, args.join(' '));
+    assert.match(err(), /--format must be one of|--output needs a file path/);
+  }
+});
+
+test('an --output file that cannot be written exits 2, not a pass', async () => {
+  const dir = project({});
+  const { io, err, out } = capture();
+  assert.equal(await runCheck([dir, '--output', path.join(dir, 'missing-folder', 'report.md')], io), EXIT.usage);
+  assert.match(err(), /Cannot write/);
+  assert.equal(out(), '');
 });

@@ -71,6 +71,12 @@ pnpm cli check ./apps/web --fail-on high               # one project, or a packa
 
 A project with no lockfile is not incomplete: its direct dependencies are checked at the installed or lowest version of their range. Without `--fail-on` these cases still print the warning and exit `0`. See [ADR-0003](docs/adr/0003-check-exit-codes.md).
 
+**Output formats.** `--format text` (the default) prints the Findings as above. `--format markdown` writes a summary for a PR comment: the Findings grouped by the worst severity of their advisories, a table with the package, version, advisory ids (linked to OSV.dev), the fixed version and the file line, and a section for any incomplete check. A comment over GitHub's 65,536-character limit is cut and says how many findings were left out. `--format sarif` writes a SARIF 2.1.0 log for code scanning: one rule per kind of Finding, one result per Finding with its package.json line, and a stable `partialFingerprints` entry. `--output <file>` writes the report to a file and leaves stdout empty. The exit code is the same for every format. Example for a workflow step:
+
+```sh
+pnpm cli check --format sarif --output pkg-guard.sarif --fail-on high
+```
+
 ## Install
 
 | IDE | Package | Guide |

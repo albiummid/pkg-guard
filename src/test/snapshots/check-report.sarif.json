@@ -1,0 +1,376 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "pkg-guard",
+          "informationUri": "https://github.com/albiummid/pkg-guard",
+          "rules": [
+            {
+              "id": "pkg-guard/vulnerability",
+              "shortDescription": {
+                "text": "Vulnerability"
+              },
+              "helpUri": "https://github.com/albiummid/pkg-guard/blob/master/README.md#check-in-ci",
+              "help": {
+                "text": "A direct dependency has a known vulnerability (Advisory from OSV.dev). Update or pin it to a fixed version, or suppress the advisory."
+              },
+              "properties": {
+                "tags": [
+                  "security"
+                ]
+              }
+            },
+            {
+              "id": "pkg-guard/transitive-vulnerability",
+              "shortDescription": {
+                "text": "Transitive vulnerability"
+              },
+              "helpUri": "https://github.com/albiummid/pkg-guard/blob/master/README.md#check-in-ci",
+              "help": {
+                "text": "A package pulled in by a direct dependency has a known vulnerability. Upgrade the parent, or pin the package to a fixed version."
+              },
+              "properties": {
+                "tags": [
+                  "security"
+                ]
+              }
+            },
+            {
+              "id": "pkg-guard/duplicate-versions",
+              "shortDescription": {
+                "text": "Duplicate versions"
+              },
+              "helpUri": "https://github.com/albiummid/pkg-guard/blob/master/README.md#check-in-ci",
+              "help": {
+                "text": "The lockfile installs more than one version of a package through this dependency."
+              }
+            },
+            {
+              "id": "pkg-guard/update-available",
+              "shortDescription": {
+                "text": "Update available"
+              },
+              "helpUri": "https://github.com/albiummid/pkg-guard/blob/master/README.md#check-in-ci",
+              "help": {
+                "text": "A newer version of this dependency is available within its declared range or on the registry."
+              }
+            },
+            {
+              "id": "pkg-guard/deprecated",
+              "shortDescription": {
+                "text": "Deprecated"
+              },
+              "helpUri": "https://github.com/albiummid/pkg-guard/blob/master/README.md#check-in-ci",
+              "help": {
+                "text": "The registry marks this dependency version as deprecated."
+              }
+            },
+            {
+              "id": "pkg-guard/stale-range",
+              "shortDescription": {
+                "text": "Stale range"
+              },
+              "helpUri": "https://github.com/albiummid/pkg-guard/blob/master/README.md#check-in-ci",
+              "help": {
+                "text": "The declared range allows a newer installed version than its floor, so the range is out of date."
+              }
+            },
+            {
+              "id": "pkg-guard/out-of-sync-install",
+              "shortDescription": {
+                "text": "Out-of-sync install"
+              },
+              "helpUri": "https://github.com/albiummid/pkg-guard/blob/master/README.md#check-in-ci",
+              "help": {
+                "text": "node_modules or the lockfile does not match the declared range. Run the package manager install."
+              }
+            }
+          ],
+          "version": "0.2.1"
+        }
+      },
+      "invocations": [
+        {
+          "executionSuccessful": true,
+          "toolExecutionNotifications": [
+            {
+              "level": "warning",
+              "message": {
+                "text": "apps/web/package.json: vulnerability check incomplete: OSV.dev unreachable."
+              }
+            }
+          ]
+        }
+      ],
+      "columnKind": "utf16CodeUnits",
+      "properties": {
+        "vulnGaps": [
+          "apps/web/package.json: OSV.dev unreachable"
+        ]
+      },
+      "results": [
+        {
+          "ruleId": "pkg-guard/vulnerability",
+          "level": "error",
+          "message": {
+            "text": "lodash has a known vulnerability"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "package.json"
+                },
+                "region": {
+                  "startLine": 3,
+                  "startColumn": 5,
+                  "endColumn": 25
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "pkgGuardFinding/v1": "805c11b634b4c6d9b9aa8f3bed1f5ca2ad15b5299f2caee118e02df904e83f2a"
+          },
+          "properties": {
+            "package": "lodash",
+            "version": "4.17.20",
+            "severity": "critical",
+            "advisories": [
+              "GHSA-crit-0001"
+            ],
+            "fixedIn": [
+              "4.17.21"
+            ]
+          }
+        },
+        {
+          "ruleId": "pkg-guard/transitive-vulnerability",
+          "level": "error",
+          "message": {
+            "text": "express has a known vulnerability"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "package.json"
+                },
+                "region": {
+                  "startLine": 4,
+                  "startColumn": 5,
+                  "endColumn": 25
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "pkgGuardFinding/v1": "8b718df9add008adec74778ce2ff10dedb61ef9de4b1d97ebd759f3331f18b6d"
+          },
+          "properties": {
+            "package": "qs",
+            "version": "6.5.0",
+            "via": "express",
+            "severity": "high",
+            "advisories": [
+              "GHSA-high-0001"
+            ],
+            "fixedIn": [
+              "6.5.3"
+            ]
+          }
+        },
+        {
+          "ruleId": "pkg-guard/vulnerability",
+          "level": "warning",
+          "message": {
+            "text": "minimist has a known vulnerability"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "package.json"
+                },
+                "region": {
+                  "startLine": 6,
+                  "startColumn": 5,
+                  "endColumn": 25
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "pkgGuardFinding/v1": "d8b72ae848927d3049dbdfc8dd1b41edff242771e612b35ac6ba2e3ebc2d3f52"
+          },
+          "properties": {
+            "package": "minimist",
+            "version": "1.2.5",
+            "severity": "moderate",
+            "advisories": [
+              "GHSA-mod-0001"
+            ],
+            "fixedIn": [
+              "1.2.6"
+            ]
+          }
+        },
+        {
+          "ruleId": "pkg-guard/vulnerability",
+          "level": "note",
+          "message": {
+            "text": "my_pkg has a known vulnerability"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "package.json"
+                },
+                "region": {
+                  "startLine": 9,
+                  "startColumn": 5,
+                  "endColumn": 23
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "pkgGuardFinding/v1": "e3f8ea432aae7bbbf48a640911c611822b3e572e5a434ab8bc297c5aa8a11e59"
+          },
+          "properties": {
+            "package": "my_pkg",
+            "version": "1.0.0",
+            "severity": "low",
+            "advisories": [
+              "GHSA-low-0001"
+            ],
+            "fixedIn": [
+              "1.0.1"
+            ]
+          }
+        },
+        {
+          "ruleId": "pkg-guard/vulnerability",
+          "level": "warning",
+          "message": {
+            "text": "chalk has a known vulnerability"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "package.json"
+                },
+                "region": {
+                  "startLine": 5,
+                  "startColumn": 5,
+                  "endColumn": 22
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "pkgGuardFinding/v1": "d4183c230a52ef42c7498d255768f07459b59cbd7c9975390cf668df93a3126d"
+          },
+          "properties": {
+            "package": "chalk",
+            "version": "4.0.0",
+            "severity": "unknown",
+            "advisories": [
+              "GHSA-none-0001"
+            ],
+            "fixedIn": []
+          }
+        },
+        {
+          "ruleId": "pkg-guard/duplicate-versions",
+          "level": "warning",
+          "message": {
+            "text": "debug is installed in 2 versions (4.1.0, 4.3.4)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "package.json"
+                },
+                "region": {
+                  "startLine": 8,
+                  "startColumn": 5,
+                  "endColumn": 22
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "pkgGuardFinding/v1": "ecc61383a9239981a782d7ca34f2503439c7503de572859b7e7efd63778ab913"
+          },
+          "properties": {
+            "package": "debug",
+            "version": ""
+          }
+        },
+        {
+          "ruleId": "pkg-guard/update-available",
+          "level": "note",
+          "message": {
+            "text": "Update available: react 18.2.0 → 18.3.1"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "package.json"
+                },
+                "region": {
+                  "startLine": 7,
+                  "startColumn": 5,
+                  "endColumn": 23
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "pkgGuardFinding/v1": "f2993e7341e522b80982cb0ae922bfa014783d96ac0ce759bd24ce6fe1789a1f"
+          },
+          "properties": {
+            "package": "react",
+            "version": ""
+          }
+        },
+        {
+          "ruleId": "pkg-guard/out-of-sync-install",
+          "level": "warning",
+          "message": {
+            "text": "semver: node_modules has 7.3.5, the range is ^7.5.0"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "apps/web/package.json"
+                },
+                "region": {
+                  "startLine": 4,
+                  "startColumn": 5,
+                  "endColumn": 23
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "pkgGuardFinding/v1": "f9a197d7e5c33fa4f692ea8df433b37f4bb2e64501346d68c8b9a7ac8e5c32d2"
+          },
+          "properties": {
+            "package": "semver",
+            "version": ""
+          }
+        }
+      ]
+    }
+  ]
+}
