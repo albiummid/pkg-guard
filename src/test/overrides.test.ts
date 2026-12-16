@@ -6,6 +6,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { auditOverrides, judgeOverride, overrideKeys, requestsFor } from '../analysis/overrides';
 import { LockRequest, npmLockRequests } from '../sources/lockfile';
+import { clearOsvCache } from '../sources/osv';
+import { clearRegistryCache } from '../sources/registry';
 import { PackageManager, ScanResult, Settings } from '../types';
 
 const yarn: PackageManager = { name: 'yarn', installCmd: 'yarn install', overrideSection: 'resolutions' };
@@ -183,6 +185,37 @@ test('an npm v1 lockfile (no "packages") leaves every override not checked, not 
     );
     assert.match(audit?.rows[0].reason ?? '', /v1/);
   } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('F8: an override audit notes the advisories whose details could not be loaded', async () => {
+  clearOsvCache();
+  clearRegistryCache();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pg-f8-'));
+  const realFetch = globalThis.fetch;
+  try {
+    const pkgFile = path.join(dir, 'package.json');
+    const text = JSON.stringify({ name: 'x', dependencies: { a: '^1.0.0' }, overrides: { b: '^2.0.0' } });
+    fs.writeFileSync(pkgFile, text);
+    fs.writeFileSync(
+      path.join(dir, 'package-lock.json'),
+      JSON.stringify({ lockfileVersion: 3, packages: { '': { dependencies: { a: '^1.0.0' } }, 'node_modules/a': { version: '1.0.0', dependencies: { b: '^1.0.0' } }, 'node_modules/b': { version: '2.0.0' } } }),
+    );
+    globalThis.fetch = (async (url: any) => {
+      const u = String(url);
+      if (u.endsWith('/querybatch')) return new Response(JSON.stringify({ results: [{ vulns: [{ id: 'GHSA-aaa' }] }] }), { status: 200 });
+      if (u.includes('/vulns/')) return new Response('', { status: 500 });
+      return new Response(JSON.stringify({ 'dist-tags': { latest: '2.0.0' }, versions: { '1.0.0': {}, '1.1.0': {}, '2.0.0': {} } }), { status: 200 });
+    }) as typeof fetch;
+    const s = { minSeverity: 'low', ignoredAdvisories: [], ignoredPackages: [], registry: 'https://registry.example', enableVulnerabilities: true } as unknown as Settings;
+    const audit = await auditOverrides(text, pkgFile, { pm: npm } as ScanResult, s);
+    assert.equal(audit?.lockfile, 'npm');
+    assert.deepEqual(audit?.notes, ['1 advisory could not be loaded; results may be incomplete']);
+  } finally {
+    globalThis.fetch = realFetch;
+    clearOsvCache();
+    clearRegistryCache();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -24,7 +24,7 @@ data class Fix(
 )
 
 data class Finding(
-    val kind: String, // vuln | transitive | outdated | deprecated | stale | unsynced
+    val kind: String, // vuln | transitive | duplicate | outdated | deprecated | stale | unsynced
     val entry: Entry,
     val level: String, // error | warning | info
     val message: String,
@@ -32,6 +32,8 @@ data class Finding(
     val url: String? = null,
     val inline: String,
     val fixes: List<Fix> = emptyList(),
+    /** Set on a vulnerability or transitive Finding whose Advisories name no fixed version (an Unfixed Finding). */
+    val unfixed: Boolean? = null,
 )
 
 /** A bare package specifier in a JS/TS import / require; columns of the quoted string on its line. */
@@ -87,7 +89,7 @@ data class RepoUrl(val url: String? = null, val npm: String)
 data class RangeUpdate(val name: String, val version: String, val section: String? = null)
 
 // Params of the manifest-editing methods. `addDependencyEdits` and `removeDependencyEdits` answer List<TextEdit> (one whole-document replacement).
-data class RemoveDependencyParams(val text: String, val name: String)
+data class RemoveDependencyParams(val text: String, val name: String, val section: String? = null)
 
 /** Reply of `versions`: the newest stable version, the newest stable versions and the deprecated ones (version to message); the call answers null when the registry does not know the package. */
 data class VersionsResponse(val latest: String? = null, val versions: List<String> = emptyList(), val deprecated: Map<String, String>? = null)

@@ -118,7 +118,7 @@ jobs:
           node scripts/cli.js changelog release-notes "${{ needs.build.outputs.version }}" > release-notes.md
           mkdir -p release-assets
           find dist -type f \( -name '*.vsix' -o -name '*.zip' \) -exec cp {} release-assets/ \;
-          (cd release-assets && sha256sum * > SHA256SUMS.txt)
+          (cd release-assets && sha256sum -- * > SHA256SUMS.txt)
           flags=""
           case "${GITHUB_REF_NAME}" in *-*) flags="--prerelease" ;; esac
           gh release create "${GITHUB_REF_NAME}" $flags --notes-file release-notes.md --title "Pkg Guard ${GITHUB_REF_NAME}" release-assets/*

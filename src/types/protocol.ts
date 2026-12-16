@@ -1,4 +1,4 @@
-import type { DepEntry, PackageManager } from './manifest';
+import type { DepEntry, PackageManager, Section } from './manifest';
 import type { BumpTargets } from './bump';
 import type { CompatReport } from './compat';
 import type { Finding } from './findings';
@@ -62,4 +62,6 @@ export interface VersionsResponse {
 export interface RemoveDependencyParams {
   text: string;
   name: string;
+  /** The section the user removed it from. Optional: without it the package is removed from every dependency section. */
+  section?: Section;
 }

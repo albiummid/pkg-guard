@@ -19,16 +19,21 @@ export interface ScanLedger<T> {
 
 export function createScanLedger<T>(): ScanLedger<T> {
   const states = new Map<string, T>();
-  const started = new Map<string, number>();
+  /** One counter for every key, never reset: a number is never handed out twice, so a scan from before a `forget` is always older. */
+  let clock = 0;
   const committed = new Map<string, number>();
+  /** Keys with a scan begun since they were last forgotten (a scan may still be running). */
+  const begun = new Set<string>();
+  /** Scans numbered at or below this were started before the key was forgotten, so they may not commit. */
+  const floor = new Map<string, number>();
   const ledger: ScanLedger<T> = {
     states,
     begin(key) {
-      const n = (started.get(key) ?? 0) + 1;
-      started.set(key, n);
-      return n;
+      begun.add(key);
+      return ++clock;
     },
     commit(key, seq, state) {
+      if (seq <= (floor.get(key) ?? 0)) return false;
       if (seq < (committed.get(key) ?? 0)) return false;
       committed.set(key, seq);
       states.set(key, state);
@@ -38,13 +43,14 @@ export function createScanLedger<T>(): ScanLedger<T> {
       committed.set(key, ledger.begin(key));
     },
     forget(key) {
-      started.delete(key);
+      floor.set(key, ++clock);
       committed.delete(key);
+      begun.delete(key);
       return states.delete(key);
     },
     retain(keep) {
       const dropped: string[] = [];
-      for (const key of new Set([...states.keys(), ...started.keys(), ...committed.keys()])) {
+      for (const key of new Set([...states.keys(), ...committed.keys(), ...begun])) {
         if (keep(key)) continue;
         ledger.forget(key);
         dropped.push(key);

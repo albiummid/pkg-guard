@@ -65,21 +65,33 @@ async function load(name: string, registry: string, authorization: string | unde
   return info;
 }
 
+/** The `latest` dist-tag when it is a stable version: nothing above it is suggested, not even a maintenance release on an old major. */
+export function stableCeiling(info: RegistryInfo): string | undefined {
+  return info.latest && isStable(info.latest) ? info.latest : undefined;
+}
+
 export function suggest(installed: string, info: RegistryInfo): Suggestion {
-  const stable = info.versions.filter(isStable);
+  const ceiling = stableCeiling(info);
+  const stable = info.versions.filter((v) => isStable(v) && (!ceiling || compare(v, ceiling) <= 0));
   const m = major(installed);
   let inMajor: string | undefined;
   for (const v of stable) if (major(v) === m && gt(v, installed) && (!inMajor || gt(v, inMajor))) inMajor = v;
-  let top = info.latest && isStable(info.latest) ? info.latest : undefined;
+  let top = ceiling;
   for (const v of stable) if (!top || compare(v, top) > 0) top = v;
   const nextMajor = top && m !== null && (major(top) ?? 0) > m ? top : undefined;
   return { inMajor, nextMajor };
 }
 
-/** Newest stable version >= `min`, preferring the installed major (a fix is usually followed by more patches). */
+/**
+ * Newest stable version in [min, ceiling], preferring the installed major (a fix is usually followed by more patches). The ceiling is the
+ * stable `latest` dist-tag, so a held-back `latest` is not overridden by a higher stable version; it is ignored when it is below `min`,
+ * so the fix floor is never lost.
+ */
 export function pickAtLeast(min: string, _installed: string, info: RegistryInfo | null): string {
   if (!info) return min;
-  const stable = info.versions.filter((v) => isStable(v) && compare(v, min) >= 0);
+  const ceiling = stableCeiling(info);
+  const cap = ceiling && compare(ceiling, min) >= 0 ? ceiling : undefined;
+  const stable = info.versions.filter((v) => isStable(v) && compare(v, min) >= 0 && (!cap || compare(v, cap) <= 0));
   const sameMajor = stable.filter((v) => major(v) === major(min));
   const pool = sameMajor.length ? sameMajor : stable;
   if (!pool.length) return min;

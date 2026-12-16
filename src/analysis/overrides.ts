@@ -7,10 +7,12 @@ import { findLock } from './scan';
 import { isBerryLock, LockRequest, lockRequests, npmLockRequests } from '../sources/lockfile';
 import { osvQuery } from '../sources/osv';
 import { fetchInfo } from '../sources/registry';
+import { npmrcScopeFor } from '../sources/npmrc';
 import { isRange, satisfies } from '../versions/satisfies';
 import { compare, isStable, parse } from '../versions/semver';
 import { PackageManager, ScanResult, Settings, Vuln } from '../types';
 import { OverrideAudit, OverrideRequest, OverrideRow, RangeRequest } from '../types/overrides';
+import { stripBom } from '../manifest/packageJson';
 
 /** One key of the override section, parsed. */
 export interface OverrideKey {
@@ -145,13 +147,18 @@ const LOCKFILE: Record<string, OverrideAudit['lockfile']> = { npm: 'npm', pnpm: 
 export async function auditOverrides(text: string, pkgFile: string, r: ScanResult, s: Settings): Promise<OverrideAudit | undefined> {
   let manifest: any;
   try {
-    manifest = JSON.parse(text);
+    manifest = JSON.parse(stripBom(text));
   } catch {
     return undefined;
   }
   const keys = overrideKeys(manifest, r.pm);
   if (!keys.length) return undefined;
-  const audit = (lockfile: OverrideAudit['lockfile'], rows: OverrideRow[]): OverrideAudit => ({ section: r.pm.overrideSection, lockfile, rows });
+  const audit = (lockfile: OverrideAudit['lockfile'], rows: OverrideRow[], notes?: string[]): OverrideAudit => ({
+    section: r.pm.overrideSection,
+    lockfile,
+    rows,
+    ...(notes?.length ? { notes } : {}),
+  });
   const skipAll = (lockfile: OverrideAudit['lockfile'], reason: string) => audit(lockfile, keys.map((k) => judgeOverride({ ...k, requests: [], notChecked: k.notChecked ?? reason })));
 
   const dir = path.dirname(pkgFile);
@@ -163,7 +170,7 @@ export async function auditOverrides(text: string, pkgFile: string, r: ScanResul
   try {
     const lockText = await fs.promises.readFile(lock.file, 'utf8');
     lockfile = lock.kind === 'yarn' ? (isBerryLock(lockText) ? 'yarn-berry' : 'yarn-classic') : 'npm';
-    reqs = lock.kind === 'yarn' ? lockRequests(lockText) : npmLockRequests(JSON.parse(lockText));
+    reqs = lock.kind === 'yarn' ? lockRequests(lockText) : npmLockRequests(JSON.parse(stripBom(lockText)));
   } catch {
     return skipAll('none', `${path.basename(lock.file)} could not be read`);
   }
@@ -171,7 +178,7 @@ export async function auditOverrides(text: string, pkgFile: string, r: ScanResul
 
   const inputs = keys.map((k): JudgeInput => ({ ...k, requests: k.notChecked ? [] : requestsFor(k, reqs!) }));
   const names = [...new Set(inputs.filter((x) => !x.notChecked && x.requests.length).map((x) => x.name))];
-  const infos = new Map(await Promise.all(names.map(async (n) => [n, await fetchInfo(n, s.registry, { dir, trusted: s.trusted })] as const)));
+  const infos = new Map(await Promise.all(names.map(async (n) => [n, await fetchInfo(n, s.registry, npmrcScopeFor(dir, !!s.trusted))] as const)));
   for (const x of inputs) x.versions = infos.get(x.name)?.versions;
 
   // one OSV query over every version the requesters would get without the overrides
@@ -181,8 +188,9 @@ export async function auditOverrides(text: string, pkgFile: string, r: ScanResul
     if (v) fresh.set(`${x.name}@${v}`, { name: x.name, version: v });
   }
   let found: Map<string, Vuln[]> | undefined;
+  const loading = { unloaded: 0 };
   try {
-    found = fresh.size ? await osvQuery([...fresh.values()]) : new Map();
+    found = fresh.size ? await osvQuery([...fresh.values()], loading) : new Map();
   } catch {
     found = undefined;
   }
@@ -197,5 +205,6 @@ export async function auditOverrides(text: string, pkgFile: string, r: ScanResul
     }
     x.advisories = byVersion;
   }
-  return audit(lockfile, inputs.map(judgeOverride));
+  const notes = loading.unloaded ? [`${loading.unloaded} ${loading.unloaded === 1 ? 'advisory' : 'advisories'} could not be loaded; results may be incomplete`] : undefined;
+  return audit(lockfile, inputs.map(judgeOverride), notes);
 }

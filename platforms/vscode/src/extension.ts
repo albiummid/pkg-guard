@@ -1,14 +1,16 @@
 import * as vscode from 'vscode';
-import { registerCommands } from './commands/commands';
+import { fixVulns, registerCommands } from './commands/commands';
 import { fixEffect } from '@core/analysis/fixes';
+import { nextExpiryDelay } from '@core/analysis/suppressions';
 import { buildFindings } from '@core/analysis/findings';
 import { Finding, Fix, ScanResult } from '@core/types';
 import { install, offerInstall } from './services/install';
 import { clearOsvCache } from '@core/sources/osv';
 import { clearRegistryCache } from '@core/sources/registry';
 import { scan } from '@core/analysis/scan';
-import { beginScan, cancelScans, commitScan, findProjects, onDidChange, output, pruneStates, scanUri, settings, states } from './services/store';
+import { beginScan, cancelScans, commitScan, findProjects, onDidChange, output, pruneStates, scanUri, settings, State, states } from './services/store';
 import { PackagesTree } from './views/tree';
+import { askSuppression, saveSuppression } from './services/suppressions';
 import { registerImportWarnings } from './views/imports';
 
 const timers = new Map<string, NodeJS.Timeout>();
@@ -153,10 +155,10 @@ function updateStatus(ed: vscode.TextEditor | undefined): void {
 async function applyFix(doc: vscode.TextDocument, f: Finding, fx: Fix): Promise<void> {
   const effect = fixEffect(doc.getText(), f.entry, fx, doc.uri.fsPath);
   if (effect.type === 'setting') {
-    const cfg = vscode.workspace.getConfiguration('pkgGuard');
-    // only the workspace's own list: get() would merge in the user's list and copy it into shared workspace settings
-    const own = cfg.inspect<string[]>(effect.key)?.workspaceValue ?? [];
-    await cfg.update(effect.key, [...new Set([...own, effect.value])], vscode.ConfigurationTarget.Workspace);
+    // ignoring asks for an optional reason and a snooze, then keeps the Suppression with them in the workspace's own list
+    const kind = effect.key === 'ignoredAdvisories' ? 'advisory' : 'package';
+    const sup = effect.value ? await askSuppression(kind, effect.value) : undefined;
+    if (sup) await saveSuppression(sup);
     return;
   }
   const st = states.get(doc.uri.toString());
@@ -215,6 +217,8 @@ export interface TestApi {
   onTrustGranted: () => void;
   /** scans the open document at `uri` now */
   scanOpen: (uri: vscode.Uri) => Promise<void>;
+  /** the Fix vulnerabilities command; `rescan` replaces the scan a stale preview asks for (tests) */
+  fixVulns: (uri: vscode.Uri, options?: { rescan?: (uri: vscode.Uri) => Promise<State | undefined> }) => Promise<void>;
 }
 
 export function activate(ctx: vscode.ExtensionContext): TestApi {
@@ -227,6 +231,14 @@ export function activate(ctx: vscode.ExtensionContext): TestApi {
   const tree = new PackagesTree();
   ctx.subscriptions.push(tree, vscode.window.createTreeView('pkgGuard.packages', { treeDataProvider: tree, showCollapseAll: true }));
 
+  // A Suppression that expires wakes the extension at that moment: the re-scan brings its Finding back without waiting for another one.
+  let expiryTimer: NodeJS.Timeout | undefined;
+  const armExpiry = () => {
+    clearTimeout(expiryTimer);
+    const delay = nextExpiryDelay(settings());
+    expiryTimer = delay === undefined ? undefined : setTimeout(() => refreshAll(false), delay);
+  };
+  ctx.subscriptions.push({ dispose: () => clearTimeout(expiryTimer) });
   const refreshAll = (clear: boolean) => {
     if (clear) {
       clearOsvCache();
@@ -241,6 +253,7 @@ export function activate(ctx: vscode.ExtensionContext): TestApi {
     void pruneStates();
     void findProjects().then((files) => files.filter((u) => !open.has(u.toString())).forEach((u) => void scanUri(u)));
     tree.refresh();
+    armExpiry(); // also after every settings change, which calls refreshAll
   };
   // "Re-scan" of one project fetches fresh advisory and registry data and republishes an open editor, like the global refresh does
   registerCommands(
@@ -268,6 +281,7 @@ export function activate(ctx: vscode.ExtensionContext): TestApi {
   };
   schedulePeriodic();
   ctx.subscriptions.push({ dispose: () => clearInterval(periodic) });
+  armExpiry();
   registerImportWarnings(ctx);
 
   ctx.subscriptions.push(
@@ -339,6 +353,7 @@ export function activate(ctx: vscode.ExtensionContext): TestApi {
     tree,
     onTrustGranted,
     scanOpen: (uri) => run(vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString())!),
+    fixVulns: (uri, options) => fixVulns(uri, options),
   };
 }
 

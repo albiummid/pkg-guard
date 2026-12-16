@@ -2,12 +2,13 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { attentionSummary, needsAttention } from '@core/analysis/findings';
 import { bumpTargets } from '@core/versions/bump';
-import { BumpKind, BumpTargets, Finding, Section } from '@core/types';
+import { BumpKind, BumpTargets, Finding, Section, Suppression } from '@core/types';
 import { compare } from '@core/versions/semver';
-import { locateDeps } from '@core/manifest/packageJson';
+import { locateDeps, stripBom } from '@core/manifest/packageJson';
 import { locateKeys } from '@core/manifest/edit';
 import { baseVersion } from '@core/versions/semver';
 import { failures, findProjects, onDidChange, readText, scanUri, states } from '../services/store';
+import { listSuppressions } from '../services/suppressions';
 
 export interface ProjectNode { kind: 'project'; uri: vscode.Uri; name: string; duplicate: boolean; solo: boolean }
 export interface GroupNode { kind: 'group'; id: 'scripts' | 'attention' | 'deps' | 'actions'; uri: vscode.Uri; label: string; section?: Section; count: number; description?: string }
@@ -15,9 +16,13 @@ export interface ScriptNode { kind: 'script'; uri: vscode.Uri; name: string; com
 export interface DepNode { kind: 'dep'; uri: vscode.Uri; name: string; range: string; section: Section }
 export interface ActionNode { kind: 'action'; uri: vscode.Uri; label: string; icon: string; command: string; description?: string }
 export interface MessageNode { kind: 'message'; label: string; busy?: boolean }
+/** The workspace's Suppressions, one top-level section whatever the number of projects. */
+export interface SuppressionsNode { kind: 'suppressions'; count: number }
+/** One Suppression from the settings: an ignored Advisory or package, with its reason and expiry when it has them. */
+export interface SuppressionNode { kind: 'suppression'; suppression: Suppression; active: boolean }
 /** One available update of a dependency: the newest patch, minor or major version. */
 export interface VersionNode { kind: 'version'; uri: vscode.Uri; name: string; section: Section; version: string; bump: BumpKind; installed: string; fixesVuln: boolean }
-export type Node = ProjectNode | GroupNode | ScriptNode | DepNode | VersionNode | ActionNode | MessageNode;
+export type Node = ProjectNode | GroupNode | ScriptNode | DepNode | VersionNode | ActionNode | MessageNode | SuppressionsNode | SuppressionNode;
 
 const BUMP_LABEL: Record<BumpKind, string> = { patch: 'Patch', minor: 'Minor', major: 'Major' };
 const BUMP_COLOR: Record<BumpKind, string> = { patch: 'charts.green', minor: 'charts.blue', major: 'charts.orange' };
@@ -65,7 +70,7 @@ export class PackagesTree implements vscode.TreeDataProvider<Node>, vscode.Dispo
 
   private load(uri: vscode.Uri): any | null {
     try {
-      return JSON.parse(readText(uri).text);
+      return JSON.parse(stripBom(readText(uri).text));
     } catch {
       return null;
     }
@@ -83,8 +88,13 @@ export class PackagesTree implements vscode.TreeDataProvider<Node>, vscode.Dispo
       const count = new Map<string, number>();
       for (const p of projects) count.set(p.name, (count.get(p.name) ?? 0) + 1);
       for (const p of projects) p.duplicate = (count.get(p.name) ?? 0) > 1;
-      return projects;
+      const out: Node[] = [...projects];
+      // one Suppressions section for the workspace, after the projects, not repeated under each of them
+      const suppressed = listSuppressions().length;
+      if (suppressed) out.push({ kind: 'suppressions', count: suppressed });
+      return out;
     }
+    if (el.kind === 'suppressions') return listSuppressions().map(({ suppression, active }) => ({ kind: 'suppression', suppression, active }) as SuppressionNode);
     if (el.kind === 'project') return this.projectChildren(el);
     if (el.kind === 'group') return this.groupChildren(el);
     if (el.kind === 'dep') return this.versionChildren(el);
@@ -201,6 +211,24 @@ export class PackagesTree implements vscode.TreeDataProvider<Node>, vscode.Dispo
         it.command = { command: 'pkgGuard.revealScript', title: 'Go to script', arguments: [n] };
         return it;
       }
+      case 'suppression': {
+        const { suppression: x, active } = n;
+        const it = new vscode.TreeItem(x.id);
+        const until = x.expires ? (active ? `until ${new Date(x.expires).toLocaleDateString()}` : `expired ${new Date(x.expires).toLocaleDateString()}`) : 'no expiry';
+        it.description = [x.reason, until].filter(Boolean).join(' · ');
+        it.tooltip = `${x.kind === 'advisory' ? 'Advisory' : 'Package'} ${x.id}${x.reason ? `\n${x.reason}` : ''}\n${active ? 'Hidden' : 'Expired: its Finding shows again on the next scan'}`;
+        it.iconPath = new vscode.ThemeIcon(active ? (x.kind === 'advisory' ? 'shield' : 'package') : 'history');
+        // no click action: removing is a deliberate menu choice (Stop ignoring), not a side effect of selecting the row
+        it.contextValue = 'suppression';
+        return it;
+      }
+      case 'suppressions': {
+        const it = new vscode.TreeItem('Suppressions', vscode.TreeItemCollapsibleState.Collapsed);
+        it.iconPath = new vscode.ThemeIcon('eye-closed');
+        it.description = String(n.count);
+        it.contextValue = 'group.suppressions';
+        return it;
+      }
       case 'dep':
         return this.depItem(n);
       case 'version': {
@@ -228,8 +256,13 @@ export class PackagesTree implements vscode.TreeDataProvider<Node>, vscode.Dispo
     const hints = mine.map((f) => f.inline).join('  ');
     it.description = hints ? `${shown}   ${hints}` : shown;
     const lvl = level(mine);
+    // a row whose vulnerabilities all have no fix gets a slashed icon, so it does not read as something one click fixes
+    const vulns = mine.filter((f) => f.kind === 'vuln' || f.kind === 'transitive');
+    const unfixed = vulns.length > 0 && vulns.every((f) => f.unfixed);
     it.iconPath =
-      lvl === 'error' ? new vscode.ThemeIcon('error', new vscode.ThemeColor('problemsErrorIcon.foreground'))
+      unfixed && lvl === 'error' ? new vscode.ThemeIcon('circle-slash', new vscode.ThemeColor('problemsErrorIcon.foreground'))
+      : unfixed && lvl === 'warning' ? new vscode.ThemeIcon('circle-slash', new vscode.ThemeColor('problemsWarningIcon.foreground'))
+      : lvl === 'error' ? new vscode.ThemeIcon('error', new vscode.ThemeColor('problemsErrorIcon.foreground'))
       : lvl === 'warning' ? new vscode.ThemeIcon('warning', new vscode.ThemeColor('problemsWarningIcon.foreground'))
       : lvl === 'info' ? new vscode.ThemeIcon('arrow-circle-up', new vscode.ThemeColor('problemsInfoIcon.foreground'))
       : new vscode.ThemeIcon('package');

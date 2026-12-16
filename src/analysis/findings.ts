@@ -1,9 +1,10 @@
 import { pickAtLeast, suggest } from '../sources/registry';
 import { SKIP_RANGE } from './scan';
 import { satisfies } from '../versions/satisfies';
-import { baseVersion, compare, diffKind, gt, isTagRange, major, prefixOf } from '../versions/semver';
-import { Hit, SEVERITY_RANK, Severity, Vuln } from '../types/index';
+import { baseVersion, compare, crossesMajor, diffKind, gt, isTagRange, major, parse, prefixOf } from '../versions/semver';
+import { DuplicateGroup, Hit, SEVERITY_RANK, Severity, Vuln } from '../types/index';
 import { DepEntry, Finding, Fix, ScanResult, Settings } from '../types';
+import { activeSuppressions } from './suppressions';
 
 const LABEL: Record<Severity, string> = { critical: 'CRITICAL', high: 'HIGH', moderate: 'MODERATE', low: 'LOW', unknown: 'UNKNOWN' };
 
@@ -22,6 +23,21 @@ function breakdown(vs: Vuln[]): string {
 
 function diagLevel(s: Severity): Finding['level'] {
   return s === 'critical' || s === 'high' ? 'error' : s === 'low' ? 'info' : 'warning';
+}
+
+/**
+ * Mitigation hints for an Unfixed Finding: the ways to act on it without a fixed version. Text only, not a Fix. Ignoring the
+ * advisory is always last, since it is the one action offered as a button (see the Fix list).
+ */
+function mitigation(options: Array<string | undefined>): string {
+  const steps = options.filter((x): x is string => !!x);
+  return `Mitigate by ${[...steps, 'ignoring the advisory if it does not affect this project'].join(', or ')}`;
+}
+
+/** In a Finding that names a fixed version, the advisories it cannot fix are counted, so the message does not imply they are fixed. */
+function noFixNote(vs: Vuln[]): string {
+  const n = vs.filter((v) => !v.fixedIn).length;
+  return n ? ` ${n} ${n === 1 ? 'advisory has' : 'advisories have'} no fixed version.` : '';
 }
 
 function maxFixed(vs: Vuln[]): string | undefined {
@@ -51,23 +67,135 @@ function guessedLead(name: string, range: string, installed: string | undefined,
   return `${name} may be vulnerable (version guessed from ${range}${list ? `, which allows affected ${list}` : ''})`;
 }
 
-/** The hits the Findings report: those at or above the minimum Severity whose Advisory is not ignored. */
-export function reportedHits(r: ScanResult, s: Settings): Hit[] {
-  const reported = reportable(s);
+/** The series a caret range (`^x`) accepts: 1.x, 0.4.x, or exactly 0.0.x. A prerelease belongs to its release. */
+function caretSeries(v: string): string | null {
+  const p = parse(v);
+  if (!p) return null;
+  return p.major > 0 ? `${p.major}` : p.minor > 0 ? `0.${p.minor}` : `0.0.${p.patch}`;
+}
+
+/** The highest release of some versions (no prerelease tag), or the highest of them all when every one is a prerelease. */
+function highestRelease(vs: string[]): string {
+  const releases = vs.filter((v) => !parse(v)?.pre);
+  return (releases.length ? releases : vs).reduce((a, b) => (compare(b, a) > 0 ? b : a));
+}
+
+/** One Duplicate versions part for a direct dependency line: a package installed in several versions that this dependency reaches. */
+interface DuplicatePart {
+  message: string;
+  level: Finding['level'];
+  inline: string;
+  fixes: Fix[];
+}
+
+const LEVEL_RANK: Record<Finding['level'], number> = { info: 0, warning: 1, error: 2 };
+
+/**
+ * The part of a Duplicate versions Finding for one package. Vulnerable copies this dependency reaches are named, and the level is the
+ * worst of them (info when none is vulnerable). A dedupe offers a Pin to one version, when every copy is caret-compatible with the
+ * highest release and the project does not declare the package. A package the project declares itself gets a range bump on its own
+ * line instead, when that line is the one this Finding is on.
+ */
+function duplicatePart(e: DepEntry, d: DuplicateGroup, host: DuplicateGroup['hosts'][number], r: ScanResult, hits: Hit[]): DuplicatePart {
+  const total = d.versions.length;
+  const pulled = host.versions;
+  const vulnHits = hits.filter((h) => h.vuln.pkg === d.name && pulled.includes(h.vuln.version));
+  const vulnerable = pulled.filter((v) => vulnHits.some((h) => h.vuln.version === v));
+  const vulnText = vulnerable.map((v) => {
+    const n = new Set(vulnHits.filter((h) => h.vuln.version === v).map((h) => h.vuln.id)).size;
+    return `${d.name}@${v} (${n} known ${n === 1 ? 'vulnerability' : 'vulnerabilities'})`;
+  });
+  const level: Finding['level'] = vulnHits.length ? diagLevel(top(vulnHits.map((h) => h.vuln)).severity) : 'info';
+
+  const max = highestRelease(d.versions);
+  const own = r.entries.find((x) => x.name === d.name);
+  const fixes: Fix[] = [];
+  let reason = '';
+  if (d.versions.some((v) => caretSeries(v) !== caretSeries(max))) {
+    reason = `its copies are not caret-compatible (${[...new Set(d.versions)].join(', ')})`;
+  } else if (!own && !r.rootDeclared?.has(d.name)) {
+    fixes.push({
+      type: 'addOverride',
+      section: r.pm.overrideSection,
+      name: d.name,
+      range: `^${max}`,
+      title: `Pin ${d.name} to ^${max} via ${r.pm.overrideSection} (one version for ${total} copies)`,
+    });
+  } else if (own) {
+    // the bump is written on the package's own line; a Finding on another line only names it when that bump is offered
+    const range = raisedRange(own, max, r);
+    if (range && e.name === d.name) {
+      fixes.push({ type: 'setVersion', range, title: `Update ${d.name} to ${range} (the highest copy; copies that accept it merge on install)` });
+    } else if (range) {
+      reason = `${d.name} is declared directly; its range is raised on its own line`;
+    } else {
+      reason = declinedReason(own, r);
+    }
+  } else {
+    reason = 'the workspace root declares it';
+  }
+  return {
+    message:
+      `${d.name} is installed in ${total} versions (${d.versions.join(', ')}); ${e.name} pulls in ${pulled.join(', ')}.` +
+      (vulnText.length ? ` Vulnerable: ${vulnText.join(', ')}.` : '') +
+      (fixes.length ? '' : ` No fix offered: ${reason}.`),
+    level,
+    inline: `${d.name} ×${total}` + (vulnerable.length ? ` (${vulnerable.length} vulnerable)` : ''),
+    fixes: [...fixes, { type: 'ignorePackage', name: d.name, title: `Ignore ${d.name} (hides its duplicate and update findings)` }],
+  };
+}
+
+/** A declared range the bump can rewrite: a plain caret, tilde, >= or exact version, not a union, tag, workspace, git or alias. */
+const rewritable = (range: string): boolean => !SKIP_RANGE.test(range) && !isTagRange(range) && baseVersion(range) !== null;
+
+/**
+ * The range a declared package takes to resolve to `max` (the highest copy), keeping its operator. Undefined when the range cannot be
+ * rewritten, nothing is installed, or the installed copy already is `max`: only a bump that changes the resolved copy is offered.
+ */
+function raisedRange(entry: DepEntry, max: string, r: ScanResult): string | undefined {
+  const installed = r.installed.get(entry.name);
+  if (!rewritable(entry.range) || !installed || !gt(max, installed)) return undefined;
+  return prefixOf(entry.range) + max;
+}
+
+/** Why a declared package gets no bump: its range cannot be rewritten, nothing is installed, or it already resolves to the highest copy. */
+function declinedReason(entry: DepEntry, r: ScanResult): string {
+  if (!rewritable(entry.range)) return `the range ${entry.range} cannot be raised automatically`;
+  if (!r.installed.get(entry.name)) return `nothing is installed for ${entry.name}`;
+  return 'the declared range already resolves to the highest copy';
+}
+
+/** One Duplicate versions Finding per dependency line, grouping every package of the kind on it (see GLOSSARY, Finding). */
+function duplicateFinding(e: DepEntry, parts: DuplicatePart[]): Finding {
+  const level = parts.reduce<Finding['level']>((a, p) => (LEVEL_RANK[p.level] > LEVEL_RANK[a] ? p.level : a), 'info');
+  return {
+    kind: 'duplicate',
+    entry: e,
+    level,
+    message: parts.map((p) => p.message).join('\n'),
+    inline: '⧉ ' + parts.map((p) => p.inline).join(' · '),
+    fixes: parts.flatMap((p) => p.fixes),
+  };
+}
+
+/** The hits the Findings report: those at or above the minimum Severity whose Advisory is not ignored at `now`. */
+export function reportedHits(r: ScanResult, s: Settings, now?: Date): Hit[] {
+  const reported = reportable(s, now);
   return r.hits.filter((h) => reported(h.vuln));
 }
 
-/** Whether an Advisory passes the minimum Severity and is not ignored (by id or alias). */
-export function reportable(s: Settings): (v: Vuln) => boolean {
+/** Whether an Advisory passes the minimum Severity and is not suppressed at `now` (by id or alias). */
+export function reportable(s: Settings, now?: Date): (v: Vuln) => boolean {
   const minRank = SEVERITY_RANK[s.minSeverity];
-  const ignored = new Set(s.ignoredAdvisories);
+  const ignored = activeSuppressions(s, now).advisories;
   // an advisory with no rating is never filtered out by the minimum: hiding what nobody has rated would hide malware records too
   return (v) => (v.severity === 'unknown' || SEVERITY_RANK[v.severity] >= minRank) && !ignored.has(v.id) && !v.aliases?.some((a) => ignored.has(a));
 }
 
-export function buildFindings(r: ScanResult, s: Settings): Finding[] {
+export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[] {
   const out: Finding[] = [];
-  const hits = reportedHits(r, s);
+  const hits = reportedHits(r, s, now);
+  const ignoredPackages = activeSuppressions(s, now).packages;
   const overrideSection = r.pm.overrideSection;
 
   for (const e of r.entries) {
@@ -102,9 +230,10 @@ export function buildFindings(r: ScanResult, s: Settings): Finding[] {
         code: worst.id,
         url: worst.url,
         message: (guessed ? `${guessedLead(e.name, e.range, installed, direct)}: ${count}` :`${e.name}@${installed ?? '?'} has ${count}`) + ` (${breakdown(direct)})` +
-          (need ? `. Fixed in ${need}.` : '. No fixed version known.') + '\n' + advisoryLines(direct),
-        inline: target ? `⚠ ${direct.length} vuln${direct.length === 1 ? '' : 's'} → ${prefix + target}` : `⚠ ${direct.length} vuln${direct.length === 1 ? '' : 's'}`,
+          (need ? `. Fixed in ${need}.${noFixNote(direct)}` : `. No fixed version known. ${mitigation([`replacing ${e.name} with another package`])}.`) + '\n' + advisoryLines(direct),
+        inline: (target ? `⚠ ${direct.length} vuln${direct.length === 1 ? '' : 's'} → ${prefix + target}` : `⚠ ${direct.length} vuln${direct.length === 1 ? '' : 's'}${need ? '' : ' · no fix'}`) + (guessed ? ' (range floor)' : ''),
         fixes,
+        unfixed: !need,
       });
     }
 
@@ -124,15 +253,19 @@ export function buildFindings(r: ScanResult, s: Settings): Finding[] {
       // package is also declared directly (npm refuses an override that disagrees with a direct dependency; fix that line instead).
       const others = (r.copies?.get(worst.pkg) ?? []).filter((v) => v !== worst.version);
       const declared = r.entries.some((x) => x.name === worst.pkg) || !!r.rootDeclared?.has(worst.pkg);
-      const pinnable = !!need && !declared && !others.some((v) => major(v) !== major(need));
+      // a Pin keeps the vulnerable copy in its own major, so a fix that only exists in a newer major needs the parent upgraded instead
+      const newMajor = !!need && crossesMajor(worst.version, need);
+      const pinnable = !!need && !newMajor && !declared && !others.some((v) => major(v) !== major(need));
       if (need && pinnable) {
         const range = `^${need}`;
+        // a Pin fixes the advisories whose fixed version the pinned version reaches, as the direct path counts them
+        const fixed = vs.filter((v) => v.fixedIn && compare(need, v.fixedIn) >= 0).length;
         fixes.push({
           type: 'addOverride',
           section: overrideSection,
           name: worst.pkg,
           range,
-          title: `Pin ${worst.pkg} to ${range} via ${overrideSection} (fixes ${vs.length} ${vs.length === 1 ? 'advisory' : 'advisories'})`,
+          title: `Pin ${worst.pkg} to ${range} via ${overrideSection} (fixes ${fixed} ${fixed === 1 ? 'advisory' : 'advisories'})`,
         });
       }
       for (const id of vs.map((v) => v.id)) fixes.push({ type: 'ignoreAdvisory', id, title: `Ignore advisory ${id}` });
@@ -143,14 +276,25 @@ export function buildFindings(r: ScanResult, s: Settings): Finding[] {
         code: worst.id,
         url: worst.url,
         message: `Transitive: ${worst.pkg}@${worst.version || '?'} (via ${p.join(' › ')}) has ${vs.length} known ${vs.length === 1 ? 'vulnerability' : 'vulnerabilities'} (${breakdown(vs)})` +
-          (need ? `. Fixed in ${need}.` : '.') + '\n' + advisoryLines(vs),
-        inline: `⚠ ${worst.pkg} ${vs.length} vuln${vs.length === 1 ? '' : 's'}${pinnable ? ` → ^${need}` : ''}`,
+          (!need
+            ? `. No fixed version known. ${mitigation([declared ? undefined : `pinning ${worst.pkg} to a version the advisory does not affect`, `replacing ${p[0]}`])}.`
+            : (!newMajor ? `. Fixed in ${need}.` : `. Pin not offered: fixed only in ${need} (a new major); upgrade the parent ${p[0]}.`) + noFixNote(vs)) + '\n' + advisoryLines(vs),
+        inline: `⚠ ${worst.pkg} ${vs.length} vuln${vs.length === 1 ? '' : 's'}${pinnable ? ` → ^${need}` : need ? '' : ' · no fix'}`,
         fixes,
+        unfixed: !need,
       });
     }
 
+    // --- the same package installed more than once, reached through this dependency
+    // a package the user ignored (ignoredPackages, the legacy setting) hides its duplicate versions too
+    const dupParts = (r.duplicates ?? []).filter((d) => !ignoredPackages.has(d.name)).flatMap((d) => {
+      const host = d.hosts.find((x) => x.name === e.name);
+      return host ? [duplicatePart(e, d, host, r, hits)] : [];
+    });
+    if (dupParts.length) out.push(duplicateFinding(e, dupParts));
+
     // --- node_modules / lockfile out of step with the declared range
-    if (s.checkSync && !s.ignoredPackages.includes(e.name) && !SKIP_RANGE.test(e.range) && !isTagRange(e.range)) {
+    if (s.checkSync && !ignoredPackages.has(e.name) && !SKIP_RANGE.test(e.range) && !isTagRange(e.range)) {
       const disk = r.onDisk?.get(e.name);
       const from = r.installedFrom?.get(e.name);
       const locked = from === 'lock' ? installed : undefined;
@@ -186,8 +330,8 @@ export function buildFindings(r: ScanResult, s: Settings): Finding[] {
       }
     }
 
-    // --- updates / deprecation
-    if (!s.enableOutdated || !installed || !info || s.ignoredPackages.includes(e.name)) continue;
+    // --- updates / deprecation. Not for a Floor version: nothing is installed, so the copy is only a guess and its status is unknown.
+    if (!s.enableOutdated || !installed || !info || r.installedFrom?.get(e.name) === 'floor' || ignoredPackages.has(e.name)) continue;
     const dep = info.deprecated[installed];
     if (dep) {
       out.push({ kind: 'deprecated', entry: e, level: 'warning', message: `${e.name}@${installed} is deprecated: ${dep}`, inline: '⚠ deprecated', fixes: [] });

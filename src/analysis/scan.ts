@@ -3,12 +3,15 @@ import * as path from 'path';
 import { attribute, runAudit } from '../sources/audit';
 import { buildBunGraph, buildNpmGraph, buildYarnGraph } from '../sources/lockfile';
 import { buildPnpmGraph } from '../sources/pnpmLock';
+import { duplicateGroups } from './duplicates';
 import { osvQuery, Pkg } from '../sources/osv';
-import { locateDeps } from '../manifest/packageJson';
+import { locateDeps, stripBom } from '../manifest/packageJson';
 import { fetchInfo } from '../sources/registry';
+import { npmrcScopeFor } from '../sources/npmrc';
 import { baseVersion } from '../versions/semver';
 import { satisfies } from '../versions/satisfies';
 import { detectPm } from '../manifest/packageManager';
+import { coversFolder } from '../manifest/workspace';
 import { Graph, LockKind } from '../types/index';
 import { PackageManager, ScanResult, Settings } from '../types';
 
@@ -35,11 +38,19 @@ export interface ScanOptions {
   stopAt?: string;
 }
 
-/** The nearest lockfile of any package manager. `kind` is null for the ones this tool cannot read. */
-export async function findLock(dir: string, stopAt?: string): Promise<{ file: string; kind: LockKind | null; pm: PackageManager['name'] } | null> {
+/**
+ * The nearest lockfile of any package manager that belongs to `dir`: the one in `dir`, or one in a parent folder that is the
+ * workspace root of `dir` (see coversFolder). `kind` is null for the ones this tool cannot read. Lockfiles in parent folders that
+ * do not cover `dir` (e.g. `~/package-lock.json`) are skipped and, when `skipped` is given, added to it.
+ */
+export async function findLock(dir: string, stopAt?: string, skipped?: string[]): Promise<{ file: string; kind: LockKind | null; pm: PackageManager['name'] } | null> {
   for (let d = dir; ; d = path.dirname(d)) {
     for (const l of LOCKFILES) {
-      if (await exists(path.join(d, l.file))) return { file: path.join(d, l.file), kind: l.readable, pm: l.pm };
+      const file = path.join(d, l.file);
+      if (!(await exists(file))) continue;
+      if (coversFolder(d, file, dir)) return { file, kind: l.readable, pm: l.pm };
+      skipped?.push(file);
+      break; // the folder's other lockfiles are not the project's either
     }
     if (lastFolder(d, stopAt)) return null;
   }
@@ -49,7 +60,7 @@ export async function findLock(dir: string, stopAt?: string): Promise<{ file: st
 export function readInstalledPkg(dir: string, name: string): any | undefined {
   for (let d = dir; ; d = path.dirname(d)) {
     try {
-      return JSON.parse(fs.readFileSync(path.join(d, 'node_modules', name, 'package.json'), 'utf8'));
+      return JSON.parse(stripBom(fs.readFileSync(path.join(d, 'node_modules', name, 'package.json'), 'utf8')));
     } catch {
       /* keep walking up */
     }
@@ -61,7 +72,7 @@ export function readInstalledPkg(dir: string, name: string): any | undefined {
 async function installedFromNodeModules(dir: string, name: string, stopAt?: string): Promise<string | undefined> {
   for (let d = dir; ; d = path.dirname(d)) {
     try {
-      return JSON.parse(await fs.promises.readFile(path.join(d, 'node_modules', name, 'package.json'), 'utf8'))?.version;
+      return JSON.parse(stripBom(await fs.promises.readFile(path.join(d, 'node_modules', name, 'package.json'), 'utf8')))?.version;
     } catch {
       /* keep walking up */
     }
@@ -92,7 +103,7 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
   const result: ScanResult = { entries, installed: new Map(), hits: [], info: new Map(), lock: 'none', pm: detectPm(path.dirname(pkgFile), undefined, stopAt), source: 'none', notes };
   let pkg: any;
   try {
-    pkg = JSON.parse(text);
+    pkg = JSON.parse(stripBom(text));
   } catch {
     notes.push('package.json is not valid JSON yet');
     return result;
@@ -105,7 +116,7 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
     const rootManifest = path.join(result.pm.root, 'package.json');
     if (path.resolve(rootManifest) !== path.resolve(pkgFile)) {
       try {
-        const root = JSON.parse(await fs.promises.readFile(rootManifest, 'utf8'));
+        const root = JSON.parse(stripBom(await fs.promises.readFile(rootManifest, 'utf8')));
         result.rootDeclared = new Set([root.dependencies, root.devDependencies, root.optionalDependencies].flatMap((s) => Object.keys(s ?? {})));
       } catch {
         /* no readable root manifest: nothing extra to protect */
@@ -125,21 +136,23 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
 
   // 1. resolve what is actually installed (lockfile > node_modules > range)
   let graph: Graph | null = null;
-  const lock = await findLock(dir, stopAt);
+  const skippedLocks: string[] = [];
+  const lock = await findLock(dir, stopAt, skippedLocks);
+  for (const f of skippedLocks) notes.push(`${f} was ignored: that folder is not a workspace root this package belongs to`);
   if (lock && lock.pm !== result.pm.name) {
     notes.push(`${path.basename(lock.file)} belongs to ${lock.pm}, not ${result.pm.name}; it was ignored and transitive vulnerability checks are off`);
   } else if (lock && !lock.kind) {
     notes.push(`${path.basename(lock.file)} is not supported yet (it is a binary file; "bun install --save-text-lockfile" writes a bun.lock); transitive vulnerability checks are off`);
   } else if (lock) {
     try {
-      const text = await fs.promises.readFile(lock.file, 'utf8');
+      const text = stripBom(await fs.promises.readFile(lock.file, 'utf8'));
       // a workspace member resolves its own entry (yarn berry, pnpm importer) or nested copies (npm) before the root's
       const rel = path.relative(path.dirname(lock.file), dir).split(path.sep).join('/');
       const member = rel.startsWith('..') ? '' : rel;
       graph =
         lock.kind === 'yarn' ? buildYarnGraph(text, rootDeps, member)
         : lock.kind === 'pnpm' ? buildPnpmGraph(text, rootDeps, member || '.')
-        : lock.kind === 'bun' ? buildBunGraph(text, rootDeps)
+        : lock.kind === 'bun' ? buildBunGraph(text, rootDeps, member)
         : buildNpmGraph(JSON.parse(text), rootDeps, member);
     } catch (e) {
       notes.push(`could not read lockfile: ${e}`);
@@ -172,7 +185,8 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
       // no lockfile: synthesize a root node so the vulnerability lookup still works
       const id = `${e.name}@${v}`;
       if (!disk) floorRanges.set(e.name, e.range);
-      g.nodes.set(id, { id, name: e.name, version: v, deps: [] });
+      // never replace a lockfile node that already has this id: its deps are the transitive graph
+      if (!g.nodes.has(id)) g.nodes.set(id, { id, name: e.name, version: v, deps: [] });
       g.roots.set(e.name, id);
     }
   }
@@ -180,11 +194,13 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
   const unknown = entries.filter((e) => !result.installed.has(e.name) && !SKIP_RANGE.test(e.range)).map((e) => e.name);
   if (unknown.length) notes.push(`no version is known for ${unknown.length} ${unknown.length === 1 ? 'dependency' : 'dependencies'} (a tag, a union or another range with no lowest version, and nothing installed), so ${unknown.length === 1 ? 'it was' : 'they were'} not checked: ${unknown.join(', ')}`);
 
+  result.duplicates = duplicateGroups(g);
+
   // 2. registry (updates + deprecations, and the versions a range allows when nothing is installed)
   if (s.enableOutdated) {
     const names = [...new Set(entries.filter((e) => result.installed.has(e.name) && !SKIP_RANGE.test(e.range)).map((e) => e.name))];
     await pool(names, 8, async (n) => {
-      const info = await fetchInfo(n, s.registry, { dir: path.dirname(pkgFile), trusted: s.trusted });
+      const info = await fetchInfo(n, s.registry, npmrcScopeFor(path.dirname(pkgFile), !!s.trusted));
       if (info) result.info.set(n, info);
     });
   }
@@ -207,9 +223,14 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
         floorOnly.set(why, [...(floorOnly.get(why) ?? []), n.name]);
         return n;
       });
-      const vulns = await osvQuery(nodes);
+      const loading = { unloaded: 0 };
+      const vulns = await osvQuery(nodes, loading);
       result.hits = attribute(g, vulns);
       result.source = 'osv';
+      if (loading.unloaded) {
+        const n = loading.unloaded;
+        notes.push(`${n} ${n === 1 ? 'advisory' : 'advisories'} could not be loaded; results may be incomplete`);
+      }
       for (const [why, names] of floorOnly) {
         const one = names.length === 1;
         notes.push(`only the lowest version of the range was checked for ${names.length} ${one ? 'dependency' : 'dependencies'} with nothing installed (${why}); later versions ${one ? 'its range allows' : 'their ranges allow'} were not checked: ${names.join(', ')}`);

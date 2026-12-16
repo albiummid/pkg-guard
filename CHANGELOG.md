@@ -6,6 +6,42 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 
 ## [Unreleased]
 
+### Improved
+
+- A vulnerability with no fixed version is marked **no fix** in VS Code (sidebar, inline text and hover) and in JetBrains (tool window row), so it no longer looks like something one click can fix. Its message gives mitigation hints (replace the package or its parent, pin it to a version the advisory does not affect, or ignore the advisory) in place of an Update or Pin, and it keeps the level its severity gives (see `docs/adr/0001-level-for-unfixed-findings.md`).
+
+### Added
+
+- Ignoring a vulnerability or a package's update suggestions asks for an optional reason and a snooze (7, 30 or 90 days, or until removed). The result is a Suppression: it hides its Finding until it expires, then the Finding returns on the next scan. VS Code and JetBrains both show a Suppressions section that lists each Suppression with its reason and expiry, and can stop ignoring one. The existing `ignoredAdvisories` and `ignoredPackages` settings keep working and never expire.
+- A **Duplicate versions** Finding shows when the lockfile installs a package in two or more versions (for example lodash 4.17.21 and 3.10.1), on each direct dependency that pulls one in, with one line per package. It names every installed version and the ones that dependency reaches, calls out vulnerable copies at the worst of their Severities, and offers a Pin to one version when all versions are caret-compatible (or a range bump on the line of a package the project declares). Platform binaries and alias roots are not counted (yarn classic lockfiles carry no os/cpu, so platform binaries there are not excluded). A package installed in several versions only because duplicated parents each pull it is not reported, unless the project declares it directly (VS Code and JetBrains).
+
+### Fixed
+
+- A lockfile in a folder above the project (for example `~/package-lock.json`) is no longer used as the project's lockfile, and a Pin is no longer written to that folder's `package.json`. A parent folder now counts as the workspace root only when it declares the project in `workspaces` or `pnpm-workspace.yaml`, or its lockfile has an entry for it; otherwise the scan notes that the lockfile was ignored.
+- A `package.json` or lockfile that starts with a UTF-8 byte-order mark (common on Windows) is read correctly, so the scan no longer reports "not valid JSON" and root Pins no longer fail.
+- Pins written to a root `package.json` with CRLF line endings no longer insert a `\r` into the editor document in JetBrains, and edits never insert a BOM into the editor's text.
+- A Transitive vulnerability whose fix exists only in a newer major of the package no longer gets a Pin, which would have forced the vulnerable copy onto that major; the Finding and the report name the parent to upgrade instead.
+- The Pin's "fixes N advisories" count now includes only the advisories that the pinned version fixes, and the Transitive title counts the same way.
+- A dependency with no lockfile entry for its lowest version no longer replaces the lockfile's node for that version, so its transitive vulnerabilities are still found (yarn and pnpm projects).
+- A `bun.lock` workspace member now uses its own copy of a dependency (`<member>/<dep>`) instead of the hoisted one, so the installed version and vulnerability checks match what the member gets.
+- `.npmrc` lookups read only the project's folder and the workspace root that lists it, not every ancestor folder, so a stray `.npmrc` above the project no longer changes its registries or credentials.
+- The script line lookup handles a `scripts` object written on one line, and ignores a nested key or text inside a string that is also named `scripts`.
+- JSONC in `bun.lock` keeps a comma inside a string value (for example `"a,}"`); only trailing commas are removed.
+- Changelog lookups match release tags as whole tokens (`<version>`, `v<version>`, `<name>@<version>` or `<basename>@<version>`), so `react` no longer picks up `react-dom@18.3.0` release notes. Release tags in any other form (for example `pkg-v1.2.3`) are no longer matched.
+- A scan that was running when its package.json was forgotten (deleted, or its results dropped) can no longer store its result afterwards, in VS Code and JetBrains. A later scan of a file that came back is not affected.
+- VS Code: a vulnerability fix that was previewed in the Fix dialog is no longer applied from the old text when the package.json changed while the dialog was open. The fixes are recomputed, and the dialog says so, or says the fix no longer applies (#88).
+- VS Code: removing a dependency from the tree removes it only from the section it was shown under, so a package declared in both `dependencies` and `devDependencies` keeps the other one. JetBrains does the same from its tool window.
+- The Node sidecar answers every request already read before it exits when its input closes, instead of dropping the last replies.
+- JetBrains: if the scanner script cannot be replaced on Windows (it is in use), the plugin copies it, then extracts the bundled copy under a versioned name and runs that, and refuses to run a sidecar whose version differs from the plugin's.
+- An advisory's fixed version now comes from the range that covers the installed version. A later range of the same advisory (for example a closed range after an open one) no longer supplies a fixed version that does not clear it.
+- Advisory details are cached for 6 hours, like the advisory ids, so an advisory that changed upstream is picked up by the next scan.
+- When an advisory's details cannot be loaded, it is no longer reported as affecting every version a range allows; the scan notes how many advisories could not be loaded. The next scan requests them again.
+- Version suggestions never go above the registry's stable `latest` version, so a maintenance release on an older major, or a version newer than a held-back `latest`, is no longer suggested.
+- The fix version suggested for a Pin or a Transitive vulnerability no longer goes above a held-back stable `latest` version. It is the newest stable version between the fix floor and `latest`; when `latest` is below the fix floor, the suggestion still meets the floor.
+- The override audit notes how many advisories could not be loaded, as the scan does, so its verdicts are not presented as complete when some advisory details failed.
+- A dependency with nothing installed is checked at the lowest version its range allows, so the scan no longer reports a deprecation or an outdated version for that guess. A vulnerability on that guess is still reported, labelled "range floor", and the report lists the dependency as not installed.
+- Advisory ranges with PEP 440 pre-release versions (such as `6.0a1` or `1.9rc2`) are ordered before their release, so an `introduced` pre-release no longer marks every lower version as affected and a fixed version is no longer reported as affected. This prepares OSV matching for other ecosystems; no npm result changes today.
+
 ## [0.2.1] - 2026-12-07
 
 ### Improved

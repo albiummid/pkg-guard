@@ -44,6 +44,8 @@ private data class VersionNode(val file: VirtualFile, val entry: Entry, val vers
 private data class NotesNode(val title: String) : Node
 private data class NoteNode(val text: String) : Node
 private data class ScriptNode(val file: VirtualFile, val name: String, val command: String) : Node
+/** One Suppression: an ignored Advisory or package, with whether it still applies. */
+private data class SuppressionNode(val suppression: SuppressionState, val active: Boolean) : Node
 
 class PkgGuardToolWindowFactory : ToolWindowFactory, DumbAware {
     override fun createToolWindowContent(project: Project, toolWindow: ToolWindow) {
@@ -157,6 +159,12 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
                     if (st.notes.isNotEmpty()) p.add(DefaultMutableTreeNode(NotesNode("Notes (${st.notes.size}) · source: ${sourceLabel(st.source)}")).also { n -> st.notes.forEach { n.add(DefaultMutableTreeNode(NoteNode(it))) } })
                     root.add(p)
                 }
+                // One Suppressions section for the whole workspace, after the projects, not repeated under each of them.
+                val projectCount = root.childCount
+                val sups = listSuppressions(svc.settings.state)
+                if (sups.isNotEmpty() && projectCount > 0) {
+                    root.add(DefaultMutableTreeNode(SectionNode("Suppressions (${sups.size})", id = "suppressions")).also { s -> sups.forEach { (x, active) -> s.add(DefaultMutableTreeNode(SuppressionNode(x, active))) } })
+                }
                 val expanded = (0 until tree.rowCount).filter { tree.isExpanded(it) }.mapNotNull { tree.getPathForRow(it)?.let(::keyOf) }.toSet()
                 tree.emptyText.text = emptyStateText(files.size)
                 model.setRoot(root)
@@ -171,15 +179,16 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
                         }
                     }
                 }
-                for (i in 0 until root.childCount) {
+                for (i in 0 until projectCount) {
                     val path = TreePath(arrayOf(root, root.getChildAt(i)))
                     val key = keyOf(path)
                     val firstDraw = knownProjects.add(key)
-                    if (if (firstDraw) root.childCount == 1 else key in expanded) {
+                    if (if (firstDraw) projectCount == 1 else key in expanded) {
                         tree.expandPath(path)
                         restore(path)
                     }
                 }
+                if (sups.isNotEmpty() && projectCount > 0 && "suppressions" in expanded) tree.expandPath(TreePath(arrayOf(root, root.lastChild as DefaultMutableTreeNode)))
             }, project.disposed)
         }
     }
@@ -196,6 +205,7 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
             is DepNode -> o.entry.name
             is VersionNode -> o.version
             is ScriptNode -> o.name
+            is SuppressionNode -> o.suppression.id
             is NoteNode -> o.text
             else -> ""
         }
@@ -248,7 +258,7 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
                     act("Open on npm") { BrowserUtil.browse("https://www.npmjs.com/package/${node.entry.name}") },
                     act("Open repository") { UpdateFlow.openRepo(project, node.file, node.entry) },
                     act("Go to dependency") { open(node.file, node.entry.line, node.entry.nameStart) },
-                    act("Remove dependency…") { RemoveDependency.run(project, node.file, node.entry.name) },
+                    act("Remove dependency…") { RemoveDependency.run(project, node.file, node.entry.name, node.entry.section) },
                     act("Copy package name") { com.intellij.openapi.ide.CopyPasteManager.getInstance().setContents(StringSelection(node.entry.name)) },
                 )
             }
@@ -260,6 +270,10 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
             is ScriptNode -> listOf(act("Run script") {
                 val pm = svc.states[node.file.path]?.pm?.name ?: "npm"
                 Installer.runScript(project, node.file.parent.path, pm, node.name)
+            })
+            is SuppressionNode -> listOf(act("Stop ignoring") {
+                removeSuppression(svc.settings.state, node.suppression.kind, node.suppression.id)
+                svc.refreshAll(clearCaches = false)
             })
             is SectionNode, is NotesNode, is NoteNode -> emptyList()
         }
@@ -305,7 +319,12 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
                         val parts = listOfNotNull(b.patch?.let { "patch $it" }, b.minor?.let { "minor $it" }, b.major?.let { "major $it" })
                         if (parts.isNotEmpty()) append("  → " + parts.joinToString(" · "), SimpleTextAttributes.GRAY_ITALIC_ATTRIBUTES)
                     }
-                    if (findings.any { it.kind == "vuln" || it.kind == "transitive" }) append("  ⚠ vulnerable", SimpleTextAttributes.ERROR_ATTRIBUTES)
+                    if (findings.any { it.kind == "vuln" || it.kind == "transitive" }) {
+                        // the row says "no fix" only when every vulnerability on it is unfixed; a fixable one still offers an Update or Pin
+                        val vulns = findings.filter { it.kind == "vuln" || it.kind == "transitive" }
+                        val unfixed = vulns.all { it.unfixed == true }
+                        append(if (unfixed) "  ⚠ vulnerable, no fix" else "  ⚠ vulnerable", SimpleTextAttributes.ERROR_ATTRIBUTES)
+                    }
                     if (findings.any { it.kind == "deprecated" }) append("  deprecated", SimpleTextAttributes.GRAYED_ATTRIBUTES)
                     if (findings.any { it.kind == "unsynced" }) append("  out of sync", SimpleTextAttributes.GRAYED_ATTRIBUTES)
                 }
@@ -318,6 +337,17 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
                     icon = AllIcons.Actions.Execute
                     append(n.name)
                     append("  ${n.command}", SimpleTextAttributes.GRAYED_ATTRIBUTES)
+                }
+                is SuppressionNode -> {
+                    icon = if (n.active) AllIcons.General.Information else AllIcons.General.Warning
+                    append(n.suppression.id, SimpleTextAttributes.REGULAR_ATTRIBUTES)
+                    val until = when {
+                        n.suppression.expires.isEmpty() -> "no expiry"
+                        n.active -> "until ${n.suppression.expires.take(10)}"
+                        else -> "expired ${n.suppression.expires.take(10)}"
+                    }
+                    val text = listOf(n.suppression.reason, until).filter { it.isNotEmpty() }.joinToString(" · ")
+                    append("  $text", SimpleTextAttributes.GRAYED_ATTRIBUTES)
                 }
             }
         }

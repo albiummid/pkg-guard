@@ -49,6 +49,14 @@ val isWindows = System.getProperty("os.name").lowercase().contains("win")
 val repoRoot = file("../..")
 fun cli(vararg args: String) = (if (isWindows) listOf("cmd", "/c", "node", "scripts/cli.js") else listOf("node", "scripts/cli.js")) + args
 
+// The plugin's own version, read at run time to check that the Node sidecar it runs is the same release. A resource file avoids
+// the IDE's plugin-descriptor API, which the plugin verifier reports as internal.
+tasks.processResources {
+    val pluginVersion = version.toString()
+    inputs.property("pluginVersion", pluginVersion)
+    doLast { destinationDir.resolve("pkgguard-version.txt").writeText(pluginVersion) }
+}
+
 // This version's CHANGELOG.md section as HTML; empty for a dev build whose version has no section yet.
 val changeNotesHtml = providers.exec {
     workingDir = repoRoot

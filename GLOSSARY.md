@@ -36,11 +36,19 @@ _Avoid_: Issue, finding
 A Vulnerability in a package the user did not declare, shown on the direct dependency that pulls it in.
 _Avoid_: Indirect vulnerability, nested vulnerability
 
+**Unfixed**:
+A Vulnerability or Transitive vulnerability Finding whose Advisories name no fixed version. It offers no Update or Pin, only Suppression, and shows Mitigation hints. Its Level still comes from the Severity ([ADR-0001](docs/adr/0001-level-for-unfixed-findings.md)).
+_Avoid_: Unfixable, unpatched, wontfix
+
 ### Findings
 
 **Finding**:
-A warning shown on one dependency line in `package.json`, with the Fixes and Suppressions available for it. Its kind is one of: vulnerability, Transitive vulnerability, available Update, deprecation, Stale range, or Out-of-sync install. One Finding groups every Vulnerability of its kind on that line.
+A warning shown on one dependency line in `package.json`, with the Fixes and Suppressions available for it. Its kind is one of: vulnerability, Transitive vulnerability, Duplicate versions, available Update, deprecation, Stale range, or Out-of-sync install. One Finding groups every Vulnerability of its kind on that line.
 _Avoid_: Issue, diagnostic, alert
+
+**Duplicate versions**:
+A Finding on a direct dependency that pulls in copies of a package the lockfile installs more than once (e.g. three copies of lodash). Copies are counted by installed version, and platform binaries and alias roots are not counted (yarn classic lockfiles carry no os/cpu, so platform binaries there are not excluded). It names every installed version and the versions this dependency reaches, calls out the vulnerable ones, and offers a Pin to the highest release when all versions are caret-compatible (or a range bump on the declared line). Left out when every copy is pulled only by duplicated parents, unless the project declares the package itself.
+_Avoid_: Duplicate dependency, multiple copies, dedupe finding
 
 **Import warning**:
 The vulnerability and Transitive vulnerability Findings of a dependency, repeated on an `import` / `require` of that package in a JS or TS source file. Uses the nearest `package.json` above the file that declares the package.
@@ -59,7 +67,7 @@ How serious a Vulnerability is: critical, high, moderate, low or unknown. Comes 
 _Avoid_: Risk, priority
 
 **Level**:
-How a Finding or Compatibility issue is presented: error, warning or info. For a Finding, derived from the Severity of its worst Vulnerability.
+How a Finding or Compatibility issue is presented: error, warning or info. For a Finding, derived from the Severity of its worst Vulnerability, whether or not the Finding is Unfixed ([ADR-0001](docs/adr/0001-level-for-unfixed-findings.md)).
 _Avoid_: Severity
 
 **Needs attention**:
@@ -84,9 +92,13 @@ _Avoid_: Override, resolution
 A Fix that runs the package manager's install so `node_modules` and the lockfile match `package.json`. Doesn't change the Declared range.
 _Avoid_: Reinstall, restore
 
+**Mitigation hint**:
+Advice in the message of an Unfixed Finding on what to do without a fixed version (replace the package or its parent, pin it to a version the Advisory does not affect, or ignore the Advisory). Text only: it is not a Fix and has no button.
+_Avoid_: Workaround, suggestion
+
 **Suppression**:
-A one-click action that hides a finding without changing the dependency, stored in host settings. Either ignoring an Advisory or ignoring a package. Leaves the vulnerable version in place.
-_Avoid_: Ignore fix, dismissal
+A hidden Finding that leaves the dependency unchanged: either an Advisory ignored by id (any alias matches), or a package whose update suggestions and Duplicate versions Findings are skipped. Stored in host settings with an optional **reason** (why it is ignored) and an optional **expiry** (the snooze; once it passes, the Suppression no longer applies and its Finding returns). The legacy `ignoredAdvisories` / `ignoredPackages` lists are Suppressions without a reason or expiry. Leaves the vulnerable version in place.
+_Avoid_: Ignore fix, dismissal, snooze (as a separate concept: a snooze is only the expiry of a Suppression)
 
 ### Compatibility
 

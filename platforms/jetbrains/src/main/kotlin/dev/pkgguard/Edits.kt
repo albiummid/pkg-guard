@@ -14,6 +14,7 @@ import com.intellij.openapi.progress.Task
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.util.SystemInfo
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
@@ -36,7 +37,8 @@ fun applyEdits(project: Project, file: VirtualFile, edits: List<TextEdit>) {
         for (e in edits.sortedWith(compareByDescending<TextEdit> { it.startLine }.thenByDescending { it.startChar })) {
             val start = doc.getLineStartOffset(e.startLine) + e.startChar
             val end = (doc.getLineStartOffset(e.endLine) + e.endChar).coerceAtMost(doc.textLength)
-            doc.replaceString(start, end, e.newText)
+            // a Document holds \n only: IntelliJ rejects \r in inserted text, so CRLF in newText is normalised first
+            doc.replaceString(start, end, StringUtil.convertLineSeparators(e.newText))
         }
         PsiDocumentManager.getInstance(project).commitDocument(doc)
     })
@@ -57,9 +59,12 @@ object Fixer {
             svc.sidecar.call<FixEffect>("fixEffect", mapOf("text" to svc.textOf(file), "pkgFile" to file.path, "entry" to entry, "fix" to fix))
         } ?: return
         if (effect.type == "setting") {
-            val s = svc.settings.state
-            val list = if (effect.key == "ignoredAdvisories") s.ignoredAdvisories else s.ignoredPackages
-            effect.value?.let { if (it !in list) list.add(it) }
+            // ignoring asks for an optional reason and a snooze, then keeps the Suppression in the project's settings
+            val kind = if (effect.key == "ignoredAdvisories") "advisory" else "package"
+            val id = effect.value ?: return
+            val sup = askSuppression(project, kind, id) ?: return
+            svc.settings.state.suppressions.removeAll { it.kind == kind && it.id == id }
+            svc.settings.state.suppressions.add(sup)
             svc.refreshAll(clearCaches = false)
             return
         }

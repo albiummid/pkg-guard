@@ -2,9 +2,11 @@
 import * as path from 'path';
 import { compatFor } from './fixes';
 import { reportedHits } from './findings';
+import { activeSuppressions } from './suppressions';
 import { auditOverrides } from './overrides';
 import { bumpTargets } from '../versions/bump';
-import { baseVersion, compare, major, parse } from '../versions/semver';
+import { stripBom } from '../manifest/packageJson';
+import { baseVersion, compare, crossesMajor, major, parse } from '../versions/semver';
 import { isRange, satisfies } from '../versions/satisfies';
 import { Bucket, BumpKind, CompatMap, CompatReport, DeprecatedRow, Finding, Hit, Issue, PackageManager, ReportRow, SEVERITY_RANK, ScanResult, Section, Settings, UncheckedDep, UpgradeReport, VulnRow } from '../types';
 import { OverrideAudit, OverrideRequest, OverrideRow } from '../types/overrides';
@@ -159,9 +161,9 @@ interface VulnGroup {
 }
 
 /** One group per affected package@version, from the hits the Findings report. */
-function vulnGroups(r: ScanResult, s: Settings): Map<string, VulnGroup> {
+function vulnGroups(r: ScanResult, s: Settings, now?: Date): Map<string, VulnGroup> {
   const groups = new Map<string, VulnGroup>();
-  for (const h of reportedHits(r, s)) {
+  for (const h of reportedHits(r, s, now)) {
     const key = `${h.vuln.pkg}@${h.vuln.version}`;
     let g = groups.get(key);
     if (!g) {
@@ -171,6 +173,7 @@ function vulnGroups(r: ScanResult, s: Settings): Map<string, VulnGroup> {
     g.hits.push(h);
     const x = g.row;
     if (h.path.length === 1) x.direct = true;
+    if (r.installedFrom?.get(h.root) === 'floor') x.floor = true;
     if (!x.parents.includes(h.root)) x.parents.push(h.root);
     if (!x.advisories.includes(h.vuln.id)) x.advisories.push(h.vuln.id);
     if (SEVERITY_RANK[h.vuln.severity] > SEVERITY_RANK[x.severity]) x.severity = h.vuln.severity;
@@ -244,37 +247,45 @@ function describeFixes(r: ScanResult, findings: Finding[], groups: Map<string, V
     if (pinned) continue;
     const others = (r.copies?.get(x.name) ?? []).filter((v) => v !== x.version);
     const fixedMajor = x.fixedIn ? major(x.fixedIn) : null;
+    // a fix only in another major: no Pin, and the parent is the one to upgrade (a yarn scoped resolution would force the same major)
+    const newMajor = crossesMajor(x.version, x.fixedIn);
     const why = !x.fixedIn
       ? 'no fixed version known'
+      : newMajor
+        ? `fixed only in ${x.fixedIn} (a new major); upgrade the parent ${hits[0].path[0]}`
       : r.entries.some((e) => e.name === x.name) || r.rootDeclared?.has(x.name)
         ? `${x.name} is also a direct dependency; update it there`
         : others.some((v) => major(v) !== fixedMajor)
           ? `no Pin: a global one would force copies in several majors (${[x.version, ...others].sort(compare).join(', ')}) onto one`
           : 'no Pin offered';
     if (!x.fixes.length) x.noFix = why;
-    if (r.pm.name === 'yarn' && x.fixedIn) {
+    if (r.pm.name === 'yarn' && x.fixedIn && !newMajor) {
       const requesters = [...new Set(hits.map((h) => h.path[h.path.length - 2]))].sort();
       x.hint = `scope a resolution to the parent, e.g. ${requesters.map((p) => `"**/${p}/${x.name}": "^${x.fixedIn}"`).join(', ')}`;
     }
   }
 }
 
-export function buildUpgradeReport(r: ScanResult, findings: Finding[], s: Settings, title = 'project', compat?: CompatMap, overrides?: OverrideAudit): UpgradeReport {
+/** `now` decides which Suppressions still apply; it defaults to the current time. */
+export function buildUpgradeReport(r: ScanResult, findings: Finding[], s: Settings, title = 'project', compat?: CompatMap, overrides?: OverrideAudit, now?: Date): UpgradeReport {
   const rows: ReportRow[] = [];
   const deprecated: DeprecatedRow[] = [];
   const notes: string[] = [];
   const compatOf = new Map<ReportRow, CompatReport>();
   const unchecked: UncheckedDep[] = [];
-  const groups = vulnGroups(r, s);
+  const groups = vulnGroups(r, s, now);
+  const ignoredPackages = activeSuppressions(s, now).packages;
 
   if (!s.enableOutdated) notes.push('Update checks are disabled (pkgGuard.enableOutdated), so no upgrades were collected.');
 
   for (const e of s.enableOutdated ? r.entries : []) {
-    if (s.ignoredPackages.includes(e.name)) continue;
+    if (ignoredPackages.has(e.name)) continue;
     const installed = r.installed.get(e.name);
     const info = r.info.get(e.name);
-    if (!installed || !info) {
-      unchecked.push({ name: e.name, reason: installed ? 'registry lookup failed' : 'not installed' });
+    // a Floor version is a guess from the range, not an installed copy: no upgrades or deprecations are claimed for it
+    const floor = r.installedFrom?.get(e.name) === 'floor';
+    if (!installed || !info || floor) {
+      unchecked.push({ name: e.name, reason: !installed || floor ? 'not installed' : 'registry lookup failed' });
       continue;
     }
     const dep = info.deprecated[installed];
@@ -348,20 +359,21 @@ export function buildUpgradeReport(r: ScanResult, findings: Finding[], s: Settin
 }
 
 /** Every upgrade the report could show, before patch rows are folded into minor rows (which ones survive depends on the check). */
-function candidates(r: ScanResult, s: Settings): { name: string; kind: BumpKind; target: string }[] {
+function candidates(r: ScanResult, s: Settings, now?: Date): { name: string; kind: BumpKind; target: string }[] {
   if (!s.enableOutdated) return [];
+  const ignoredPackages = activeSuppressions(s, now).packages;
   return r.entries.flatMap((e) => {
     const installed = r.installed.get(e.name);
     const info = r.info.get(e.name);
-    if (s.ignoredPackages.includes(e.name) || !installed || !info) return [];
+    if (ignoredPackages.has(e.name) || !installed || !info) return [];
     const targets = bumpTargets(installed, info.versions);
     return (['patch', 'minor', 'major'] as BumpKind[]).flatMap((kind) => (targets[kind] ? [{ name: e.name, kind, target: targets[kind]! }] : []));
   });
 }
 
 /** Run the peer / engines compatibility check for each candidate upgrade (network + node_modules); failures just leave that row unchecked. */
-export async function collectCompat(text: string, pkgFile: string, r: ScanResult, s: Settings): Promise<CompatMap> {
-  const jobs = candidates(r, s);
+export async function collectCompat(text: string, pkgFile: string, r: ScanResult, s: Settings, now?: Date): Promise<CompatMap> {
+  const jobs = candidates(r, s, now);
   const out: CompatMap = new Map();
   let i = 0;
   await Promise.all(
@@ -382,15 +394,15 @@ export async function collectCompat(text: string, pkgFile: string, r: ScanResult
 }
 
 /** Scan result -> report with compatibility verified, plus its Markdown. */
-export async function generateUpgradeReport(text: string, pkgFile: string, r: ScanResult, findings: Finding[], s: Settings) {
+export async function generateUpgradeReport(text: string, pkgFile: string, r: ScanResult, findings: Finding[], s: Settings, now?: Date) {
   let title = path.basename(path.dirname(pkgFile));
   try {
-    title = JSON.parse(text).name ?? title;
+    title = JSON.parse(stripBom(text)).name ?? title;
   } catch {
     /* keep folder name */
   }
-  const [compat, overrides] = await Promise.all([collectCompat(text, pkgFile, r, s), auditOverrides(text, pkgFile, r, s).catch(() => undefined)]);
-  const report = buildUpgradeReport(r, findings, s, title, compat, overrides);
+  const [compat, overrides] = await Promise.all([collectCompat(text, pkgFile, r, s, now), auditOverrides(text, pkgFile, r, s).catch(() => undefined)]);
+  const report = buildUpgradeReport(r, findings, s, title, compat, overrides, now);
   return { report, markdown: formatUpgradeReport(report) };
 }
 
@@ -466,6 +478,7 @@ function overrideDetails(o: OverrideRow): string {
 function overridesSection(a: OverrideAudit): string[] {
   const L = ['', '## 🧷 Overrides', '', `Each entry in \`${a.section}\`, compared with what the packages requesting it would get without it.`, '', '| Entry | Value | Verdict | Details |', '| --- | --- | --- | --- |'];
   for (const o of a.rows) L.push(`| ${cell(o.key)} | ${cell(o.value)} | ${VERDICT[o.verdict]} | ${cell(overrideDetails(o))} |`);
+  if (a.notes?.length) L.push('', ...a.notes.map((n) => `- ${n}`));
   if (a.lockfile === 'yarn-classic') L.push('', 'With yarn v1, removing a resolution leaves the old version locked until its lockfile entries are re-resolved: delete those entries from yarn.lock, then run `yarn install`.');
   return L;
 }
@@ -492,7 +505,7 @@ export function formatUpgradeReport(r: UpgradeReport): string {
       const fix = [...(v.fixes.length ? v.fixes : [`none: ${v.noFix}`]), ...(v.hint ? [`yarn: ${v.hint}`] : [])].join('; ');
       // a direct copy can also be pulled in by other direct dependencies
       const by = v.direct ? ['direct', ...v.parents.filter((p) => p !== v.name)] : v.parents;
-      L.push(`| ${cell(`${v.name}@${v.version}`)} | ${v.severity} | ${cell(v.advisories.join(', '))} | ${cell(by.join(', '))} | ${v.fixedIn ?? '–'} | ${cell(fix)} |`);
+      L.push(`| ${cell(`${v.name}@${v.version}${v.floor ? ' (range floor)' : ''}`)} | ${v.severity} | ${cell(v.advisories.join(', '))} | ${cell(by.join(', '))} | ${v.fixedIn ?? '–'} | ${cell(fix)} |`);
     }
   }
 

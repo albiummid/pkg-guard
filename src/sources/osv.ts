@@ -5,7 +5,8 @@ const OSV = 'https://api.osv.dev/v1';
 const TTL = 6 * 60 * 60 * 1000;
 const MAX_PAGES = 50;
 const idCache = new Map<string, { t: number; ids: string[] }>();
-const detailCache = new Map<string, any>();
+/** Advisory details by id, with the time they were fetched: they expire like the ids do, so a changed advisory is picked up. */
+const detailCache = new Map<string, { at: number; value: any }>();
 /** Requests in flight, so concurrent scans (a monorepo refresh) ask OSV once. */
 const idInflight = new Map<string, Promise<void>>();
 const detailInflight = new Map<string, Promise<void>>();
@@ -77,36 +78,57 @@ export function severityOf(d: any): Severity {
 const eventVersion = (ev: any): string | undefined => ev.introduced ?? ev.fixed ?? ev.last_affected;
 
 /**
+ * PyPI (ECOSYSTEM) pre-releases such as "6.0a1" or "1.9rc2" do not parse as semver, and an unparseable string compares equal to
+ * everything, so an "introduced": "6.0a1" event opened its range for every version. Rewrite them into semver pre-release form
+ * ("6.0-a.1") so they order before the release. Seen in PYSEC-2026-4035 (django), where 5.2.17 was reported as affected.
+ */
+const ordered = (v: string): string => v.replace(/^(\d+(?:\.\d+)*)(a|b|rc)(\d+)$/i, '$1-$2.$3');
+const cmp = (a: string, b: string): number => compare(ordered(a), ordered(b));
+
+/**
  * Where `version` of `name` falls in the SEMVER / ECOSYSTEM ranges of an OSV `affected` list (the explicit `versions` lists are not
- * looked at). `inRange` when a range covers it; `fixed` is the event that closes the interval it is in, when that is a "fixed"
- * (none when the interval is open or closed by "last_affected").
+ * looked at). `inRange` when a range covers it; `fixed` is the version that closes every interval of the same `affected` entry
+ * that covers it (none when one of them is open or closed by "last_affected").
+ *
+ * The ranges of one entry are alternatives that add up: the version is affected while any of them covers it, so a "fixed" in one
+ * range cannot clear a version another range still covers open-ended. An `affected` entry therefore gives a fix only when every
+ * range covering the version closes it. The next entry may still supply one: separate entries describe separate packages or
+ * ecosystems.
  */
 function rangeMatch(affected: any[] | undefined, name: string, version: string): { inRange: boolean; fixed?: string } {
   let inRange = false;
+  let fixed: string | undefined;
   for (const a of affected ?? []) {
     if (a.package?.name !== name) continue;
+    let covered = false;
+    let open = false;
+    let entryFixed: string | undefined;
     for (const r of a.ranges ?? []) {
       if (r.type !== 'SEMVER' && r.type !== 'ECOSYSTEM') continue;
       // the evaluation in the OSV schema: walk the events in version order, opening at "introduced", closing at "fixed" or after "last_affected"
-      const events = (r.events ?? []).filter((ev: any) => eventVersion(ev) !== undefined).sort((x: any, y: any) => compare(eventVersion(x)!, eventVersion(y)!));
+      const events = (r.events ?? []).filter((ev: any) => eventVersion(ev) !== undefined).sort((x: any, y: any) => cmp(eventVersion(x)!, eventVersion(y)!));
       let hit = false;
       for (const ev of events) {
         if (ev.introduced !== undefined) {
-          if (ev.introduced === '0' || compare(version, ev.introduced) >= 0) hit = true;
+          if (ev.introduced === '0' || cmp(version, ev.introduced) >= 0) hit = true;
         } else if (ev.fixed !== undefined) {
-          if (compare(version, ev.fixed) >= 0) hit = false;
-        } else if (compare(version, ev.last_affected) > 0) {
+          if (cmp(version, ev.fixed) >= 0) hit = false;
+        } else if (cmp(version, ev.last_affected) > 0) {
           hit = false;
         }
       }
       if (!hit) continue;
-      inRange = true;
+      covered = true;
       // the first closing event after the version's introducing one
-      const close = events.find((ev: any) => ev.introduced === undefined && (ev.fixed !== undefined ? compare(version, ev.fixed) < 0 : compare(version, ev.last_affected) <= 0));
-      if (close?.fixed !== undefined) return { inRange, fixed: close.fixed };
+      const close = events.find((ev: any) => ev.introduced === undefined && (ev.fixed !== undefined ? cmp(version, ev.fixed) < 0 : cmp(version, ev.last_affected) <= 0));
+      if (close?.fixed === undefined) open = true;
+      else if (!entryFixed || cmp(close.fixed, entryFixed) > 0) entryFixed = close.fixed;
     }
+    if (!covered) continue;
+    inRange = true;
+    if (!open && entryFixed !== undefined && fixed === undefined) fixed = entryFixed;
   }
-  return { inRange };
+  return { inRange, fixed };
 }
 
 /** The "fixed" version closing the affected range that contains `version`; undefined when that range has none (open, or "last_affected"). */
@@ -180,6 +202,12 @@ async function fetchIds(chunk: Pkg[]): Promise<void> {
   }
 }
 
+/** The cached details of an advisory, or undefined when they are missing or older than the TTL. */
+function freshDetail(id: string): any {
+  const c = detailCache.get(id);
+  return c && Date.now() - c.at <= TTL ? c.value : undefined;
+}
+
 /** Fetches one advisory. A failure is not cached, so the next scan tries again instead of keeping an advisory without severity or fix. */
 function fetchDetail(id: string): Promise<void> {
   const running = detailInflight.get(id);
@@ -187,7 +215,7 @@ function fetchDetail(id: string): Promise<void> {
   const p = (async () => {
     try {
       const r = await fetch(`${OSV}/vulns/${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(20000) });
-      if (r.ok) detailCache.set(id, await r.json());
+      if (r.ok) detailCache.set(id, { at: Date.now(), value: await r.json() });
     } catch {
       /* left uncached on purpose */
     }
@@ -201,7 +229,7 @@ function fetchDetail(id: string): Promise<void> {
  * The Vulnerability of Advisory `d` across the allowed versions it affects, or undefined when it affects none. Its fixed version
  * clears all of them: the highest fix of the ranges they fall in, known only when every such range has one and it is above each
  * affected version. A version named only in the explicit `versions` list has no fix of its own, so it does not erase one.
- * Without details (`d` is only `{ id }`) the affected versions cannot be named: the Advisory is reported anyway, with an empty
+ * A record with no `affected` list cannot be matched against the allowed versions, so it is reported with an empty
  * `affectedAllowed`, no fixed version, and the severity its id alone gives (unknown, or critical for malware).
  */
 function allowedVuln(d: any, p: Pkg): Vuln | undefined {
@@ -222,10 +250,13 @@ function allowedVuln(d: any, p: Pkg): Vuln | undefined {
 
 /**
  * Throws when OSV is unreachable so the caller can fall back to an audit CLI. Keys are "name@version". A package with `allowed`
- * costs the same one query as any other, plus the details of each of its Advisories (cached). An Advisory whose details could
- * not be fetched is still reported, by its id alone; the failure is not cached, so a later scan fetches them again.
+ * costs the same one query as any other, plus the details of each of its Advisories (cached for the TTL). When the details of an
+ * Advisory cannot be fetched, it is dropped from the range matching of the `allowed` versions, since its affected versions are
+ * unknown; an exact-version match is still reported by its id, because OSV matched that version itself, and so is a malware
+ * record (`MAL-`), which is critical by its id alone. The failure is not
+ * cached, so a later scan fetches the details again. `stats.unloaded`, when given, is set to the number of such Advisories.
  */
-export async function osvQuery(pkgs: Pkg[]): Promise<Map<string, Vuln[]>> {
+export async function osvQuery(pkgs: Pkg[], stats?: { unloaded: number }): Promise<Map<string, Vuln[]>> {
   const unique = [...new Map(pkgs.filter((p) => p.version).map((p) => [keyOf(p), p])).values()];
   const queries = [...new Map(unique.map((p) => [queryOf(p), p])).values()];
   const now = Date.now();
@@ -252,18 +283,24 @@ export async function osvQuery(pkgs: Pkg[]): Promise<Map<string, Vuln[]>> {
 
   const ids = new Set<string>();
   for (const p of queries) idCache.get(queryOf(p))?.ids.forEach((x) => ids.add(x));
-  await pool([...ids].filter((x) => !detailCache.has(x)), 8, fetchDetail);
+  await pool([...ids].filter((x) => !freshDetail(x)), 8, fetchDetail);
 
+  const unloaded = new Set<string>();
   const out = new Map<string, Vuln[]>();
   for (const p of unique) {
     const list: Vuln[] = [];
     for (const id of idCache.get(queryOf(p))?.ids ?? []) {
-      const d = detailCache.get(id) ?? { id };
+      const fetched = freshDetail(id);
+      if (!fetched) unloaded.add(id);
+      // a malware record is critical by its id alone, so it is kept even without details
+      if (!fetched && p.allowed && !id.startsWith('MAL-')) continue;
+      const d = fetched ?? { id };
       if (d.withdrawn) continue;
       const v = p.allowed ? allowedVuln(d, p) : toVuln(d, p.name, p.version);
       if (v) list.push(v);
     }
     if (list.length) out.set(keyOf(p), list);
   }
+  if (stats) stats.unloaded = unloaded.size;
   return out;
 }

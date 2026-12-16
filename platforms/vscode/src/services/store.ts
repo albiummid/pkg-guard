@@ -2,9 +2,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { buildFindings } from '@core/analysis/findings';
-import { Finding, ScanResult, Settings } from '@core/types';
+import { Finding, ScanResult, Settings, Suppression } from '@core/types';
 import { scan } from '@core/analysis/scan';
-import { NpmrcScope } from '@core/sources/npmrc';
+import { NpmrcScope, npmrcScopeFor } from '@core/sources/npmrc';
 import { createScanLedger, pruneMissing } from '@core/analysis/scanLedger';
 
 export interface State {
@@ -53,12 +53,13 @@ export function settings(trusted = vscode.workspace.isTrusted): Settings {
     trusted, // a project .npmrc is only read in a trusted workspace
     ignoredAdvisories: c.get('ignoredAdvisories', []),
     ignoredPackages: c.get('ignoredPackages', []),
+    suppressions: c.get<Suppression[]>('suppressions', []),
   };
 }
 
 /** Where a registry lookup for a manifest reads .npmrc from; the project's own file only counts in a trusted workspace. */
 export function npmrcScope(uri: vscode.Uri): NpmrcScope {
-  return { dir: path.dirname(uri.fsPath), trusted: vscode.workspace.isTrusted };
+  return npmrcScopeFor(path.dirname(uri.fsPath), vscode.workspace.isTrusted);
 }
 
 /** Text of a package.json: the editor buffer when it is open (may be unsaved), else the file on disk. */

@@ -69,14 +69,29 @@ class ScanCoordinator(
         }
     }
 
-    /** Forgets the results of manifests that are no longer in [paths] (a package.json deleted or moved). True when something was dropped. */
+    /**
+     * Forgets manifests that are no longer in [paths] (deleted or moved): their stored result and any scan still running for them.
+     * A running scan may be the first one for its path, with no stored result yet, so every known path is checked, not only the
+     * stored ones. True when a stored result was dropped.
+     */
     fun retainOnly(paths: Collection<String>): Boolean {
         val keep = paths.toSet()
         var dropped = false
-        for (path in states.keys.toList()) {
+        for (path in (states.keys + slots.keys).toSet()) {
             if (path in keep) continue
-            slots.remove(path)
-            if (states.remove(path) != null) dropped = true
+            // The slot stays: a scan still running holds it, and its commit must see the new floor. Removing the slot would let that
+            // scan write to `states` through the old slot after the path was forgotten.
+            val slot = slots[path]
+            if (slot != null) {
+                synchronized(slot) {
+                    slot.committed = seqs.incrementAndGet() // every scan started before this point may no longer commit
+                    slot.text = null
+                    slot.inflight = null // a new scan of the same text must not join the forgotten one
+                    if (states.remove(path) != null) dropped = true
+                }
+            } else if (states.remove(path) != null) {
+                dropped = true
+            }
         }
         return dropped
     }

@@ -1,6 +1,7 @@
 import type { DepEntry, PackageManager } from './manifest';
 import type { RegistryInfo } from './registry';
-import type { Hit, Graph } from './vulnerability';
+import type { Suppression } from './suppression';
+import type { DuplicateGroup, Hit, Graph } from './vulnerability';
 
 export interface Settings {
   enableVulnerabilities: boolean;
@@ -16,6 +17,8 @@ export interface Settings {
   trusted?: boolean;
   ignoredAdvisories: string[];
   ignoredPackages: string[];
+  /** Suppressions with a reason and optional expiry, added from the Findings. The legacy lists above never expire. */
+  suppressions?: Suppression[];
 }
 
 export interface ScanResult {
@@ -30,6 +33,8 @@ export interface ScanResult {
   hits: Hit[];
   /** every version of each package found in the lockfile graph, to tell whether a Pin would hit several copies */
   copies?: Map<string, string[]>;
+  /** Packages the lockfile installs more than once (see duplicateGroups). Absent when no lockfile graph was read. */
+  duplicates?: DuplicateGroup[];
   /** Names declared as dependencies by the workspace root manifest a Pin is written to, when that is not the scanned manifest. */
   rootDeclared?: Set<string>;
   info: Map<string, RegistryInfo>;

@@ -2,16 +2,20 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { checkCompat, findCompanion } from './compat';
-import { addToSection, locateDeps } from '../manifest/packageJson';
+import { addToSection, locateDeps, stripBom } from '../manifest/packageJson';
 import { detectPm } from '../manifest/packageManager';
-import { fetchInfo } from '../sources/registry';
+import { fetchInfo, stableCeiling } from '../sources/registry';
+import { npmrcScopeFor } from '../sources/npmrc';
 import { satisfies } from '../versions/satisfies';
 import { readInstalledPkg } from './scan';
 import { baseVersion, gt, isStable, prefixOf } from '../versions/semver';
 import { CompatContext, CompatReport, DepEntry, Dependent, Fix, FixEffect, PinRequest, RangeUpdate, RegistryInfo, TextEdit } from '../types';
 
+/** The newest stable version to suggest: the `latest` dist-tag when it is stable, otherwise the newest stable version listed. */
 export function latestStable(info: RegistryInfo): string | undefined {
-  let best = info.latest && isStable(info.latest) ? info.latest : undefined;
+  const ceiling = stableCeiling(info);
+  if (ceiling) return ceiling;
+  let best: string | undefined;
   for (const v of info.versions) if (isStable(v) && (!best || gt(v, best))) best = v;
   return best;
 }
@@ -39,14 +43,28 @@ export function replaceAll(text: string, newText: string): TextEdit {
 /**
  * The manifest a Pin must be written to. yarn `resolutions`, npm `overrides` and pnpm `pnpm.overrides` only take effect in the
  * workspace root's package.json, so a Pin found while scanning a workspace member goes there. Undefined = the scanned manifest.
+ * `text` is the scanned manifest: its `packageManager` field decides the package manager the same way the scan does, so the Pin
+ * goes where the scan's override section applies. detectPm only reports a root that covers the member (see coversFolder).
  */
-export function pinTarget(pkgFile: string | undefined): string | undefined {
+export function pinTarget(pkgFile: string | undefined, text?: string): string | undefined {
   if (!pkgFile) return undefined;
-  const root = detectPm(path.dirname(pkgFile)).root;
+  let pkg: any;
+  try {
+    pkg = text === undefined ? undefined : JSON.parse(stripBom(text));
+  } catch {
+    /* keep going without the packageManager field */
+  }
+  const root = detectPm(path.dirname(pkgFile), pkg).root;
   if (!root) return undefined;
   const manifest = path.join(root, 'package.json');
   return path.resolve(manifest) !== path.resolve(pkgFile) && fs.existsSync(manifest) ? manifest : undefined;
 }
+
+/**
+ * The text an editor holds for a file: without its BOM. Edits are computed on this text and their newText never has a BOM, because
+ * an editor document does not contain one and would insert it as a stray character. The editor writes the BOM back on save.
+ */
+export const documentText = (text: string): string => stripBom(text);
 
 /** What applying a finding's fix means: text edits for package.json, or an ignore-list entry for the host's settings. */
 export function fixEffect(text: string, entry: DepEntry, fx: Fix, pkgFile?: string): FixEffect {
@@ -54,8 +72,8 @@ export function fixEffect(text: string, entry: DepEntry, fx: Fix, pkgFile?: stri
     case 'setVersion':
       return { type: 'edit', edits: [{ startLine: entry.line, startChar: entry.versionStart, endLine: entry.line, endChar: entry.versionEnd, newText: fx.range }] };
     case 'addOverride': {
-      const file = pinTarget(pkgFile);
-      const source = file ? fs.readFileSync(file, 'utf8') : text;
+      const file = pinTarget(pkgFile, text);
+      const source = documentText(file ? fs.readFileSync(file, 'utf8') : text);
       const edits = [replaceAll(source, addToSection(source, fx.section, fx.name, fx.range))];
       return file ? { type: 'edit', edits, file } : { type: 'edit', edits };
     }
@@ -70,8 +88,8 @@ export function fixEffect(text: string, entry: DepEntry, fx: Fix, pkgFile?: stri
 
 /** Writes several Pins at once: one whole-document edit of the manifest the Pins belong to (`file` when that is not the scanned one). */
 export function pinsEffect(text: string, pins: PinRequest[], pkgFile?: string): FixEffect {
-  const file = pinTarget(pkgFile);
-  const source = file ? fs.readFileSync(file, 'utf8') : text;
+  const file = pinTarget(pkgFile, text);
+  const source = documentText(file ? fs.readFileSync(file, 'utf8') : text);
   const out = pins.reduce((t, p) => addToSection(t, p.section, p.name, p.range), source);
   const edits = [replaceAll(source, out)];
   return file ? { type: 'edit', edits, file } : { type: 'edit', edits };
@@ -88,7 +106,7 @@ function scannedManifest(c: CompatContext, name: string) {
 export async function compatFor(c: CompatContext): Promise<CompatReport> {
   const dir = path.dirname(c.pkgFile);
   const installed = c.installed?.get(c.name);
-  const pkg = JSON.parse(c.text);
+  const pkg = JSON.parse(stripBom(c.text));
   const installedOf = (d: string): string | undefined => c.installed?.get(d) ?? readInstalledPkg(dir, d)?.version;
 
   // installed packages that peer on this one: read their manifests from node_modules, ask the registry only for the ones that would break
@@ -100,7 +118,7 @@ export async function compatFor(c: CompatContext): Promise<CompatReport> {
     if (!m || range === undefined) continue;
     const dep: Dependent = { name: e.name, version: m.version, peerRange: range, optional: !!m.peerDependenciesMeta?.[c.name]?.optional };
     if (!satisfies(c.target, range)) {
-      const depInfo = c.infos?.get(e.name) ?? (await fetchInfo(e.name, c.registry, { dir: path.dirname(c.pkgFile), trusted: c.trusted }));
+      const depInfo = c.infos?.get(e.name) ?? (await fetchInfo(e.name, c.registry, npmrcScopeFor(path.dirname(c.pkgFile), !!c.trusted)));
       if (depInfo) dep.fixedBy = findCompanion(depInfo.versions, depInfo.manifests, c.name, c.target, m.version);
     }
     dependents.push(dep);

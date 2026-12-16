@@ -25,7 +25,7 @@ beforeEach(() => { fixture.git('reset', '--hard', baseHead); });
 const writeChangelog = (content: string) => fixture.write('CHANGELOG.md', content);
 
 test('loading the CLI as a module runs no command and exports its functions', () => {
-  for (const name of ['bumpVersion', 'changelogProblems', 'editVersionFiles', 'formatReleaseNotes', 'isCandidate', 'manageChangelog', 'notesToHtml', 'parseChangelog', 'releaseNotesBody', 'readVersionConfig', 'renderChangelog']) {
+  for (const name of ['bumpVersion', 'changelogProblems', 'editVersionFiles', 'formatReleaseNotes', 'isCandidate', 'lastReleaseTag', 'manageChangelog', 'nextBuildVersion', 'notesToHtml', 'parseChangelog', 'releaseNotesBody', 'readVersionConfig', 'renderChangelog']) {
     assert.equal(typeof cli[name], 'function', name);
   }
 });
@@ -152,4 +152,30 @@ test('release notes: notesToHtml renders headings, bullets, code, bold and links
     cli.notesToHtml('### Added\n\n- **Bold** `code` <b>\n- [site](https://example.com)\n\ntext'),
     '<h3>Added</h3>\n<ul>\n<li><b>Bold</b> <code>code</code> &lt;b&gt;</li>\n<li><a href="https://example.com">site</a></li>\n</ul>\n<p>text</p>',
   );
+});
+
+test('nextBuildVersion: the patch after the last release plus the run number', () => {
+  assert.equal(cli.nextBuildVersion('v0.1.3', 57), '0.1.4-next.57');
+  assert.equal(cli.nextBuildVersion('v0.9.9', '1'), '0.9.10-next.1');
+  assert.equal(cli.nextBuildVersion(undefined, 57), '0.0.1-next.57');
+  assert.throws(() => cli.nextBuildVersion('v0.1.3', 'abc'), /whole number/);
+  assert.throws(() => cli.nextBuildVersion('0.1.3', 1), /Not a release tag/);
+});
+
+test('lastReleaseTag: candidate tags are ignored when finding the last release', () => {
+  const tags = ['v0.1.3', 'v0.2.0-rc.1', 'v0.1.10'];
+  const remove = (tag: string) => { try { fixture.git('tag', '-d', tag); } catch { /* not there */ } };
+  tags.forEach(remove);
+  try {
+    for (const tag of tags) fixture.git('tag', tag, baseHead);
+    assert.equal(cli.lastReleaseTag(), 'v0.1.10');
+    assert.equal(cli.nextBuildVersion(cli.lastReleaseTag(), 57), '0.1.11-next.57');
+    remove('v0.1.10');
+    assert.equal(cli.lastReleaseTag(), 'v0.1.3');
+    remove('v0.1.3');
+    assert.equal(cli.lastReleaseTag(), undefined);
+    assert.equal(cli.nextBuildVersion(cli.lastReleaseTag(), 57), '0.0.1-next.57');
+  } finally {
+    tags.forEach(remove);
+  }
 });
