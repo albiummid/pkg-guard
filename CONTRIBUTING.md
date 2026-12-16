@@ -11,6 +11,7 @@ Search [existing issues](https://github.com/albiummid/pkg-guard/issues) first, t
 - OS, Node.js version, and package manager (npm / yarn / pnpm / bun).
 - Steps to reproduce, what you expected, and what happened. A minimal `package.json` (and the lockfile type) that reproduces it helps most.
 - Logs: VS Code → *Output → Pkg Guard*; JetBrains → *Help → Show Log*.
+- If you tried a release candidate or the `next` build, name that build (its version is in the file name) as [docs/tester-guide.md](docs/tester-guide.md) explains.
 
 **Feature request** — describe the problem first, then the behaviour you want. Say whether it applies to one IDE or all.
 
