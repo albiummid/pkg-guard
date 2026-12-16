@@ -7,8 +7,10 @@ import { compare } from '@core/versions/semver';
 import { locateDeps, stripBom } from '@core/manifest/packageJson';
 import { locateKeys } from '@core/manifest/edit';
 import { baseVersion } from '@core/versions/semver';
+import { formatUsageHover } from '@core/imports/usage';
 import { failures, findProjects, onDidChange, readText, scanUri, states } from '../services/store';
 import { listSuppressions } from '../services/suppressions';
+import { onDidChangeUsage, usageOf } from '../services/usage';
 
 export interface ProjectNode { kind: 'project'; uri: vscode.Uri; name: string; duplicate: boolean; solo: boolean }
 export interface GroupNode { kind: 'group'; id: 'scripts' | 'attention' | 'deps' | 'actions'; uri: vscode.Uri; label: string; section?: Section; count: number; description?: string }
@@ -51,15 +53,18 @@ export class PackagesTree implements vscode.TreeDataProvider<Node>, vscode.Dispo
   readonly onDidChangeTreeData = this.emitter.event;
   private timer: NodeJS.Timeout | undefined;
   private readonly subscription: vscode.Disposable;
+  private readonly usageSubscription: vscode.Disposable;
 
   constructor() {
     // scans finish asynchronously; coalesce the resulting change events
     this.subscription = onDidChange.event(() => this.refresh());
+    this.usageSubscription = onDidChangeUsage.event(() => this.refresh());
   }
 
   dispose(): void {
     clearTimeout(this.timer);
     this.subscription.dispose();
+    this.usageSubscription.dispose();
     this.emitter.dispose();
   }
 
@@ -253,8 +258,10 @@ export class PackagesTree implements vscode.TreeDataProvider<Node>, vscode.Dispo
     const it = new vscode.TreeItem(n.name, has.length ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
     it.id = `${n.uri.toString()}|${n.section}|${n.name}`;
     const shown = installed && installed !== baseVersion(n.range) ? `${n.range} (${installed})` : n.range;
+    const usage = usageOf(n.uri, n.name);
+    const meta = [shown, usage?.tag].filter(Boolean).join(' · ');
     const hints = mine.map((f) => f.inline).join('  ');
-    it.description = hints ? `${shown}   ${hints}` : shown;
+    it.description = hints ? `${meta}   ${hints}` : meta;
     const lvl = level(mine);
     // a row whose vulnerabilities all have no fix gets a slashed icon, so it does not read as something one click fixes
     const vulns = mine.filter((f) => f.kind === 'vuln' || f.kind === 'transitive');
@@ -266,7 +273,7 @@ export class PackagesTree implements vscode.TreeDataProvider<Node>, vscode.Dispo
       : lvl === 'warning' ? new vscode.ThemeIcon('warning', new vscode.ThemeColor('problemsWarningIcon.foreground'))
       : lvl === 'info' ? new vscode.ThemeIcon('arrow-circle-up', new vscode.ThemeColor('problemsInfoIcon.foreground'))
       : new vscode.ThemeIcon('package');
-    const md = new vscode.MarkdownString(`**${n.name}** \`${n.range}\`${installed ? ` — installed \`${installed}\`` : ''}\n\n`);
+    const md = new vscode.MarkdownString(`**${n.name}** \`${n.range}\`${installed ? ` — installed \`${installed}\`` : ''}${usage ? ` — ${formatUsageHover(usage)}` : ''}\n\n`);
     for (const f of mine) md.appendText(f.message + '\n\n');
     it.tooltip = md;
     const flags = (mine.some((f) => f.kind === 'vuln' || f.kind === 'transitive') ? '.vuln' : '') + (mine.some((f) => f.kind === 'outdated') ? '.update' : '');

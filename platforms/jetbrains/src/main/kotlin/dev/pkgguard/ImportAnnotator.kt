@@ -9,7 +9,7 @@ import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiFile
 
-private val SOURCE_EXTENSIONS = setOf("js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "vue", "svelte", "astro")
+internal val SOURCE_EXTENSIONS = setOf("js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "vue", "svelte", "astro")
 
 fun isSourceFile(file: VirtualFile): Boolean = file.extension?.lowercase() in SOURCE_EXTENSIONS && !file.path.contains("/node_modules/")
 

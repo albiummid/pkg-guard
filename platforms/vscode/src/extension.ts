@@ -9,10 +9,13 @@ import { install, offerInstall } from './services/install';
 import { clearOsvCache } from '@core/sources/osv';
 import { clearRegistryCache } from '@core/sources/registry';
 import { scan } from '@core/analysis/scan';
+import { locateDeps } from '@core/manifest/packageJson';
+import { formatUsageHover } from '@core/imports/usage';
 import { beginScan, cancelScans, commitScan, findProjects, onDidChange, output, pruneStates, scanUri, settings, State, states } from './services/store';
 import { PackagesTree } from './views/tree';
 import { askSuppression, saveSuppression } from './services/suppressions';
 import { registerImportWarnings } from './views/imports';
+import { onDidChangeUsage, registerUsageTracking, usages } from './services/usage';
 
 const timers = new Map<string, NodeJS.Timeout>();
 /** documents whose scan is running right now */
@@ -107,6 +110,7 @@ const RANK = { error: 3, warning: 2, info: 1 } as const;
 
 function decorate(ed: vscode.TextEditor): void {
   const st = states.get(ed.document.uri.toString());
+  const pkgUsages = usages.get(ed.document.uri.toString());
   const buckets: Record<Finding['level'], vscode.DecorationOptions[]> = { error: [], warning: [], info: [] };
   if (st && st.version === ed.document.version) {
     const byLine = new Map<number, Finding[]>();
@@ -119,6 +123,8 @@ function decorate(ed: vscode.TextEditor): void {
         .join('  ');
       const md = new vscode.MarkdownString(undefined, true);
       md.isTrusted = { enabledCommands: ['pkgGuard.applyFix'] };
+      const usage = pkgUsages?.[fs[0].entry.name];
+      if (usage) md.appendMarkdown(`_Usage:_ ${formatUsageHover(usage)}\n\n`);
       fs.forEach((f) => {
         md.appendText(f.message + '\n');
         for (const fx of f.fixes) {
@@ -285,8 +291,32 @@ export function activate(ctx: vscode.ExtensionContext): TestApi {
   ctx.subscriptions.push({ dispose: () => clearInterval(periodic) });
   armExpiry();
   registerImportWarnings(ctx);
+  registerUsageTracking(ctx);
 
   ctx.subscriptions.push(
+    onDidChangeUsage.event(() => {
+      for (const ed of vscode.window.visibleTextEditors) if (isPackageJson(ed.document)) decorate(ed);
+    }),
+    vscode.languages.registerHoverProvider(
+      { scheme: 'file', pattern: '**/package.json' },
+      {
+        provideHover(doc, pos) {
+          if (!isPackageJson(doc)) return undefined;
+          const st = states.get(doc.uri.toString());
+          const pkgUsages = usages.get(doc.uri.toString());
+          if (!st || !pkgUsages) return undefined;
+          const entries = st.version === doc.version ? st.result.entries : locateDeps(doc.getText());
+          const entry = entries.find((e) => pos.line === e.line && pos.character >= e.nameStart && pos.character <= e.end);
+          if (!entry) return undefined;
+          const usage = pkgUsages[entry.name];
+          if (!usage) return undefined;
+          return new vscode.Hover(
+            new vscode.MarkdownString(`**${escapeMarkdown(entry.name)}** — ${formatUsageHover(usage)}`),
+            new vscode.Range(entry.line, entry.nameStart, entry.line, entry.end),
+          );
+        },
+      },
+    ),
     vscode.commands.registerCommand('pkgGuard.refresh', () => refreshAll(true)),
     vscode.commands.registerCommand('pkgGuard.runFix', async (uri: string, line: number, kind: string, message: string, fx: Fix) => {
       const doc = await vscode.workspace.openTextDocument(vscode.Uri.parse(uri));

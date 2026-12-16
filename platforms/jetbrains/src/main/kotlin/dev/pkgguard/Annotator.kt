@@ -20,28 +20,29 @@ fun severityOf(level: String): HighlightSeverity = when (level) {
     else -> HighlightSeverity.WEAK_WARNING
 }
 
-/** Vulnerability / update / deprecation findings on the dependency lines of package.json. */
-class PackageJsonAnnotator : ExternalAnnotator<PackageJsonAnnotator.Input, ScanResponse>() {
+/** Vulnerability / update / deprecation findings and usage hover tooltips on the dependency lines of package.json. */
+class PackageJsonAnnotator : ExternalAnnotator<PackageJsonAnnotator.Input, PackageJsonAnnotator.Result>() {
     class Input(val file: VirtualFile, val text: String, val project: Project)
+    class Result(val scan: ScanResponse, val usages: Map<String, DepUsage>)
 
     override fun collectInformation(file: PsiFile): Input? {
         val vf = file.virtualFile ?: return null
         return if (isPackageJson(vf)) Input(vf, file.text, file.project) else null
     }
 
-    override fun doAnnotate(input: Input?): ScanResponse? {
+    override fun doAnnotate(input: Input?): Result? {
         input ?: return null
         val service = input.project.service<PkgGuardService>()
         val before = service.states[input.file.path]?.findings
-        val result = service.scanText(input.file, input.text)
-        if (result != null && result.findings != before) service.refreshImportWarnings()
-        return result
+        val scan = service.scanText(input.file, input.text) ?: return null
+        if (scan.findings != before) service.refreshImportWarnings()
+        return Result(scan, service.usages[input.file.path].orEmpty())
     }
 
-    override fun apply(file: PsiFile, result: ScanResponse?, holder: AnnotationHolder) {
+    override fun apply(file: PsiFile, result: Result?, holder: AnnotationHolder) {
         result ?: return
         val doc = file.viewProvider.document ?: return
-        for (f in result.findings) {
+        for (f in result.scan.findings) {
             if (f.entry.line >= doc.lineCount) continue
             val lineStart = doc.getLineStartOffset(f.entry.line)
             val end = lineStart + f.entry.end
@@ -54,6 +55,17 @@ class PackageJsonAnnotator : ExternalAnnotator<PackageJsonAnnotator.Input, ScanR
                 advisoryLink(f.url)?.let { b = b.withFix(OpenAdvisoryIntention(f.code, it)) }
             }
             b.create()
+        }
+        for (entry in result.scan.entries) {
+            val usage = result.usages[entry.name] ?: continue
+            if (entry.line >= doc.lineCount) continue
+            val lineStart = doc.getLineStartOffset(entry.line)
+            val end = lineStart + entry.end
+            if (end > doc.textLength) continue
+            holder.newSilentAnnotation(HighlightSeverity.INFORMATION)
+                .range(TextRange(lineStart + entry.nameStart, end))
+                .tooltip("${entry.name} — ${formatUsageHover(usage)}")
+                .create()
         }
     }
 }

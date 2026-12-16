@@ -65,3 +65,9 @@ export interface RemoveDependencyParams {
   /** The section the user removed it from. Optional: without it the package is removed from every dependency section. */
   section?: Section;
 }
+
+/** One package.json manifest passed to `importUsage`. */
+export interface UsageManifestInput {
+  pkgFile: string;
+  declared: string[];
+}

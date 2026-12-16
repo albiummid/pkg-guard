@@ -8,6 +8,9 @@ import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.logger
+import com.intellij.openapi.editor.EditorFactory
+import com.intellij.openapi.editor.event.DocumentEvent
+import com.intellij.openapi.editor.event.DocumentListener
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.progress.EmptyProgressIndicator
@@ -15,6 +18,7 @@ import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ProjectFileIndex
+import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiManager
 import com.intellij.psi.search.FilenameIndex
@@ -40,9 +44,25 @@ class PkgGuardService(private val project: Project) : Disposable {
     private val alarm = Alarm(Alarm.ThreadToUse.POOLED_THREAD, this)
     private val periodic = Alarm(Alarm.ThreadToUse.POOLED_THREAD, this)
     private val expiry = Alarm(Alarm.ThreadToUse.POOLED_THREAD, this)
+    private val usageAlarm = Alarm(Alarm.ThreadToUse.POOLED_THREAD, this)
 
     /** Import warnings per JS/TS file path, for the end-of-line text. */
     val importStates = ConcurrentHashMap<String, List<ImportFinding>>()
+
+    /** Import usage counts per package.json path and dependency name. */
+    val usages = ConcurrentHashMap<String, Map<String, DepUsage>>()
+
+    init {
+        EditorFactory.getInstance().eventMulticaster.addDocumentListener(
+            object : DocumentListener {
+                override fun documentChanged(event: DocumentEvent) {
+                    val vf = FileDocumentManager.getInstance().getFile(event.document) ?: return
+                    if (isSourceFile(vf)) scheduleUsageRefresh(500)
+                }
+            },
+            this,
+        )
+    }
 
     /** Drops the import state of the files at [paths] and of everything below them (a deleted or moved folder). */
     fun forgetImportStates(paths: Collection<String>) = dropImportStates(importStates, paths)
@@ -55,7 +75,12 @@ class PkgGuardService(private val project: Project) : Disposable {
 
     private val coordinator = ScanCoordinator(
         scanner = { path, text -> activity.track { sidecar.call<ScanResponse>("scan", mapOf("text" to text, "pkgFile" to path, "settings" to settings.forSidecar(project))) } },
-        onResult = { _, _ -> if (!project.isDisposed) project.messageBus.syncPublisher(PKG_GUARD_TOPIC).changed() },
+        onResult = { _, _ ->
+            if (!project.isDisposed) {
+                project.messageBus.syncPublisher(PKG_GUARD_TOPIC).changed()
+                scheduleUsageRefresh(150)
+            }
+        },
         onError = { e ->
             log.warn("scan failed", e)
             if (!project.isDisposed) notify(project, e.message ?: "Scan failed", NotificationType.ERROR)
@@ -141,7 +166,12 @@ class PkgGuardService(private val project: Project) : Disposable {
 
     /** A deleted or moved package.json must not keep showing counts: forget its results and tell the listeners. */
     private fun dropMissing(files: Collection<VirtualFile>) {
-        if (coordinator.retainOnly(files.map { it.path }) && !project.isDisposed) project.messageBus.syncPublisher(PKG_GUARD_TOPIC).changed()
+        val paths = files.map { it.path }.toSet()
+        usages.keys.retainAll(paths)
+        if (coordinator.retainOnly(paths) && !project.isDisposed) {
+            project.messageBus.syncPublisher(PKG_GUARD_TOPIC).changed()
+            scheduleUsageRefresh(150)
+        }
     }
 
     /** Scans every package.json of the project once in the background (after indexing), so results are ready before anything is opened. */
@@ -187,6 +217,65 @@ class PkgGuardService(private val project: Project) : Disposable {
                 if (isSourceFile(f)) psi.findFile(f)?.let { DaemonRestart.restart(project, it) }
             }
         }, project.disposed)
+    }
+
+    fun scheduleUsageRefresh(delayMs: Long = 300) {
+        if (project.isDisposed) return
+        usageAlarm.cancelAllRequests()
+        usageAlarm.addRequest({ refreshUsage() }, delayMs)
+    }
+
+    fun refreshUsage() {
+        if (project.isDisposed) return
+        try {
+            val snapshot = states.entries.toList()
+            if (snapshot.isEmpty()) {
+                if (usages.isNotEmpty()) {
+                    usages.clear()
+                    if (!project.isDisposed) project.messageBus.syncPublisher(PKG_GUARD_TOPIC).changed()
+                }
+                return
+            }
+            val manifests = snapshot.map { (path, st) ->
+                UsageManifestInput(path, st.entries.map { it.name }.distinct())
+            }
+            val roots = ReadAction.nonBlocking<List<String>> {
+                val content = ProjectRootManager.getInstance(project).contentRoots.map { it.path }
+                if (content.isNotEmpty()) content else listOfNotNull(project.basePath)
+            }.executeSynchronously()
+            val overrides = ReadAction.nonBlocking<Map<String, String>> {
+                val fdm = FileDocumentManager.getInstance()
+                val out = mutableMapOf<String, String>()
+                for (f in FileEditorManager.getInstance(project).openFiles) {
+                    if (!isSourceFile(f) || !fdm.isFileModified(f)) continue
+                    fdm.getDocument(f)?.let { out[f.path] = it.text }
+                }
+                out
+            }.executeSynchronously()
+            val result: Map<String, Map<String, DepUsage>> = sidecar.call(
+                "importUsage",
+                mapOf("roots" to roots, "manifests" to manifests, "overrides" to overrides),
+            )
+            val changed = usages.toMap() != result
+            usages.clear()
+            usages.putAll(result)
+            if (changed && !project.isDisposed) {
+                project.messageBus.syncPublisher(PKG_GUARD_TOPIC).changed()
+                ApplicationManager.getApplication().invokeLater({
+                    if (project.isDisposed) return@invokeLater
+                    val psi = PsiManager.getInstance(project)
+                    for (f in FileEditorManager.getInstance(project).openFiles) {
+                        if (isPackageJson(f)) psi.findFile(f)?.let { DaemonRestart.restart(project, it) }
+                    }
+                }, project.disposed)
+            }
+        } catch (e: ProcessCanceledException) {
+            // the project closed
+        } catch (e: ScannerRestartedException) {
+            // settings changed; refreshAll will run again
+        } catch (e: Exception) {
+            log.warn("usage refresh failed", e)
+        }
     }
 
     override fun dispose() = lifetime.cancel()

@@ -68,6 +68,7 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
         tree.isRootVisible = false
         tree.cellRenderer = Renderer()
         tree.emptyText.text = "" // set by rebuild() once the manifests are known, never while they are being scanned
+        javax.swing.ToolTipManager.sharedInstance().registerComponent(tree)
         setContent(ScrollPaneFactory.createScrollPane(tree))
 
         val refresh = object : DumbAwareAction("Refresh", "Re-scan all package.json files", AllIcons.Actions.Refresh) {
@@ -283,6 +284,7 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
 
     private inner class Renderer : ColoredTreeCellRenderer() {
         override fun customizeCellRenderer(tree: JTree, value: Any?, selected: Boolean, expanded: Boolean, leaf: Boolean, row: Int, hasFocus: Boolean) {
+            toolTipText = null
             when (val n = (value as? DefaultMutableTreeNode)?.userObject) {
                 is ProjectNode -> {
                     icon = AllIcons.Nodes.Module
@@ -305,6 +307,7 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
                 } else append(n.text, SimpleTextAttributes.GRAYED_ATTRIBUTES)
                 is DepNode -> {
                     val st = svc.states[n.file.path]
+                    val usage = svc.usages[n.file.path]?.get(n.entry.name)
                     val findings = st?.findings?.filter { it.entry.name == n.entry.name && it.entry.section == n.entry.section }.orEmpty()
                     val worst = if (findings.any { it.level == "error" }) SimpleTextAttributes.ERROR_ATTRIBUTES else if (findings.any { it.level == "warning" }) SimpleTextAttributes.ERROR_ATTRIBUTES.derive(SimpleTextAttributes.STYLE_PLAIN, com.intellij.ui.JBColor.ORANGE, null, null) else SimpleTextAttributes.REGULAR_ATTRIBUTES
                     icon = when {
@@ -315,6 +318,7 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
                     }
                     append(n.entry.name, worst)
                     st?.installed?.get(n.entry.name)?.let { append("  $it", SimpleTextAttributes.GRAYED_ATTRIBUTES) }
+                    usage?.let { append("  ·  ${it.tag}", SimpleTextAttributes.GRAYED_ATTRIBUTES) }
                     st?.bumps?.get(n.entry.name)?.let { b ->
                         val parts = listOfNotNull(b.patch?.let { "patch $it" }, b.minor?.let { "minor $it" }, b.major?.let { "major $it" })
                         if (parts.isNotEmpty()) append("  → " + parts.joinToString(" · "), SimpleTextAttributes.GRAY_ITALIC_ATTRIBUTES)
@@ -327,6 +331,7 @@ private class PkgGuardPanel(private val project: Project) : SimpleToolWindowPane
                     }
                     if (findings.any { it.kind == "deprecated" }) append("  deprecated", SimpleTextAttributes.GRAYED_ATTRIBUTES)
                     if (findings.any { it.kind == "unsynced" }) append("  out of sync", SimpleTextAttributes.GRAYED_ATTRIBUTES)
+                    toolTipText = formatDepTooltip(n.entry.name, n.entry.range, st?.installed?.get(n.entry.name), usage, findings)
                 }
                 is VersionNode -> {
                     append(n.version)

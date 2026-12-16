@@ -25,9 +25,15 @@ class PkgGuardFileListener : BulkFileListener {
 
     override fun after(events: List<VFileEvent>) {
         val changed = events.filter { it.path.substringAfterLast('/') in WATCHED && !it.path.contains("/node_modules/") }
-        if (changed.isEmpty()) return
+        val sourceChanged = events.filter {
+            !it.path.contains("/node_modules/") &&
+                it.path.substringAfterLast('/').substringAfterLast('.', "").lowercase() in SOURCE_EXTENSIONS
+        }
+        if (changed.isEmpty() && sourceChanged.isEmpty()) return
         for (p in ProjectManager.getInstance().openProjects) {
-            if (!p.isDisposed && changed.any { belongsTo(p, it) }) p.service<PkgGuardService>().scheduleRefresh()
+            if (p.isDisposed) continue
+            if (changed.any { belongsTo(p, it) }) p.service<PkgGuardService>().scheduleRefresh()
+            else if (sourceChanged.any { belongsTo(p, it) }) p.service<PkgGuardService>().scheduleUsageRefresh()
         }
     }
 

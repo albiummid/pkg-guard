@@ -27,3 +27,13 @@ export interface ImportFinding {
   code?: string;
   url?: string;
 }
+
+/** How much and where a declared dependency is imported across source files. */
+export interface DepUsage {
+  /** Number of source files importing this package that resolve to this manifest. */
+  files: number;
+  /** True when at least one file imports it and every importing file is a test or config file. */
+  devOnly: boolean;
+  /** Concise usage tag: "imported in N file(s)", "not imported", or "dev-only". */
+  tag: string;
+}
