@@ -8,6 +8,7 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 
 ### Improved
 
+- The engine is split into an ecosystem-neutral core and an **Ecosystem adapter**, with npm as the only adapter, ready for more ecosystems. Nothing changes for users: the same Findings, Fixes, policy file, Suppressions, Presets and `check` output. Scan responses now carry an `ecosystem` field (`"npm"`), which the JetBrains model reads (see `docs/adr/0005-ecosystem-adapter-seam.md`).
 - A vulnerability with no fixed version is marked **no fix** in VS Code (sidebar, inline text and hover) and in JetBrains (tool window row), so it no longer looks like something one click can fix. Its message gives mitigation hints (replace the package or its parent, pin it to a version the advisory does not affect, or ignore the advisory) in place of an Update or Pin, and it keeps the level its severity gives (see `docs/adr/0001-level-for-unfixed-findings.md`).
 
 ### Added
