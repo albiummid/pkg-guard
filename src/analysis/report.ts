@@ -3,19 +3,16 @@ import * as path from 'path';
 import { compatFor } from './fixes';
 import { reportedHits } from './findings';
 import { activeSuppressions } from './suppressions';
-import { auditOverrides } from './overrides';
-import { bumpTargets } from '../versions/bump';
-import { stripBom } from '../manifest/packageJson';
-import { baseVersion, compare, crossesMajor, major, parse } from '../versions/semver';
-import { isRange, satisfies } from '../versions/satisfies';
-import { Bucket, BumpKind, CompatMap, CompatReport, DeprecatedRow, Finding, Hit, Issue, PackageManager, ReportRow, SEVERITY_RANK, ScanResult, Section, Settings, UncheckedDep, UpgradeReport, VulnRow } from '../types';
+import type { VersionScheme } from '../ecosystems/adapter';
+import { resolveAdapter } from '../ecosystems/registry';
+import { Bucket, BumpKind, CompatMap, CompatReport, DeprecatedRow, Finding, Hit, Issue, ReportRow, SEVERITY_RANK, ScanResult, Settings, UncheckedDep, UpgradeReport, VulnRow } from '../types';
 import { OverrideAudit, OverrideRequest, OverrideRow } from '../types/overrides';
 
 export const compatKey = (name: string, target: string) => `${name}@${target}`;
 
-function bucketOf(installed: string, kind: BumpKind, compat?: CompatReport): Bucket {
+function bucketOf(installed: string, kind: BumpKind, v: VersionScheme, compat?: CompatReport): Bucket {
   if (kind === 'major') return 'major';
-  if (parse(installed)?.major === 0 && kind === 'minor') return 'caution';
+  if (v.major(installed) === 0 && kind === 'minor') return 'caution';
   if (compat?.issues.some((i) => i.level !== 'info')) return 'caution';
   return 'safe';
 }
@@ -32,37 +29,37 @@ interface Need {
  * Whether row `y` resolves `issue` of row `x`: its target meets the peer `x` needs, or it is the dependent whose peer range
  * rejects `x`'s target and its new version accepts that target.
  */
-function resolves(x: ReportRow, issue: Issue, y: ReportRow, r: ScanResult, c: CompatReport): boolean {
+function resolves(x: ReportRow, issue: Issue, y: ReportRow, r: ScanResult, c: CompatReport, v: VersionScheme): boolean {
   if (y.name === x.name) return false;
-  if (issue.peer) return y.name === issue.peer.name && satisfies(y.target, issue.peer.range);
+  if (issue.peer) return y.name === issue.peer.name && v.satisfies(y.target, issue.peer.range);
   if (issue.dependent?.name !== y.name) return false;
   const m = r.info.get(y.name)?.manifests[y.target];
   if (!m) return c.companions.some((k) => k.name === y.name && k.to === y.target);
   const range = m.peerDependencies?.[x.name];
-  return range === undefined || (isRange(range) && satisfies(x.target, range));
+  return range === undefined || (v.isRange(range) && v.satisfies(x.target, range));
 }
 
-function needsOf(rows: ReportRow[], compatOf: Map<ReportRow, CompatReport>, r: ScanResult): Map<ReportRow, Need[]> {
+function needsOf(rows: ReportRow[], compatOf: Map<ReportRow, CompatReport>, r: ScanResult, v: VersionScheme): Map<ReportRow, Need[]> {
   const out = new Map<ReportRow, Need[]>();
   for (const [x, c] of compatOf) {
     out.set(
       x,
-      c.issues.filter((i) => i.level !== 'info' && (i.peer || i.dependent)).map((issue) => ({ issue, partners: rows.filter((y) => resolves(x, issue, y, r, c)) })),
+      c.issues.filter((i) => i.level !== 'info' && (i.peer || i.dependent)).map((issue) => ({ issue, partners: rows.filter((y) => resolves(x, issue, y, r, c, v)) })),
     );
   }
   return out;
 }
 
 /** The partner `x` is upgraded together with: one in the same or a safer (resolved) bucket, safest first, then the lowest target. A major takes any. */
-const partnerOf = (x: ReportRow, partners: ReportRow[]): ReportRow | undefined =>
-  partners.filter((y) => x.kind === 'major' || RANK[y.bucket] <= RANK[x.bucket]).sort((a, b) => RANK[a.bucket] - RANK[b.bucket] || compare(a.target, b.target))[0];
+const partnerOf = (x: ReportRow, partners: ReportRow[], v: VersionScheme): ReportRow | undefined =>
+  partners.filter((y) => x.kind === 'major' || RANK[y.bucket] <= RANK[x.bucket]).sort((a, b) => RANK[a.bucket] - RANK[b.bucket] || v.compare(a.target, b.target))[0];
 
 /**
  * Settles the buckets of the Compatibility-checked rows against the whole report. A non-major row starts safe unless it has a note
  * (0.x minor, `@types/node`) or an issue no other row can resolve; it then moves to caution while any of its issues has no partner in
  * the same or a safer resolved bucket. Buckets only rise, so this ends; a pair lands in the bucket of its riskier member.
  */
-function settleBuckets(compatOf: Map<ReportRow, CompatReport>, needs: Map<ReportRow, Need[]>) {
+function settleBuckets(compatOf: Map<ReportRow, CompatReport>, needs: Map<ReportRow, Need[]>, v: VersionScheme) {
   for (const [x, c] of compatOf) {
     if (x.kind === 'major') continue;
     const blocked = x.notes.length > 0 || c.issues.some((i) => i.level !== 'info' && !i.peer && !i.dependent);
@@ -72,7 +69,7 @@ function settleBuckets(compatOf: Map<ReportRow, CompatReport>, needs: Map<Report
     changed = false;
     for (const [x, list] of needs) {
       if (x.kind === 'major' || x.bucket === 'caution') continue;
-      if (list.some((n) => !partnerOf(x, n.partners))) {
+      if (list.some((n) => !partnerOf(x, n.partners, v))) {
         x.bucket = 'caution';
         changed = true;
       }
@@ -84,7 +81,7 @@ function settleBuckets(compatOf: Map<ReportRow, CompatReport>, needs: Map<Report
  * Notes of the Compatibility-checked rows, once the fold is done: an issue a shown row resolves reads "upgrade together with name@target"
  * (majors just drop it); the others are listed. Already-the-case info is shown on non-major rows.
  */
-function compatNotes(compatOf: Map<ReportRow, CompatReport>, needs: Map<ReportRow, Need[]>, shown: Set<ReportRow>) {
+function compatNotes(compatOf: Map<ReportRow, CompatReport>, needs: Map<ReportRow, Need[]>, shown: Set<ReportRow>, v: VersionScheme) {
   for (const [x, c] of compatOf) {
     const notes = [...x.notes];
     const with_: ReportRow[] = [];
@@ -94,7 +91,7 @@ function compatNotes(compatOf: Map<ReportRow, CompatReport>, needs: Map<ReportRo
         continue;
       }
       const n = needs.get(x)?.find((k) => k.issue === issue);
-      const p = n && partnerOf(x, n.partners.filter((y) => shown.has(y)));
+      const p = n && partnerOf(x, n.partners.filter((y) => shown.has(y)), v);
       if (!p) notes.push(issue.text);
       else if (!with_.includes(p)) {
         with_.push(p);
@@ -106,28 +103,17 @@ function compatNotes(compatOf: Map<ReportRow, CompatReport>, needs: Map<ReportRo
 }
 
 /** Highest version that a vulnerability finding on `name` asks for, if any. */
-function vulnFixVersion(findings: Finding[], name: string): string | undefined {
+function vulnFixVersion(findings: Finding[], name: string, v: VersionScheme): string | undefined {
   let best: string | undefined;
   for (const f of findings) {
     if (f.kind !== 'vuln' || f.entry.name !== name) continue;
     for (const fx of f.fixes) {
       if (fx.type !== 'setVersion') continue;
-      const v = baseVersion(fx.range);
-      if (v && (!best || compare(v, best) > 0)) best = v;
+      const base = v.floorVersion(fx.range);
+      if (base && (!best || v.compare(base, best) > 0)) best = base;
     }
   }
   return best;
-}
-
-/** `@types/node` describing a newer Node than the lowest major `engines.node` allows: a non-major row moves to caution, a major row keeps its bucket. */
-function checkNodeTypes(row: ReportRow, projectNode: string | undefined): void {
-  if (row.name !== '@types/node' || !projectNode) return;
-  const base = baseVersion(projectNode);
-  const n = base ? major(base) : null;
-  const target = major(row.target);
-  if (n === null || target === null || target <= n) return;
-  row.notes.push(`@types/node ${target} describes Node ${target}, but the project's engines.node is ${projectNode}`);
-  if (row.kind !== 'major') row.bucket = 'caution';
 }
 
 /**
@@ -142,17 +128,6 @@ function dedupe(rows: ReportRow[], needs: Map<ReportRow, Need[]>): ReportRow[] {
   return rows.filter((x) => x.kind !== 'patch' || !rows.some((y) => covers(y, x)));
 }
 
-/** Lowest version a range allows, for the simple forms ("^1.2.3", ">=1.2.3 <2", "^1 || ^2"); null when it can't be told. */
-function lowestOf(range: string): string | null {
-  let lo: string | null = null;
-  for (const alt of range.split('||')) {
-    const v = baseVersion(alt.trim().split(/\s+/)[0] ?? '');
-    if (!v) return null;
-    if (!lo || compare(v, lo) < 0) lo = v;
-  }
-  return lo;
-}
-
 interface VulnGroup {
   row: VulnRow;
   hits: Hit[];
@@ -161,7 +136,7 @@ interface VulnGroup {
 }
 
 /** One group per affected package@version, from the hits the Findings report. */
-function vulnGroups(r: ScanResult, s: Settings, now?: Date): Map<string, VulnGroup> {
+function vulnGroups(r: ScanResult, s: Settings, v: VersionScheme, now?: Date): Map<string, VulnGroup> {
   const groups = new Map<string, VulnGroup>();
   for (const h of reportedHits(r, s, now)) {
     const key = `${h.vuln.pkg}@${h.vuln.version}`;
@@ -178,7 +153,7 @@ function vulnGroups(r: ScanResult, s: Settings, now?: Date): Map<string, VulnGro
     if (!x.advisories.includes(h.vuln.id)) x.advisories.push(h.vuln.id);
     if (SEVERITY_RANK[h.vuln.severity] > SEVERITY_RANK[x.severity]) x.severity = h.vuln.severity;
     if (!h.vuln.fixedIn && !g.unfixed.includes(h.vuln.id)) g.unfixed.push(h.vuln.id);
-    if (h.vuln.fixedIn && (!x.fixedIn || compare(h.vuln.fixedIn, x.fixedIn) > 0)) x.fixedIn = h.vuln.fixedIn;
+    if (h.vuln.fixedIn && (!x.fixedIn || v.compare(h.vuln.fixedIn, x.fixedIn) > 0)) x.fixedIn = h.vuln.fixedIn;
   }
   for (const g of groups.values()) {
     g.row.parents.sort();
@@ -195,7 +170,7 @@ function vulnGroups(r: ScanResult, s: Settings, now?: Date): Map<string, VulnGro
  * is a direct child of `name` on every path from `name` to that copy, and the lowest version of the target's own range for it reaches
  * the fixed version. A row with an Advisory that has no fixed version is never claimed.
  */
-function fixedBy(name: string, target: string, r: ScanResult, groups: Map<string, VulnGroup>, directFix: boolean): string[] {
+function fixedBy(name: string, target: string, r: ScanResult, groups: Map<string, VulnGroup>, directFix: boolean, v: VersionScheme): string[] {
   const deps = r.info.get(name)?.manifests[target]?.dependencies;
   const out: string[] = [];
   for (const [key, g] of groups) {
@@ -206,8 +181,8 @@ function fixedBy(name: string, target: string, r: ScanResult, groups: Map<string
       continue;
     }
     const range = mine.every((h) => h.path.length === 2) ? deps?.[g.row.name] : undefined;
-    const lo = range ? lowestOf(range) : null;
-    if (lo && compare(lo, g.row.fixedIn) >= 0) out.push(key);
+    const lo = range ? v.lowestVersion(range) : null;
+    if (lo && v.compare(lo, g.row.fixedIn) >= 0) out.push(key);
   }
   return out;
 }
@@ -215,7 +190,8 @@ function fixedBy(name: string, target: string, r: ScanResult, groups: Map<string
 const fixTitle = (t: string) => t.replace(/ \(fixes .*\)$/, '');
 
 /** Fill in each Vulnerability row's Fixes: the Update or Pin its Findings offer, the upgrades that fix it, or why there is none. */
-function describeFixes(r: ScanResult, findings: Finding[], groups: Map<string, VulnGroup>, rows: ReportRow[]) {
+function describeFixes(r: ScanResult, findings: Finding[], groups: Map<string, VulnGroup>, rows: ReportRow[], v: VersionScheme) {
+  const adapter = resolveAdapter({ ecosystem: r.ecosystem });
   for (const [key, { row: x, hits, unfixed }] of groups) {
     if (unfixed.length) {
       // a Fix would leave these Advisories open, so none is offered
@@ -236,7 +212,7 @@ function describeFixes(r: ScanResult, findings: Finding[], groups: Map<string, V
     for (const row of rows) {
       if (row.name === x.name || !row.fixes.includes(key)) continue;
       const t = best.get(row.name);
-      if (!t || compare(row.target, t) < 0) best.set(row.name, row.target);
+      if (!t || v.compare(row.target, t) < 0) best.set(row.name, row.target);
     }
     for (const [n, t] of best) fixes.add(`Update ${n} to ${t}`);
     x.fixes = [...fixes];
@@ -245,24 +221,23 @@ function describeFixes(r: ScanResult, findings: Finding[], groups: Map<string, V
       continue;
     }
     if (pinned) continue;
-    const others = (r.copies?.get(x.name) ?? []).filter((v) => v !== x.version);
-    const fixedMajor = x.fixedIn ? major(x.fixedIn) : null;
+    const others = (r.copies?.get(x.name) ?? []).filter((c) => c !== x.version);
+    const fixedMajor = x.fixedIn ? v.major(x.fixedIn) : null;
     // a fix only in another major: no Pin, and the parent is the one to upgrade (a yarn scoped resolution would force the same major)
-    const newMajor = crossesMajor(x.version, x.fixedIn);
+    const newMajor = v.crossesMajor(x.version, x.fixedIn);
     const why = !x.fixedIn
       ? 'no fixed version known'
       : newMajor
         ? `fixed only in ${x.fixedIn} (a new major); upgrade the parent ${hits[0].path[0]}`
       : r.entries.some((e) => e.name === x.name) || r.rootDeclared?.has(x.name)
         ? `${x.name} is also a direct dependency; update it there`
-        : others.some((v) => major(v) !== fixedMajor)
-          ? `no Pin: a global one would force copies in several majors (${[x.version, ...others].sort(compare).join(', ')}) onto one`
+        : others.some((c) => v.major(c) !== fixedMajor)
+          ? `no Pin: a global one would force copies in several majors (${[x.version, ...others].sort(v.compare).join(', ')}) onto one`
           : 'no Pin offered';
     if (!x.fixes.length) x.noFix = why;
-    if (r.pm.name === 'yarn' && x.fixedIn && !newMajor) {
-      const requesters = [...new Set(hits.map((h) => h.path[h.path.length - 2]))].sort();
-      x.hint = `scope a resolution to the parent, e.g. ${requesters.map((p) => `"**/${p}/${x.name}": "^${x.fixedIn}"`).join(', ')}`;
-    }
+    // a fix only in another major has no Pin, but a hint may still say how to reach the parent's copy
+    const hint = !newMajor ? adapter.pin?.hint(r, x, hits) : undefined;
+    if (hint) x.hint = hint;
   }
 }
 
@@ -273,7 +248,9 @@ export function buildUpgradeReport(r: ScanResult, findings: Finding[], s: Settin
   const notes: string[] = [];
   const compatOf = new Map<ReportRow, CompatReport>();
   const unchecked: UncheckedDep[] = [];
-  const groups = vulnGroups(r, s, now);
+  const adapter = resolveAdapter({ ecosystem: r.ecosystem });
+  const v = adapter.versions;
+  const groups = vulnGroups(r, s, v, now);
   const ignoredPackages = activeSuppressions(s, now).packages;
 
   if (!s.enableOutdated) notes.push('Update checks are disabled (pkgGuard.enableOutdated), so no upgrades were collected.');
@@ -290,16 +267,16 @@ export function buildUpgradeReport(r: ScanResult, findings: Finding[], s: Settin
     }
     const dep = info.deprecated[installed];
     if (dep) deprecated.push({ name: e.name, installed, message: dep });
-    const fix = vulnFixVersion(findings, e.name);
+    const fix = vulnFixVersion(findings, e.name, v);
     // an Advisory of the installed copy with no fixed version: no Update is claimed to fix that copy
     const ownUnfixed = !!groups.get(`${e.name}@${installed}`)?.unfixed.length;
-    const targets = bumpTargets(installed, info.versions);
+    const targets = v.bumpTargets(installed, info.versions);
     for (const kind of ['patch', 'minor', 'major'] as BumpKind[]) {
       const target = targets[kind];
       if (!target) continue;
       const c = compat?.get(compatKey(e.name, target));
-      const directFix = !!fix && compare(target, fix) >= 0 && !ownUnfixed;
-      const fixes = fixedBy(e.name, target, r, groups, directFix);
+      const directFix = !!fix && v.compare(target, fix) >= 0 && !ownUnfixed;
+      const fixes = fixedBy(e.name, target, r, groups, directFix, v);
       const row: ReportRow = {
         name: e.name,
         section: e.section,
@@ -307,20 +284,20 @@ export function buildUpgradeReport(r: ScanResult, findings: Finding[], s: Settin
         installed,
         target,
         kind,
-        bucket: bucketOf(installed, kind, c),
+        bucket: bucketOf(installed, kind, v, c),
         fixesVuln: directFix || fixes.length > 0,
         fixes,
         checked: !!c,
-        notes: parse(installed)?.major === 0 && kind === 'minor' ? ['0.x minor releases may contain breaking changes'] : [],
+        notes: v.major(installed) === 0 && kind === 'minor' ? ['0.x minor releases may contain breaking changes'] : [],
       };
       rows.push(row);
       if (c) compatOf.set(row, c);
     }
   }
-  // the @types/node note blocks like any other note; patch rows are folded only once the final buckets are known
-  for (const x of rows) checkNodeTypes(x, r.projectNode);
-  const needs = needsOf(rows, compatOf, r);
-  settleBuckets(compatOf, needs);
+  // an ecosystem's own notes (such as typings ahead of the runtime) block like any other note; patch rows are folded only once the final buckets are known
+  for (const x of rows) adapter.report.noteRow(x, r);
+  const needs = needsOf(rows, compatOf, r, v);
+  settleBuckets(compatOf, needs, v);
 
   for (const [reason, why] of [['registry lookup failed', 'the registry lookup failed'], ['not installed', 'it is not installed']] as const) {
     const names = unchecked.filter((u) => u.reason === reason).map((u) => u.name);
@@ -333,9 +310,9 @@ export function buildUpgradeReport(r: ScanResult, findings: Finding[], s: Settin
 
   // the Vulnerability rows name, and the summary counts, only the upgrades that survive the fold
   const kept = dedupe(rows, needs);
-  compatNotes(compatOf, needs, new Set(kept));
-  describeFixes(r, findings, groups, kept);
-  const vulns = [...groups.values()].map((g) => g.row).sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] || a.name.localeCompare(b.name) || compare(a.version, b.version));
+  compatNotes(compatOf, needs, new Set(kept), v);
+  describeFixes(r, findings, groups, kept, v);
+  const vulns = [...groups.values()].map((g) => g.row).sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] || a.name.localeCompare(b.name) || v.compare(a.version, b.version));
   const known = (direct: boolean) => vulns.filter((v) => v.direct === direct).reduce((n, v) => n + v.advisories.length, 0);
   const count = (b: Bucket) => kept.filter((x) => x.bucket === b).length;
   return {
@@ -366,7 +343,7 @@ function candidates(r: ScanResult, s: Settings, now?: Date): { name: string; kin
     const installed = r.installed.get(e.name);
     const info = r.info.get(e.name);
     if (ignoredPackages.has(e.name) || !installed || !info) return [];
-    const targets = bumpTargets(installed, info.versions);
+    const targets = resolveAdapter({ ecosystem: r.ecosystem }).versions.bumpTargets(installed, info.versions);
     return (['patch', 'minor', 'major'] as BumpKind[]).flatMap((kind) => (targets[kind] ? [{ name: e.name, kind, target: targets[kind]! }] : []));
   });
 }
@@ -383,7 +360,7 @@ export async function collectCompat(text: string, pkgFile: string, r: ScanResult
         const info = r.info.get(j.name);
         if (!info) continue;
         try {
-          out.set(compatKey(j.name, j.target), await compatFor({ text, pkgFile, name: j.name, target: j.target, info, registry: s.registry, trusted: s.trusted, installed: r.installed, infos: r.info }));
+          out.set(compatKey(j.name, j.target), await compatFor({ text, pkgFile, name: j.name, target: j.target, info, registry: s.registry, trusted: s.trusted, installed: r.installed, infos: r.info }, r.ecosystem));
         } catch {
           /* leave unchecked */
         }
@@ -395,35 +372,11 @@ export async function collectCompat(text: string, pkgFile: string, r: ScanResult
 
 /** Scan result -> report with compatibility verified, plus its Markdown. */
 export async function generateUpgradeReport(text: string, pkgFile: string, r: ScanResult, findings: Finding[], s: Settings, now?: Date) {
-  let title = path.basename(path.dirname(pkgFile));
-  try {
-    title = JSON.parse(stripBom(text)).name ?? title;
-  } catch {
-    /* keep folder name */
-  }
-  const [compat, overrides] = await Promise.all([collectCompat(text, pkgFile, r, s, now), auditOverrides(text, pkgFile, r, s).catch(() => undefined)]);
+  const adapter = resolveAdapter({ ecosystem: r.ecosystem });
+  const title = adapter.report.projectName(text) ?? path.basename(path.dirname(pkgFile));
+  const [compat, overrides] = await Promise.all([collectCompat(text, pkgFile, r, s, now), adapter.pin?.audit(text, pkgFile, r, s).catch(() => undefined)]);
   const report = buildUpgradeReport(r, findings, s, title, compat, overrides, now);
-  return { report, markdown: formatUpgradeReport(report) };
-}
-
-const ADD: Record<PackageManager['name'], { cmd: string; dev: string; optional: string }> = {
-  npm: { cmd: 'npm install', dev: '-D', optional: '-O' },
-  yarn: { cmd: 'yarn add', dev: '-D', optional: '-O' },
-  pnpm: { cmd: 'pnpm add', dev: '-D', optional: '-O' },
-  bun: { cmd: 'bun add', dev: '-d', optional: '--optional' },
-};
-
-function installCommands(pm: PackageManager['name'], rows: ReportRow[]): string[] {
-  const a = ADD[pm];
-  const lines: string[] = [];
-  for (const [section, flag] of [['dependencies', ''], ['devDependencies', ' ' + a.dev], ['optionalDependencies', ' ' + a.optional]] as [Section, string][]) {
-    // a package can have several rows in one group (patch + minor); install the highest target once
-    const best = new Map<string, string>();
-    for (const x of rows) if (x.section === section && (!best.has(x.name) || compare(x.target, best.get(x.name)!) > 0)) best.set(x.name, x.target);
-    const specs = [...best].map(([n, t]) => `${n}@${t}`);
-    if (specs.length) lines.push(`${a.cmd}${flag} ${specs.join(' ')}`);
-  }
-  return lines;
+  return { report, markdown: formatUpgradeReport(report, r.ecosystem) };
 }
 
 const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\n/g, ' ');
@@ -483,7 +436,7 @@ function overridesSection(a: OverrideAudit): string[] {
   return L;
 }
 
-export function formatUpgradeReport(r: UpgradeReport): string {
+export function formatUpgradeReport(r: UpgradeReport, ecosystem?: string): string {
   const L: string[] = [`# Upgrade report: ${r.title}`, ''];
   const { safe, caution, major, security, deprecated, vulnerabilities } = r.summary;
   if (!r.rows.length && !r.deprecated.length && !r.vulns.length) {
@@ -511,7 +464,7 @@ export function formatUpgradeReport(r: UpgradeReport): string {
 
   const group = (title: string, blurb: string, rows: ReportRow[]) => {
     if (!rows.length) return;
-    L.push('', `## ${title}`, '', blurb, '', ...table(rows), '', '```sh', ...installCommands(r.pm, rows), '```');
+    L.push('', `## ${title}`, '', blurb, '', ...table(rows), '', '```sh', ...resolveAdapter({ ecosystem }).report.installCommands(r.pm, rows), '```');
   };
   group('✅ Safe to upgrade now', 'Patch releases and minor releases of stable (1.0.0+) packages. Semver promises no breaking changes, and no peer or engine conflicts were found.', r.rows.filter((x) => x.bucket === 'safe'));
   group('⚠️ Review before upgrading', '0.x minor releases (which may break) and upgrades with peer-dependency or Node-engine problems.', r.rows.filter((x) => x.bucket === 'caution'));

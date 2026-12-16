@@ -1,16 +1,9 @@
+import { stripBom } from '../text';
 import { DepEntry, Section } from '../types';
 
 const SECTIONS: readonly string[] = ['dependencies', 'devDependencies', 'optionalDependencies'];
 const STRING_RE = /"(?:[^"\\]|\\.)*"/g;
-const BOM = '\uFEFF';
-
-/**
- * Removes a leading UTF-8 byte-order mark. JSON.parse rejects it, and editors keep it out of the document text, so positions are
- * computed on the stripped text.
- */
-export function stripBom(text: string): string {
-  return text.startsWith(BOM) ? text.slice(1) : text;
-}
+export { stripBom };
 
 export function countBraces(line: string): number {
   const bare = line.replace(STRING_RE, '""');

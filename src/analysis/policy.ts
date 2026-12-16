@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { stripBom } from '../manifest/packageJson';
+import { stripBom } from '../text';
 import { Policy, Settings, Suppression } from '../types';
 
 // The shared policy file and how it combines with host settings. The precedence is recorded in docs/adr/0002-policy-file-precedence.md.

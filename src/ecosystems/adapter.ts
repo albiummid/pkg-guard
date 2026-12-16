@@ -1,0 +1,190 @@
+// The seam between the ecosystem-neutral core (scan pipeline, Findings, upgrade report, OSV client, protocol) and everything that
+// belongs to one package ecosystem. Core modules reach an ecosystem only through an EcosystemAdapter taken from the registry
+// (src/ecosystems/registry.ts); src/test/ecosystemBoundary.test.ts fails when one imports an adapter's modules directly.
+// See GLOSSARY.md (Ecosystem, Ecosystem adapter) and docs/adr/0005-ecosystem-adapter-seam.md.
+import type {
+  BumpKind,
+  BumpTargets,
+  ChangelogResponse,
+  CompatContext,
+  CompatReport,
+  DepEntry,
+  Fix,
+  FixEffect,
+  Graph,
+  Hit,
+  ImportRef,
+  ImportUsageResponse,
+  KeyLoc,
+  PinRequest,
+  RangeUpdate,
+  RegistryInfo,
+  RepoUrlResponse,
+  ReportRow,
+  ScanResult,
+  Section,
+  Settings,
+  Suggestion,
+  TextEdit,
+  UsageManifestInput,
+} from '../types';
+import type { OverrideAudit } from '../types/overrides';
+
+/** Seams for tests. */
+export interface ScanOptions {
+  /** The highest folder searched for lockfiles and installed copies; unset searches up to the filesystem root. */
+  stopAt?: string;
+}
+
+/**
+ * How an ecosystem orders and matches versions. The core never compares version strings itself, because the order differs per
+ * ecosystem (semver, PEP 440, Go's pseudo-versions, ...). Anything about ranges is only asked of ecosystems that have ranges.
+ */
+export interface VersionScheme {
+  compare(a: string, b: string): number;
+  gt(a: string, b: string): boolean;
+  /** Not a prerelease (or the ecosystem's equivalent). */
+  isStable(version: string): boolean;
+  major(version: string): number | null;
+  isPrerelease(version: string): boolean;
+  /** The series of versions that accept each other under the ecosystem's compatible-release rule (1.x, 0.4.x), or null. */
+  series(version: string): string | null;
+  /** The fix is in a major the version is not in. */
+  crossesMajor(version: string | undefined, fixed: string | undefined): boolean;
+  diffKind(from: string, to: string): BumpKind | null;
+  satisfies(version: string, range: string): boolean;
+  /** The text is a version constraint this scheme can evaluate. */
+  isRange(range: string): boolean;
+  /** The Floor version of a Declared range, or null when it has none. */
+  floorVersion(range: string): string | null;
+  /** The lowest version a range allows, for the simple forms; null when it cannot be told. */
+  lowestVersion(range: string): string | null;
+  /** The operator an Update keeps when it rewrites a Declared range ("^", "~", ">=", ""). */
+  rangePrefix(range: string): string;
+  /** A range that names a tag or channel (`latest`, `next`) rather than a version. */
+  isTagRange(range: string): boolean;
+  bumpTargets(installed: string, versions: string[]): BumpTargets;
+  newerVersions(installed: string | undefined, versions: string[]): string[];
+}
+
+/** Where a registry lookup reads its configuration from. */
+export interface RegistryContext {
+  /** The default registry URL from the settings. */
+  registry: string;
+  /** The manifest being scanned; project-level registry configuration is read from its folder. */
+  pkgFile?: string;
+  /** The host trusts the workspace: only then is project-level registry configuration read. */
+  trusted?: boolean;
+}
+
+export interface RegistryClient {
+  /** What the registry knows about one package: latest, versions, deprecated versions. Null when unknown or unreachable. */
+  fetchInfo(name: string, ctx: RegistryContext): Promise<RegistryInfo | null>;
+  /** The newest stable versions to suggest above `installed`: in its major, and in a higher one. */
+  suggest(installed: string, info: RegistryInfo): Suggestion;
+  /** The version an Update to at least `min` should pick. */
+  pickAtLeast(min: string, installed: string, info: RegistryInfo | null): string;
+  /** The newest stable version to suggest. */
+  latestStable(info: RegistryInfo): string | undefined;
+  changelog(name: string, from: string, to: string, ctx: RegistryContext): Promise<ChangelogResponse>;
+  repoUrl(name: string, ctx: RegistryContext): Promise<RepoUrlResponse>;
+  clearCache(): void;
+}
+
+/** What the adapter works out of a manifest, its lockfile and the installed copies, before any network call. */
+export interface ResolvedProject {
+  /** The scan result so far: entries, installed versions, notes. `info` and `hits` are still empty. */
+  result: ScanResult;
+  /** The dependency graph, with a root for every dependency that has a version (synthesised when there is no lockfile). */
+  graph: Graph;
+  /** Declared range of each dependency that is checked at its Floor version because nothing is installed. */
+  floorRanges: Map<string, string>;
+  /** The folder of the lockfile, where an audit tool runs. */
+  lockDir?: string;
+  /** The manifest cannot be read yet: the result already says so, and nothing more is checked. */
+  unreadable?: boolean;
+}
+
+/** An Out-of-sync install Finding's text, decided by the ecosystem. The Fix is the Sync. */
+export interface SyncProblem {
+  message: string;
+  inline: string;
+}
+
+/** An ecosystem audit tool the engine may fall back on when OSV.dev is unreachable. */
+export interface AuditFallback {
+  /** The lockfile kinds it can audit. */
+  kinds: readonly string[];
+  /** Throws unless it returns a complete report. */
+  run(kind: string, cwd: string): Promise<Hit[]>;
+}
+
+/** The Pin capability: forcing a version of a transitive package from the manifest. Absent when the ecosystem has no way to. */
+export interface PinCapability {
+  /** The manifest a Pin must be written to, when that is not the scanned one. */
+  target(pkgFile: string | undefined, text?: string): string | undefined;
+  /** The edit a single Pin Fix makes. */
+  effect(text: string, fix: Extract<Fix, { type: 'addOverride' }>, pkgFile?: string): FixEffect;
+  /** The edit of several Pins at once. */
+  effects(text: string, pins: PinRequest[], pkgFile?: string): FixEffect;
+  /** Judges each Pin the project already has against what it would get without it. */
+  audit(text: string, pkgFile: string, r: ScanResult, s: Settings): Promise<OverrideAudit | undefined>;
+  /** What to do when no global Pin is offered for a row of the upgrade report, if the tool has something to suggest. */
+  hint(r: ScanResult, row: { name: string; fixedIn?: string }, hits: Hit[]): string | undefined;
+}
+
+/** The Compatibility check of an Update, with the rules the ecosystem has. */
+export interface CompatCapability {
+  check(ctx: CompatContext): Promise<CompatReport>;
+}
+
+/** Import warnings and Usage tags: mapping source files back to the packages they import. */
+export interface ImportSupport {
+  /** The package imports of one source file. */
+  locate(text: string): ImportRef[];
+  /** File extensions of the source files that are searched. */
+  sourceExtensions: ReadonlySet<string>;
+  scanWorkspaceUsage(roots: string[], manifests: UsageManifestInput[], overrides?: Map<string, string>): Promise<ImportUsageResponse>;
+  clearUsageCache(): void;
+}
+
+/** Wording and commands of the upgrade report that depend on the ecosystem's tools. */
+export interface UpgradeReportSupport {
+  /** The commands that apply the rows, per dependency section. */
+  installCommands(tool: string, rows: ReportRow[]): string[];
+  /** Adds the notes an ecosystem has about one row (for example a typings package ahead of the runtime). May also raise its bucket. */
+  noteRow(row: ReportRow, r: ScanResult): void;
+  /** The name of the project, if the manifest has one. */
+  projectName(text: string): string | undefined;
+}
+
+export interface EcosystemAdapter {
+  /** The id doubles as the ecosystem name OSV.dev uses (`npm`, `Packagist`, `PyPI`, ...) and appears in scan responses. */
+  readonly id: string;
+  /** The manifest file names this ecosystem handles. The first is the one a project is created with. */
+  readonly manifestNames: readonly string[];
+  readonly versions: VersionScheme;
+  readonly registry: RegistryClient;
+
+  /** The dependencies a manifest declares, with their text positions. */
+  locateDeps(text: string): DepEntry[];
+  /** A Declared range that names a registry version, as opposed to a workspace, file, git or alias source. */
+  isRegistryRange(range: string): boolean;
+  /** Reads the manifest, its lockfile and the installed copies. Never touches the network. */
+  resolve(text: string, pkgFile: string, s: Settings, opts: ScanOptions): Promise<ResolvedProject>;
+  /** The Out-of-sync install problem of one dependency, if it has one. */
+  outOfSync(e: DepEntry, r: ScanResult): SyncProblem | undefined;
+
+  /** Edits that rewrite Declared ranges, keeping their operator. */
+  rangeEdits(text: string, updates: RangeUpdate[]): TextEdit[];
+  addDependencyEdits(text: string, section: string, name: string, range: string): TextEdit[];
+  removeDependencyEdits(text: string, name: string, section?: Section): TextEdit[];
+  /** The lines of the manifest's script entries, for hosts that offer to run them. */
+  scriptLocations?(text: string): KeyLoc[];
+
+  readonly pin?: PinCapability;
+  readonly compat?: CompatCapability;
+  readonly imports?: ImportSupport;
+  readonly auditFallback?: AuditFallback;
+  readonly report: UpgradeReportSupport;
+}

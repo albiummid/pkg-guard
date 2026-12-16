@@ -1,6 +1,7 @@
 import * as assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkCompat, findCompanion, formatReport } from '../analysis/compat';
+import { formatReport } from '../analysis/compat';
+import { checkCompat, findCompanion } from '../ecosystems/npm/compat';
 import { addSorted, locateKeys, removeDependency } from '../manifest/edit';
 import { normalizeRepo, sliceChangelog, tagVersion } from '../sources/changelog';
 import { isRange, satisfies } from '../versions/satisfies';

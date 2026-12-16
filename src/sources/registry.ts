@@ -70,6 +70,15 @@ export function stableCeiling(info: RegistryInfo): string | undefined {
   return info.latest && isStable(info.latest) ? info.latest : undefined;
 }
 
+/** The newest stable version to suggest: the `latest` dist-tag when it is stable, otherwise the newest stable version listed. */
+export function latestStable(info: RegistryInfo): string | undefined {
+  const ceiling = stableCeiling(info);
+  if (ceiling) return ceiling;
+  let best: string | undefined;
+  for (const v of info.versions) if (isStable(v) && (!best || gt(v, best))) best = v;
+  return best;
+}
+
 export function suggest(installed: string, info: RegistryInfo): Suggestion {
   const ceiling = stableCeiling(info);
   const stable = info.versions.filter((v) => isStable(v) && (!ceiling || compare(v, ceiling) <= 0));

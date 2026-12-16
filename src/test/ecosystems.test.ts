@@ -1,0 +1,41 @@
+import { strict as assert } from 'node:assert';
+import { test } from 'node:test';
+import { adapterById, adapterForManifest, DEFAULT_ECOSYSTEM, listEcosystems, resolveAdapter } from '../ecosystems/registry';
+import { handle } from '../server';
+
+test('the registry lists npm as a stable ecosystem, and its id is the OSV ecosystem name', () => {
+  const all = listEcosystems();
+  assert.deepEqual(all.map((e) => [e.adapter.id, e.status]), [['npm', 'stable']]);
+  assert.equal(new Set(all.map((e) => e.adapter.id)).size, all.length, 'ids are unique');
+  assert.equal(DEFAULT_ECOSYSTEM, 'npm');
+});
+
+test('an adapter is found by id and by the manifest file name', () => {
+  assert.equal(adapterById('npm')?.id, 'npm');
+  assert.equal(adapterById('Packagist'), undefined);
+  assert.equal(adapterForManifest('/work/app/package.json')?.id, 'npm');
+  assert.equal(adapterForManifest('/work/app/composer.json'), undefined);
+});
+
+test('a request names its ecosystem, or the manifest implies it, or it gets the default', () => {
+  assert.equal(resolveAdapter({ ecosystem: 'npm' }).id, 'npm');
+  assert.equal(resolveAdapter({ pkgFile: '/work/app/package.json' }).id, 'npm');
+  assert.equal(resolveAdapter({ pkgFile: '/work/app/unknown.manifest' }).id, 'npm');
+  assert.equal(resolveAdapter().id, 'npm');
+  assert.throws(() => resolveAdapter({ ecosystem: 'Packagist' }), /unknown ecosystem: Packagist/);
+});
+
+test('an ecosystem every adapter must declare: manifests, a version scheme, a registry and the report wording', () => {
+  for (const { adapter } of listEcosystems()) {
+    assert.ok(adapter.manifestNames.length > 0);
+    for (const fn of ['compare', 'gt', 'isStable', 'satisfies', 'floorVersion', 'bumpTargets'] as const) assert.equal(typeof adapter.versions[fn], 'function', fn);
+    for (const fn of ['fetchInfo', 'suggest', 'pickAtLeast', 'latestStable', 'changelog', 'repoUrl', 'clearCache'] as const) assert.equal(typeof adapter.registry[fn], 'function', fn);
+    assert.equal(typeof adapter.resolve, 'function');
+    assert.equal(typeof adapter.report.installCommands, 'function');
+  }
+});
+
+test('the sidecar names an unknown ecosystem as an error instead of scanning it as npm', async () => {
+  const reply = JSON.parse(await handle(JSON.stringify({ id: 1, method: 'rangeEdits', params: { ecosystem: 'Packagist', text: '{}', updates: [] } })));
+  assert.match(reply.error, /unknown ecosystem: Packagist/);
+});
