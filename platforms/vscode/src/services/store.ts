@@ -5,6 +5,7 @@ import { buildFindings } from '@core/analysis/findings';
 import { Finding, ScanResult, Settings, Suppression } from '@core/types';
 import { scan } from '@core/analysis/scan';
 import { effectiveSettings } from '@core/analysis/policy';
+import { DEFAULT_PRESET, resolvePresetSettings } from '@core/analysis/presets';
 import { NpmrcScope, npmrcScopeFor } from '@core/sources/npmrc';
 import { createScanLedger, pruneMissing } from '@core/analysis/scanLedger';
 
@@ -39,16 +40,28 @@ export async function pruneStates(): Promise<void> {
   if (dropped.length) onDidChange.fire();
 }
 
+/**
+ * The value a setting has in a scope the user set (folder, workspace or user), or undefined when no scope sets it. The default in
+ * package.json does not count, so a preset still applies to a setting the user left alone.
+ */
+function explicit<T>(c: vscode.WorkspaceConfiguration, key: string): T | undefined {
+  const v = c.inspect<T>(key);
+  return v?.workspaceFolderValue ?? v?.workspaceValue ?? v?.globalValue;
+}
+
 /** `trusted` is a parameter so a test can see the untrusted result: VS Code never reports an untrusted workspace while extension tests run. */
 export function settings(trusted = vscode.workspace.isTrusted): Settings {
   const c = vscode.workspace.getConfiguration('pkgGuard');
+  const options = resolvePresetSettings(c.get('preset', DEFAULT_PRESET), {
+    minSeverity: explicit<Settings['minSeverity']>(c, 'minSeverity'),
+    enableOutdated: explicit<boolean>(c, 'enableOutdated'),
+    showMajorUpdates: explicit<boolean>(c, 'showMajorUpdates'),
+    checkSync: explicit<boolean>(c, 'checkSync'),
+  });
   return {
     enableVulnerabilities: c.get('enableVulnerabilities', true),
     checkTransitive: c.get('checkTransitive', true),
-    enableOutdated: c.get('enableOutdated', true),
-    showMajorUpdates: c.get('showMajorUpdates', true),
-    checkSync: c.get('checkSync', true),
-    minSeverity: c.get('minSeverity', 'low'),
+    ...options,
     auditFallback: c.get('auditFallback', true) && trusted, // runs yarn/npm audit
     registry: c.get('registry', 'https://registry.npmjs.org'),
     trusted, // a project .npmrc is only read in a trusted workspace
