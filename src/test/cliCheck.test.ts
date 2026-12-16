@@ -512,7 +512,7 @@ test('an OSV outage in Markdown still names the incomplete check and exits 4 und
     const { io, out } = capture();
     assert.equal(await runCheck([dir, '--fail-on', 'high', '--format', 'markdown'], io), EXIT.unchecked);
     assert.match(out(), /### Vulnerability check incomplete/);
-    assert.match(out(), /OSV\\\.dev unreachable/);
+    assert.match(out(), /OSV\.dev unreachable/);
   }, 'outage');
 });
 
@@ -527,8 +527,69 @@ test('an unknown format, or --output without a path, exits 2', async () => {
 
 test('an --output file that cannot be written exits 2, not a pass', async () => {
   const dir = project({});
+  // a file where a folder should be: the parent cannot be created
+  fs.writeFileSync(path.join(dir, 'blocker'), 'x');
   const { io, err, out } = capture();
-  assert.equal(await runCheck([dir, '--output', path.join(dir, 'missing-folder', 'report.md')], io), EXIT.usage);
+  assert.equal(await runCheck([dir, '--output', path.join(dir, 'blocker', 'report.md')], io), EXIT.usage);
   assert.match(err(), /Cannot write/);
   assert.equal(out(), '');
+});
+
+// --- where the output goes: repository-relative locations, parent folders, atomic writes, and early exits leave the file alone
+
+test('SARIF locations are relative to the git top-level when the project is a subfolder, and a folder outside git uses itself', async () => {
+  const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pg-git-')));
+  dirs.push(top);
+  execFileSync('git', ['init', '-q'], { cwd: top });
+  const web = path.join(top, 'apps', 'web');
+  fs.mkdirSync(web, { recursive: true });
+  fs.writeFileSync(path.join(web, 'package.json'), JSON.stringify({ name: 'web', version: '1.0.0', dependencies: LODASH }, null, 2));
+  const out = path.join(top, 'reports', 'deep', 'pkg-guard.sarif');
+  await withStubbedNetwork({ lodash: CRITICAL }, async () => {
+    const { io, out: stdout } = capture();
+    assert.equal(await runCheck([web, '--format', 'sarif', '--output', out], io), EXIT.ok);
+    assert.equal(stdout(), '');
+  });
+  const log = JSON.parse(fs.readFileSync(out, 'utf8'));
+  assert.deepEqual(sarifProblems(log), []);
+  const location = log.runs[0].results[0].locations[0].physicalLocation.artifactLocation;
+  assert.deepEqual(location, { uri: 'apps/web/package.json', uriBaseId: '%SRCROOT%' });
+  assert.doesNotMatch(JSON.stringify(log), /file:|\.\.\//);
+
+  // outside a git repository the checked folder is the base
+  const plain = project(LODASH);
+  await withStubbedNetwork({ lodash: CRITICAL }, async () => {
+    const { io, out: stdout } = capture();
+    assert.equal(await runCheck([plain, '--format', 'sarif'], io), EXIT.ok);
+    const sarif = JSON.parse(stdout());
+    assert.deepEqual(sarif.runs[0].results[0].locations[0].physicalLocation.artifactLocation, { uri: 'package.json', uriBaseId: '%SRCROOT%' });
+  });
+});
+
+test('--output creates its parent folders, leaves no temporary file, and an early exit leaves an earlier report as it was', async () => {
+  const dir = project(LODASH);
+  const out = path.join(dir, 'nested', 'out', 'report.md');
+  await withStubbedNetwork({}, async () => {
+    assert.equal(await runCheck([dir, '--format', 'markdown', '--output', out], capture().io), EXIT.ok);
+  });
+  assert.match(fs.readFileSync(out, 'utf8'), /Pkg Guard check/);
+  assert.deepEqual(fs.readdirSync(path.dirname(out)), ['report.md']);
+  const before = fs.readFileSync(out, 'utf8');
+  // an invalid policy stops the run before anything is scanned or written, so the earlier report is not replaced
+  fs.writeFileSync(path.join(dir, 'pkg-guard.json'), '{ "minSeverity": "loud" }');
+  const { io, out: stdout } = capture();
+  assert.equal(await runCheck([dir, '--format', 'markdown', '--output', out], io), EXIT.policy);
+  assert.equal(stdout(), '');
+  assert.equal(fs.readFileSync(out, 'utf8'), before);
+});
+
+test('a failed --output write exits 2, leaves no temporary file and does not touch the target folder', async () => {
+  const dir = project({});
+  const target = path.join(dir, 'isadir');
+  fs.mkdirSync(target);
+  const { io, err } = capture();
+  assert.equal(await runCheck([dir, '--output', target], io), EXIT.usage);
+  assert.match(err(), /Cannot write/);
+  assert.deepEqual(fs.readdirSync(dir).filter((name) => name.endsWith('.tmp')), []);
+  assert.ok(fs.statSync(target).isDirectory());
 });

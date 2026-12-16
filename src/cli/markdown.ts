@@ -9,11 +9,16 @@ export const GITHUB_COMMENT_LIMIT = 65_536;
 export const MARKDOWN_MARKER = '<!-- pkg-guard-check -->';
 
 /**
- * Escapes text for a Markdown line or table cell: backslash-escapes the ASCII punctuation that starts formatting, links or mentions,
- * and flattens line breaks so a value cannot end a table row or start a block.
+ * Escapes text for a Markdown line or table cell. It neutralises the syntax that formats text, makes links, mentions people or
+ * renders emoji: `:` (so `:shortcode:` and bare `https://` URLs do not render or autolink) and `www.` (autolinked by GitHub).
+ * `.` and `-` are left alone so versions and advisory ids stay copyable. Line breaks are flattened so a value cannot end a table row.
  */
 export function escapeMarkdown(text: string): string {
-  return text.replace(/\s+/g, ' ').trim().replace(/[\\`*_{}[\]()#+\-.!|<>~&@]/g, '\\$&');
+  return text
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[\\`*_{}[\]()#!|<>~&@:]/g, (c) => `\\${c}`)
+    .replace(/\bwww\./gi, (m) => `${m.slice(0, -1)}\\.`);
 }
 
 /** Cuts text to `max` characters (code points), with an ellipsis when it was cut. */
@@ -27,7 +32,7 @@ const length = (text: string): number => Array.from(text).length;
 /** A link target that is safe inside `[text](target)`: http(s) only, with the characters that would end the link escaped. */
 function linkTarget(url: string): string | undefined {
   if (!/^https?:\/\//.test(url)) return undefined;
-  return url.replace(/[ ()<>]/g, (c) => encodeURIComponent(c));
+  return url.replace(/[ ()<>[\]\\]/g, (c) => encodeURIComponent(c));
 }
 
 function advisoryCell(row: FindingRow): string {

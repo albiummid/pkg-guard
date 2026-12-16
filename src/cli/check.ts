@@ -1,5 +1,6 @@
 // The `check` command: scans a project or workspace with the same engine as the editors, honours pkg-guard.json, and reports the
 // Findings for a terminal or CI. The exit codes are documented in the README and are the contract for CI scripts.
+import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { buildFindings, reportedHits } from '../analysis/findings';
@@ -79,6 +80,39 @@ export interface CheckReport {
   failing: Map<CheckFile, Finding[]>;
   /** The version of the pkg-guard that ran the check, shown in the Markdown footer and as the SARIF tool version. */
   version?: string;
+  /** The folder SARIF result locations are relative to: the git top-level of the project, or the project folder outside git. */
+  repoRoot?: string;
+}
+
+/**
+ * The git top-level of a folder (real path, so it compares with the scanned files), or the folder itself when it is not in a git
+ * repository. Code scanning places a result by its path from the repository root, so the SARIF output is relative to this.
+ */
+export function repositoryRoot(folder: string): string {
+  try {
+    const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: folder, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    if (top) return fs.realpathSync.native(top);
+  } catch {
+    // not a git repository, or git is not installed
+  }
+  return fs.realpathSync.native(folder);
+}
+
+/**
+ * Writes the report to a file: parent folders are created, and the text goes to a temporary file in the same folder that is then
+ * renamed over the target, so a reader never sees a half-written report. A failed write leaves the target as it was.
+ */
+export function writeReport(file: string, text: string): void {
+  const target = path.resolve(file);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  const temp = path.join(path.dirname(target), `.${path.basename(target)}.${process.pid}.${Date.now()}.tmp`);
+  try {
+    fs.writeFileSync(temp, text);
+    fs.renameSync(temp, target);
+  } catch (e) {
+    fs.rmSync(temp, { force: true });
+    throw e;
+  }
 }
 
 export interface CheckOptions {
@@ -298,13 +332,20 @@ export async function runCheck(args: string[], io: CheckIo = consoleIo, options:
       failing.set(f, f.findings.filter((x) => meetsFailOn(x, hits, parsed.failOn!)));
     }
   }
-  const report: CheckReport = { target: displayPath(path.resolve(parsed.target)), files, failOn: parsed.failOn, failing, version: options.version };
+  const report: CheckReport = {
+    target: displayPath(path.resolve(parsed.target)),
+    files,
+    failOn: parsed.failOn,
+    failing,
+    version: options.version,
+    repoRoot: repositoryRoot(located.root),
+  };
   const text = renderReport(report, parsed.format);
   // The report is the only thing on stdout; with --output it goes to the file, and a file that cannot be written is a usage error.
   let written = true;
   if (parsed.output) {
     try {
-      fs.writeFileSync(path.resolve(parsed.output), text.endsWith('\n') ? text : `${text}\n`);
+      writeReport(parsed.output, text.endsWith('\n') ? text : `${text}\n`);
     } catch (e) {
       written = false;
       io.err(`Cannot write ${parsed.output}: ${(e as Error).message}`);

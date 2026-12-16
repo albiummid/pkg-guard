@@ -148,16 +148,22 @@ test('an unrated advisory is listed under Unrated in Markdown and keeps its seve
 test('Markdown escapes package names and advisory text, and advisory ids link to their advisory', () => {
   const md = renderMarkdown(fixedReport());
   assert.ok(md.includes('my\\_pkg'), 'underscore in a package name is escaped');
-  assert.ok(md.includes('\\[crafted\\]\\(http://x\\) input'), 'a link in advisory text is not a live link');
+  assert.ok(md.includes('\\[crafted\\]\\(http\\://x\\) input'), 'a link in advisory text is not a live link');
   assert.ok(md.includes('Unrated \\<b\\>issue\\</b\\> \\@here \\| pipe'), 'HTML, mentions and pipes are escaped');
   assert.ok(md.includes('Prototype \\*pollution\\* in lodash'), 'emphasis in advisory text is escaped');
-  assert.ok(md.includes('[GHSA\\-crit\\-0001](https://osv.dev/vulnerability/GHSA-crit-0001)'), 'advisory ids link to OSV');
+  assert.ok(md.includes('[GHSA-crit-0001](https://osv.dev/vulnerability/GHSA-crit-0001)'), 'advisory ids link to OSV');
   assert.ok(!/(^|[^\\])\*pollution/.test(md), 'no unescaped emphasis remains');
 });
 
 test('escapeMarkdown flattens line breaks and escapes each punctuation character that formats text', () => {
   assert.equal(escapeMarkdown('a\nb\r\nc'), 'a b c');
-  assert.equal(escapeMarkdown('@scope/pkg_1.0'), '\\@scope/pkg\\_1\\.0');
+  assert.equal(escapeMarkdown('@scope/pkg_1.0'), '\\@scope/pkg\\_1.0');
+  // versions and advisory ids stay copyable: dots and hyphens are not escaped
+  assert.equal(escapeMarkdown('lodash 4.17.20 GHSA-crit-0001'), 'lodash 4.17.20 GHSA-crit-0001');
+  // a bare URL, an emoji shortcode and a www. host do not autolink or render
+  assert.equal(escapeMarkdown('see https://evil.example/x'), 'see https\\://evil.example/x');
+  assert.equal(escapeMarkdown(':smile: :+1:'), '\\:smile\\: \\:+1\\:');
+  assert.equal(escapeMarkdown('www.example.com'), 'www\\.example.com');
   assert.equal(escapeMarkdown('`code` ~strike~ #head'), '\\`code\\` \\~strike\\~ \\#head');
 });
 
@@ -167,7 +173,7 @@ test('a link target that is not http(s) is not made a link', () => {
   hit.vuln = { ...hit.vuln, url: 'javascript:alert(1)' };
   const md = renderMarkdown(report);
   assert.ok(!md.includes('](javascript'), 'no javascript link');
-  assert.ok(md.includes('GHSA\\-crit\\-0001'), 'the id is still shown as text');
+  assert.ok(md.includes('GHSA-crit-0001'), 'the id is still shown as text');
 });
 
 test('a long report is cut to GitHub\'s comment limit and says how many findings were left out', () => {
@@ -224,9 +230,76 @@ test('a report with no findings still renders a valid SARIF log and a Markdown s
 
 test('an incomplete vulnerability check is named in Markdown and in the SARIF run properties', () => {
   const md = renderMarkdown(fixedReport());
-  assert.match(md, /### Vulnerability check incomplete\n\n[^\n]*\n\n- apps\/web\/package\\\.json: OSV\\\.dev unreachable\./);
+  assert.match(md, /### Vulnerability check incomplete\n\n[^\n]*\n\n- apps\/web\/package\.json: OSV\.dev unreachable\./);
   const log = sarifLog(fixedReport()) as { runs: { properties?: { vulnGaps: string[] } }[] };
   assert.deepEqual(log.runs[0].properties?.vulnGaps, ['apps/web/package.json: OSV.dev unreachable']);
   const complete = renderMarkdown(manyVulnerabilities(1));
   assert.doesNotMatch(complete, /check incomplete/);
+});
+
+type SarifResult = { ruleId: string; properties: Record<string, unknown>; partialFingerprints: Record<string, string>; locations?: unknown[] };
+const sarifResults = (report: CheckReport): SarifResult[] => (sarifLog(report) as { runs: { results: SarifResult[] }[] }).runs[0].results;
+
+test('the same package in dependencies and devDependencies gets two alerts', () => {
+  const report = fixedReport();
+  const lodash = report.files[0].findings[0];
+  report.files[0].findings.push({ ...lodash, entry: { ...lodash.entry, section: 'devDependencies' } });
+  const results = sarifResults(report).filter((r) => r.properties.package === 'lodash');
+  assert.equal(results.length, 2);
+  assert.notEqual(results[0].partialFingerprints['pkgGuardFinding/v1'], results[1].partialFingerprints['pkgGuardFinding/v1']);
+  assert.deepEqual(results.map((r) => r.properties.section).sort(), ['dependencies', 'devDependencies']);
+});
+
+test('a changed advisory set on a package gives a new fingerprint (the old alert closes, a new one opens)', () => {
+  const before = sarifResults(fixedReport()).find((r) => r.properties.package === 'lodash')!.partialFingerprints['pkgGuardFinding/v1'];
+  const report = fixedReport();
+  report.files[0].result.hits.push({ root: 'lodash', path: ['lodash'], vuln: vuln('GHSA-extra-0001', 'low', 'lodash', '4.17.20') });
+  const after = sarifResults(report).find((r) => r.properties.package === 'lodash')!.partialFingerprints['pkgGuardFinding/v1'];
+  assert.notEqual(after, before);
+});
+
+test('the fingerprint does not depend on the version, so an update of the same advisory keeps its alert', () => {
+  const before = sarifResults(fixedReport()).find((r) => r.properties.package === 'lodash')!.partialFingerprints['pkgGuardFinding/v1'];
+  const report = fixedReport();
+  report.files[0].result.hits[0].vuln = { ...report.files[0].result.hits[0].vuln, version: '4.17.19' };
+  const after = sarifResults(report).find((r) => r.properties.package === 'lodash')!.partialFingerprints['pkgGuardFinding/v1'];
+  assert.equal(after, before);
+});
+
+test('security-severity is set per vulnerability result from its Severity, and not on the other kinds', () => {
+  const byPackage = new Map(sarifResults(fixedReport()).map((r) => [r.properties.package as string, r]));
+  assert.equal(byPackage.get('lodash')?.properties['security-severity'], '9.5');
+  assert.equal(byPackage.get('qs')?.properties['security-severity'], '8.0');
+  assert.equal(byPackage.get('minimist')?.properties['security-severity'], '5.5');
+  assert.equal(byPackage.get('my_pkg')?.properties['security-severity'], '2.0');
+  assert.equal(byPackage.get('chalk')?.properties['security-severity'], '5.0', 'an unrated advisory is in the middle');
+  assert.equal(byPackage.get('react')?.properties['security-severity'], undefined);
+});
+
+test('rules carry Markdown help next to the plain text', () => {
+  const log = sarifLog(fixedReport()) as { runs: { tool: { driver: { rules: { help: { text: string; markdown: string } }[] } } }[] };
+  for (const rule of log.runs[0].tool.driver.rules) assert.equal(rule.help.markdown, rule.help.text);
+});
+
+test('results are located relative to the repository root, never with ".." or a file URI', () => {
+  const report = fixedReport();
+  report.repoRoot = path.resolve(process.cwd(), 'apps');
+  const results = sarifResults(report);
+  const web = results.find((r) => r.properties.package === 'semver') ?? results[0];
+  assert.ok(web);
+  const uris = results.flatMap((r) => (r.locations ?? []) as { physicalLocation: { artifactLocation: { uri: string; uriBaseId: string } } }[])
+    .map((l) => l.physicalLocation.artifactLocation);
+  for (const a of uris) {
+    assert.equal(a.uriBaseId, '%SRCROOT%');
+    assert.doesNotMatch(a.uri, /^\.\.|file:/);
+  }
+  // a manifest outside the base has no location rather than a "..": the other results keep theirs
+  const outside = results.filter((r) => !r.locations);
+  assert.equal(outside.length, results.length - uris.length);
+  assert.ok(outside.length > 0, 'the root manifest is outside apps/ and is reported without a location');
+});
+
+test('the SARIF names its base without a file URI', () => {
+  const log = sarifLog(fixedReport()) as { runs: { originalUriBaseIds: Record<string, object> }[] };
+  assert.deepEqual(log.runs[0].originalUriBaseIds, { '%SRCROOT%': {} });
 });

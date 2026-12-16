@@ -15,7 +15,8 @@
               },
               "helpUri": "https://github.com/albiummid/pkg-guard/blob/master/README.md#check-in-ci",
               "help": {
-                "text": "A direct dependency has a known vulnerability (Advisory from OSV.dev). Update or pin it to a fixed version, or suppress the advisory."
+                "text": "A direct dependency has a known vulnerability (Advisory from OSV.dev). Update or pin it to a fixed version, or suppress the advisory.",
+                "markdown": "A direct dependency has a known vulnerability (Advisory from OSV.dev). Update or pin it to a fixed version, or suppress the advisory."
               },
               "properties": {
                 "tags": [
@@ -30,7 +31,8 @@
               },
               "helpUri": "https://github.com/albiummid/pkg-guard/blob/master/README.md#check-in-ci",
               "help": {
-                "text": "A package pulled in by a direct dependency has a known vulnerability. Upgrade the parent, or pin the package to a fixed version."
+                "text": "A package pulled in by a direct dependency has a known vulnerability. Upgrade the parent, or pin the package to a fixed version.",
+                "markdown": "A package pulled in by a direct dependency has a known vulnerability. Upgrade the parent, or pin the package to a fixed version."
               },
               "properties": {
                 "tags": [
@@ -45,7 +47,8 @@
               },
               "helpUri": "https://github.com/albiummid/pkg-guard/blob/master/README.md#check-in-ci",
               "help": {
-                "text": "The lockfile installs more than one version of a package through this dependency."
+                "text": "The lockfile installs more than one version of a package through this dependency.",
+                "markdown": "The lockfile installs more than one version of a package through this dependency."
               }
             },
             {
@@ -55,7 +58,8 @@
               },
               "helpUri": "https://github.com/albiummid/pkg-guard/blob/master/README.md#check-in-ci",
               "help": {
-                "text": "A newer version of this dependency is available within its declared range or on the registry."
+                "text": "A newer version of this dependency is available within its declared range or on the registry.",
+                "markdown": "A newer version of this dependency is available within its declared range or on the registry."
               }
             },
             {
@@ -65,7 +69,8 @@
               },
               "helpUri": "https://github.com/albiummid/pkg-guard/blob/master/README.md#check-in-ci",
               "help": {
-                "text": "The registry marks this dependency version as deprecated."
+                "text": "The registry marks this dependency version as deprecated.",
+                "markdown": "The registry marks this dependency version as deprecated."
               }
             },
             {
@@ -75,7 +80,8 @@
               },
               "helpUri": "https://github.com/albiummid/pkg-guard/blob/master/README.md#check-in-ci",
               "help": {
-                "text": "The declared range allows a newer installed version than its floor, so the range is out of date."
+                "text": "The declared range allows a newer installed version than its floor, so the range is out of date.",
+                "markdown": "The declared range allows a newer installed version than its floor, so the range is out of date."
               }
             },
             {
@@ -85,7 +91,8 @@
               },
               "helpUri": "https://github.com/albiummid/pkg-guard/blob/master/README.md#check-in-ci",
               "help": {
-                "text": "node_modules or the lockfile does not match the declared range. Run the package manager install."
+                "text": "node_modules or the lockfile does not match the declared range. Run the package manager install.",
+                "markdown": "node_modules or the lockfile does not match the declared range. Run the package manager install."
               }
             }
           ],
@@ -106,6 +113,9 @@
         }
       ],
       "columnKind": "utf16CodeUnits",
+      "originalUriBaseIds": {
+        "%SRCROOT%": {}
+      },
       "properties": {
         "vulnGaps": [
           "apps/web/package.json: OSV.dev unreachable"
@@ -122,7 +132,8 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "package.json"
+                  "uri": "package.json",
+                  "uriBaseId": "%SRCROOT%"
                 },
                 "region": {
                   "startLine": 3,
@@ -133,12 +144,14 @@
             }
           ],
           "partialFingerprints": {
-            "pkgGuardFinding/v1": "805c11b634b4c6d9b9aa8f3bed1f5ca2ad15b5299f2caee118e02df904e83f2a"
+            "pkgGuardFinding/v1": "3c85c66ddc108a4154c4a289297c170f0be5e829c7ef9216dba12432eb551b53"
           },
           "properties": {
             "package": "lodash",
             "version": "4.17.20",
+            "section": "dependencies",
             "severity": "critical",
+            "security-severity": "9.5",
             "advisories": [
               "GHSA-crit-0001"
             ],
@@ -157,7 +170,8 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "package.json"
+                  "uri": "package.json",
+                  "uriBaseId": "%SRCROOT%"
                 },
                 "region": {
                   "startLine": 4,
@@ -168,13 +182,15 @@
             }
           ],
           "partialFingerprints": {
-            "pkgGuardFinding/v1": "8b718df9add008adec74778ce2ff10dedb61ef9de4b1d97ebd759f3331f18b6d"
+            "pkgGuardFinding/v1": "49ad0bd56bcb4d4b473f3baf10b461a8a686f957da68dad281f20f0cd0713622"
           },
           "properties": {
             "package": "qs",
             "version": "6.5.0",
+            "section": "dependencies",
             "via": "express",
             "severity": "high",
+            "security-severity": "8.0",
             "advisories": [
               "GHSA-high-0001"
             ],
@@ -193,7 +209,8 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "package.json"
+                  "uri": "package.json",
+                  "uriBaseId": "%SRCROOT%"
                 },
                 "region": {
                   "startLine": 6,
@@ -204,12 +221,14 @@
             }
           ],
           "partialFingerprints": {
-            "pkgGuardFinding/v1": "d8b72ae848927d3049dbdfc8dd1b41edff242771e612b35ac6ba2e3ebc2d3f52"
+            "pkgGuardFinding/v1": "f9e5a95736d6d1e27345f0000dc468d8fe0ed88269304281b4cb1afe0e244de7"
           },
           "properties": {
             "package": "minimist",
             "version": "1.2.5",
+            "section": "dependencies",
             "severity": "moderate",
+            "security-severity": "5.5",
             "advisories": [
               "GHSA-mod-0001"
             ],
@@ -228,7 +247,8 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "package.json"
+                  "uri": "package.json",
+                  "uriBaseId": "%SRCROOT%"
                 },
                 "region": {
                   "startLine": 9,
@@ -239,12 +259,14 @@
             }
           ],
           "partialFingerprints": {
-            "pkgGuardFinding/v1": "e3f8ea432aae7bbbf48a640911c611822b3e572e5a434ab8bc297c5aa8a11e59"
+            "pkgGuardFinding/v1": "963570c67b29dcd8819b946af2f1781cc094845de8c886f836f9c151402db65d"
           },
           "properties": {
             "package": "my_pkg",
             "version": "1.0.0",
+            "section": "dependencies",
             "severity": "low",
+            "security-severity": "2.0",
             "advisories": [
               "GHSA-low-0001"
             ],
@@ -263,7 +285,8 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "package.json"
+                  "uri": "package.json",
+                  "uriBaseId": "%SRCROOT%"
                 },
                 "region": {
                   "startLine": 5,
@@ -274,12 +297,14 @@
             }
           ],
           "partialFingerprints": {
-            "pkgGuardFinding/v1": "d4183c230a52ef42c7498d255768f07459b59cbd7c9975390cf668df93a3126d"
+            "pkgGuardFinding/v1": "033fa97ace4a303d2559b9a57b753ed09684b0f21dbf041ca27a39ef17f6c21c"
           },
           "properties": {
             "package": "chalk",
             "version": "4.0.0",
+            "section": "dependencies",
             "severity": "unknown",
+            "security-severity": "5.0",
             "advisories": [
               "GHSA-none-0001"
             ],
@@ -296,7 +321,8 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "package.json"
+                  "uri": "package.json",
+                  "uriBaseId": "%SRCROOT%"
                 },
                 "region": {
                   "startLine": 8,
@@ -307,11 +333,12 @@
             }
           ],
           "partialFingerprints": {
-            "pkgGuardFinding/v1": "ecc61383a9239981a782d7ca34f2503439c7503de572859b7e7efd63778ab913"
+            "pkgGuardFinding/v1": "fa02b38e3230a4d20fcc53c53124497345513f9b525335cd69ed3c231586ff2f"
           },
           "properties": {
             "package": "debug",
-            "version": ""
+            "version": "",
+            "section": "dependencies"
           }
         },
         {
@@ -324,7 +351,8 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "package.json"
+                  "uri": "package.json",
+                  "uriBaseId": "%SRCROOT%"
                 },
                 "region": {
                   "startLine": 7,
@@ -335,11 +363,12 @@
             }
           ],
           "partialFingerprints": {
-            "pkgGuardFinding/v1": "f2993e7341e522b80982cb0ae922bfa014783d96ac0ce759bd24ce6fe1789a1f"
+            "pkgGuardFinding/v1": "d7db2b072512d1596ae64dccb5614d425c7a30b8af9a0076ac7ceccda22aefa9"
           },
           "properties": {
             "package": "react",
-            "version": ""
+            "version": "",
+            "section": "dependencies"
           }
         },
         {
@@ -352,7 +381,8 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "apps/web/package.json"
+                  "uri": "apps/web/package.json",
+                  "uriBaseId": "%SRCROOT%"
                 },
                 "region": {
                   "startLine": 4,
@@ -363,11 +393,12 @@
             }
           ],
           "partialFingerprints": {
-            "pkgGuardFinding/v1": "f9a197d7e5c33fa4f692ea8df433b37f4bb2e64501346d68c8b9a7ac8e5c32d2"
+            "pkgGuardFinding/v1": "02a9da5780be9576ef268c9fe7e8a9546151904470c1b4f45c8d9cac5d74c4a9"
           },
           "properties": {
             "package": "semver",
-            "version": ""
+            "version": "",
+            "section": "dependencies"
           }
         }
       ]
