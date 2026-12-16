@@ -148,6 +148,14 @@ export interface ImportSupport {
   clearUsageCache(): void;
 }
 
+/** Workspaces: several manifests in one repository that share a lockfile. */
+export interface WorkspaceSupport {
+  /** The member patterns `root` declares. */
+  declaredPatterns(root: string): string[];
+  /** True when the member folder `rel` is matched by the patterns and not excluded by a later negated one. */
+  matches(patterns: string[], rel: string): boolean;
+}
+
 /** Wording and commands of the upgrade report that depend on the ecosystem's tools. */
 export interface UpgradeReportSupport {
   /** The commands that apply the rows, per dependency section. */
@@ -186,5 +194,6 @@ export interface EcosystemAdapter {
   readonly compat?: CompatCapability;
   readonly imports?: ImportSupport;
   readonly auditFallback?: AuditFallback;
+  readonly workspaces?: WorkspaceSupport;
   readonly report: UpgradeReportSupport;
 }

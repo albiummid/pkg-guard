@@ -1,5 +1,5 @@
-import { stripBom } from '../text';
-import { DepEntry, Section } from '../types';
+import { stripBom } from '../../text';
+import { DepEntry, Section } from '../../types';
 
 const SECTIONS: readonly string[] = ['dependencies', 'devDependencies', 'optionalDependencies'];
 const STRING_RE = /"(?:[^"\\]|\\.)*"/g;

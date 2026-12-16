@@ -2,18 +2,18 @@
 // The verdict logic (judgeOverride) is pure; auditOverrides does the lockfile read, registry lookups and one OSV query.
 import * as fs from 'fs';
 import * as path from 'path';
-import { reportable } from './findings';
-import { findLock } from '../ecosystems/npm/resolve';
-import { isBerryLock, LockRequest, lockRequests, npmLockRequests } from '../sources/lockfile';
-import { npmVersions } from '../ecosystems/npm/versions';
-import { osvQuery } from '../sources/osv';
-import { fetchInfo } from '../sources/registry';
-import { npmrcScopeFor } from '../sources/npmrc';
-import { isRange, satisfies } from '../versions/satisfies';
-import { compare, isStable, parse } from '../versions/semver';
-import { PackageManager, ScanResult, Settings, Vuln } from '../types';
-import { OverrideAudit, OverrideRequest, OverrideRow, RangeRequest } from '../types/overrides';
-import { stripBom } from '../text';
+import { reportable } from '../../analysis/findings';
+import { findLock } from './resolve';
+import { isBerryLock, LockRequest, lockRequests, npmLockRequests } from './lockfile';
+import { npmVersions } from './scheme';
+import { osvQuery } from '../../sources/osv';
+import { fetchInfo } from './registry';
+import { npmrcScopeFor } from './npmrc';
+import { isRange, satisfies } from './satisfies';
+import { compare, isStable, parse } from './semver';
+import { PackageManager, ScanResult, Settings, Vuln } from '../../types';
+import { OverrideAudit, OverrideRequest, OverrideRow, RangeRequest } from '../../types/overrides';
+import { stripBom } from '../../text';
 
 /** One key of the override section, parsed. */
 export interface OverrideKey {

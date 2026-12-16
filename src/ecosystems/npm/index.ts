@@ -3,19 +3,20 @@
 import * as path from 'path';
 import type { EcosystemAdapter, RegistryClient, RegistryContext } from '../adapter';
 import { npmCompat } from './compat';
-import { npmAddDependencyEdits, npmRangeEdits, npmRemoveDependencyEdits, npmScriptLocations } from './edits';
+import { npmAddDependencyEdits, npmRangeEdits, npmRemoveDependencyEdits, npmScriptLocations } from './adapterEdits';
 import { npmPin } from './pin';
 import { npmReport } from './report';
 import { resolveNpmProject, SKIP_RANGE } from './resolve';
 import { npmOutOfSync } from './sync';
-import { npmVersions } from './versions';
-import { runAudit } from '../../sources/audit';
-import { changelogBetween, fetchMeta, npmUrl } from '../../sources/changelog';
-import { clearUsageCache, scanWorkspaceUsage, SOURCE_EXTENSIONS } from '../../imports/usage';
-import { locateImports } from '../../imports/locate';
-import { locateDeps } from '../../manifest/packageJson';
-import { NpmrcScope, npmrcScopeFor } from '../../sources/npmrc';
-import { clearRegistryCache, fetchInfo, latestStable, pickAtLeast, suggest } from '../../sources/registry';
+import { npmVersions } from './scheme';
+import { runAudit } from './audit';
+import { changelogBetween, fetchMeta, npmUrl } from './changelog';
+import { clearUsageCache, scanWorkspaceUsage, SOURCE_EXTENSIONS } from './imports/usage';
+import { locateImports } from './imports/locate';
+import { locateDeps } from './packageJson';
+import { declaredPatterns, matchesWorkspaces } from './workspace';
+import { NpmrcScope, npmrcScopeFor } from './npmrc';
+import { clearRegistryCache, fetchInfo, latestStable, pickAtLeast, suggest } from './registry';
 
 /** Where a lookup reads .npmrc from: the manifest's folder when the host names one, trusted only when the host says so. */
 function scopeOf(ctx: RegistryContext): NpmrcScope {
@@ -58,6 +59,7 @@ export const npmAdapter: EcosystemAdapter = {
   pin: npmPin,
   compat: npmCompat,
   imports: { locate: locateImports, sourceExtensions: SOURCE_EXTENSIONS, scanWorkspaceUsage, clearUsageCache },
+  workspaces: { declaredPatterns, matches: matchesWorkspaces },
   auditFallback: { kinds: ['yarn', 'npm'], run: (kind, cwd) => runAudit(kind as 'yarn' | 'npm', cwd) },
   report: npmReport,
 };

@@ -2,11 +2,11 @@
 // range would reject the target. Reads installed copies from node_modules, and the registry for dependents that would break.
 import * as path from 'path';
 import type { CompatCapability } from '../adapter';
-import { locateDeps } from '../../manifest/packageJson';
-import { fetchInfo } from '../../sources/registry';
-import { npmrcScopeFor } from '../../sources/npmrc';
-import { isRange, satisfies } from '../../versions/satisfies';
-import { baseVersion, gt, isStable } from '../../versions/semver';
+import { locateDeps } from './packageJson';
+import { fetchInfo } from './registry';
+import { npmrcScopeFor } from './npmrc';
+import { isRange, satisfies } from './satisfies';
+import { baseVersion, gt, isStable } from './semver';
 import { stripBom } from '../../text';
 import { Companion, CompatContext, CompatInput, CompatReport, Dependent, Issue, Manifest } from '../../types';
 import { readInstalledPkg } from './resolve';

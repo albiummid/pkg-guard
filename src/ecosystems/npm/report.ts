@@ -1,6 +1,6 @@
 // The npm wording of the upgrade report: the commands that apply its rows, and the notes only npm projects have.
 import type { UpgradeReportSupport } from '../adapter';
-import { baseVersion, compare, major } from '../../versions/semver';
+import { baseVersion, compare, major } from './semver';
 import { stripBom } from '../../text';
 import { PackageManager, ReportRow, Section } from '../../types';
 

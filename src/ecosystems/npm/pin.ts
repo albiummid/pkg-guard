@@ -2,9 +2,9 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { PinCapability } from '../adapter';
-import { auditOverrides } from '../../analysis/overrides';
-import { addToSection } from '../../manifest/packageJson';
-import { detectPm } from '../../manifest/packageManager';
+import { auditOverrides } from './overrides';
+import { addToSection } from './packageJson';
+import { detectPm } from './packageManager';
 import { replaceAll, stripBom } from '../../text';
 import { FixEffect, Hit, PinRequest, ScanResult } from '../../types';
 

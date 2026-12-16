@@ -4,10 +4,10 @@ import { test } from 'node:test';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { auditOverrides, judgeOverride, overrideKeys, requestsFor } from '../analysis/overrides';
-import { LockRequest, npmLockRequests } from '../sources/lockfile';
+import { auditOverrides, judgeOverride, overrideKeys, requestsFor } from '../ecosystems/npm/overrides';
+import { LockRequest, npmLockRequests } from '../ecosystems/npm/lockfile';
 import { clearOsvCache } from '../sources/osv';
-import { clearRegistryCache } from '../sources/registry';
+import { clearRegistryCache } from '../ecosystems/npm/registry';
 import { PackageManager, ScanResult, Settings } from '../types';
 
 const yarn: PackageManager = { name: 'yarn', installCmd: 'yarn install', overrideSection: 'resolutions' };

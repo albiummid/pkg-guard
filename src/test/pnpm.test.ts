@@ -5,7 +5,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { attribute } from '../analysis/attribute';
-import { buildPnpmGraph } from '../sources/pnpmLock';
+import { buildPnpmGraph } from '../ecosystems/npm/pnpmLock';
 import { pinTarget } from '../ecosystems/npm/pin';
 import { scan } from '../analysis/scan';
 import { Settings } from '../types';

@@ -1,7 +1,7 @@
 // Edits to package.json: Declared ranges, dependency sections and the script entries.
-import { addSorted, locateKeys, removeDependency } from '../../manifest/edit';
-import { locateDeps } from '../../manifest/packageJson';
-import { baseVersion, prefixOf } from '../../versions/semver';
+import { addSorted, locateKeys, removeDependency } from './packageJsonEdit';
+import { locateDeps } from './packageJson';
+import { baseVersion, prefixOf } from './semver';
 import { replaceAll } from '../../text';
 import { KeyLoc, RangeUpdate, Section, TextEdit } from '../../types';
 

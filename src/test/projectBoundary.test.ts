@@ -9,9 +9,9 @@ import { fixEffect, pinsEffect } from '../analysis/fixes';
 import { pinTarget } from '../ecosystems/npm/pin';
 import { scan } from '../analysis/scan';
 import { findLock } from '../ecosystems/npm/resolve';
-import { locateDeps } from '../manifest/packageJson';
-import { detectPm } from '../manifest/packageManager';
-import { coversFolder, matchesWorkspaces } from '../manifest/workspace';
+import { locateDeps } from '../ecosystems/npm/packageJson';
+import { detectPm } from '../ecosystems/npm/packageManager';
+import { coversFolder, matchesWorkspaces } from '../ecosystems/npm/workspace';
 import { Fix, Settings } from '../types';
 
 const offline: Settings = {

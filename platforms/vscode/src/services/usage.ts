@@ -1,7 +1,7 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { DepUsage, UsageManifestInput } from '@core/types';
-import { SOURCE_EXTENSIONS, scanWorkspaceUsage } from '@core/imports/usage';
+import { SOURCE_EXTENSIONS, scanWorkspaceUsage } from '@core/ecosystems/npm/imports/usage';
 import { onDidChange, output, states } from './store';
 
 /** Per-manifest import usage map, keyed by manifest URI string (same keys as `states`). */

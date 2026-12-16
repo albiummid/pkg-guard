@@ -1,5 +1,5 @@
 import type { SyncProblem } from '../adapter';
-import { satisfies } from '../../versions/satisfies';
+import { satisfies } from './satisfies';
 import { DepEntry, ScanResult } from '../../types';
 
 /**

@@ -1,7 +1,7 @@
 import type { VersionScheme } from '../adapter';
-import { bumpTargets, newerVersions } from '../../versions/bump';
-import { isRange, satisfies } from '../../versions/satisfies';
-import { baseVersion, compare, crossesMajor, diffKind, gt, isStable, isTagRange, major, parse, prefixOf } from '../../versions/semver';
+import { bumpTargets, newerVersions } from './bump';
+import { isRange, satisfies } from './satisfies';
+import { baseVersion, compare, crossesMajor, diffKind, gt, isStable, isTagRange, major, parse, prefixOf } from './semver';
 
 /** The series a caret range (`^x`) accepts: 1.x, 0.4.x, or exactly 0.0.x. A prerelease belongs to its release. */
 function caretSeries(v: string): string | null {

@@ -1,7 +1,7 @@
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { DepUsage, ImportUsageResponse, UsageManifestInput } from '../types';
+import { DepUsage, ImportUsageResponse, UsageManifestInput } from '../../../types';
 import { locateImports } from './locate';
 
 export const SOURCE_EXTENSIONS = new Set(['.js', '.mjs', '.cjs', '.jsx', '.ts', '.mts', '.cts', '.tsx', '.vue', '.svelte', '.astro']);

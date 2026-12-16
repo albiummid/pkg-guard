@@ -2,12 +2,12 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { ResolvedProject, ScanOptions } from '../adapter';
-import { buildBunGraph, buildNpmGraph, buildYarnGraph } from '../../sources/lockfile';
-import { buildPnpmGraph } from '../../sources/pnpmLock';
-import { locateDeps } from '../../manifest/packageJson';
-import { detectPm } from '../../manifest/packageManager';
-import { coversFolder } from '../../manifest/workspace';
-import { baseVersion } from '../../versions/semver';
+import { buildBunGraph, buildNpmGraph, buildYarnGraph } from './lockfile';
+import { buildPnpmGraph } from './pnpmLock';
+import { locateDeps } from './packageJson';
+import { detectPm } from './packageManager';
+import { coversFolder } from './workspace';
+import { baseVersion } from './semver';
 import { stripBom } from '../../text';
 import { Graph, LockKind } from '../../types/index';
 import { PackageManager, ScanResult, Settings } from '../../types';

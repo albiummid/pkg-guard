@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { buildFindings } from '../analysis/findings';
 import { scan } from '../analysis/scan';
 import { clearOsvCache, fixedFor, isAffected } from '../sources/osv';
-import { clearRegistryCache } from '../sources/registry';
+import { clearRegistryCache } from '../ecosystems/npm/registry';
 import { Settings } from '../types';
 
 const settings: Settings = {

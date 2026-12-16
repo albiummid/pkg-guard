@@ -1,5 +1,5 @@
-import { GNode, Graph } from '../types/index';
-import { stripBom } from '../manifest/packageJson';
+import { GNode, Graph } from '../../types/index';
+import { stripBom } from './packageJson';
 
 interface YarnPkg {
   name: string;

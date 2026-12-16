@@ -1,6 +1,6 @@
 import { execFile } from 'child_process';
-import { normSeverity } from './osv';
-import { Graph, Hit, Vuln } from '../types/index';
+import { normSeverity } from '../../sources/osv';
+import { Graph, Hit, Vuln } from '../../types/index';
 
 /**
  * How to start `<pm> audit --json`. The command line is constant, so there is nothing to inject into. On Windows npm and yarn are

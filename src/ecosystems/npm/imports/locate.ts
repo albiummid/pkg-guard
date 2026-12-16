@@ -1,4 +1,4 @@
-import { ImportRef } from '../types';
+import { ImportRef } from '../../../types';
 
 // `from 'x'` also covers `export … from` and the last line of a multi-line import
 const PATTERNS = [/\bfrom\s*(['"])([^'"\n]+)\1/g, /^\s*import\s*(['"])([^'"\n]+)\1/g, /\b(?:require|import)\s*\(\s*(['"])([^'"\n]+)\1\s*\)/g];
