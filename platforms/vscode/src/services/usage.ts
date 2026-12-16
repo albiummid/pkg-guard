@@ -42,6 +42,7 @@ export async function refreshUsage(): Promise<void> {
   const folderRoots = (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath);
   const roots = folderRoots.length ? folderRoots : [...new Set(manifestList.map((m) => path.dirname(m.uri.fsPath)))];
 
+  // Unsaved buffers are filtered inside scanWorkspaceUsage using the same ignore rules as disk files.
   const overrides = new Map<string, string>();
   for (const doc of vscode.workspace.textDocuments) {
     if (doc.uri.scheme === 'file' && doc.isDirty && isSourcePath(doc.fileName)) {
@@ -49,7 +50,7 @@ export async function refreshUsage(): Promise<void> {
     }
   }
 
-  const result = await scanWorkspaceUsage(
+  const { usage: result } = await scanWorkspaceUsage(
     roots,
     manifestList.map((m) => m.input),
     overrides,
@@ -86,16 +87,14 @@ export function registerUsageTracking(ctx: vscode.ExtensionContext): void {
     onDidChangeUsage,
     watcher,
     { dispose: () => clearTimeout(refreshTimer) },
-    onDidChange.event(() => scheduleUsageRefresh(100)),
+    // Coalesce scan results, saves, and file-system watcher events into one debounced refresh.
+    onDidChange.event(() => scheduleUsageRefresh()),
+    vscode.workspace.onDidSaveTextDocument((d) => {
+      if (d.uri.scheme === 'file' && isSourcePath(d.fileName)) scheduleUsageRefresh();
+    }),
     vscode.workspace.onDidDeleteFiles(folderChanged),
     vscode.workspace.onDidRenameFiles(folderChanged),
     vscode.workspace.onDidChangeWorkspaceFolders(folderChanged),
-    vscode.workspace.onDidChangeTextDocument((e) => {
-      if (e.document.uri.scheme === 'file' && isSourcePath(e.document.fileName)) scheduleUsageRefresh(500);
-    }),
-    vscode.workspace.onDidCloseTextDocument((d) => {
-      if (d.uri.scheme === 'file' && isSourcePath(d.fileName)) scheduleUsageRefresh(200);
-    }),
   );
 
   if (states.size > 0) scheduleUsageRefresh(0);

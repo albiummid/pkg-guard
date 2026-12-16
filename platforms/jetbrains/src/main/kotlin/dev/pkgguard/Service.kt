@@ -8,9 +8,6 @@ import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.logger
-import com.intellij.openapi.editor.EditorFactory
-import com.intellij.openapi.editor.event.DocumentEvent
-import com.intellij.openapi.editor.event.DocumentListener
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.progress.EmptyProgressIndicator
@@ -26,6 +23,7 @@ import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.util.Alarm
 import com.intellij.util.messages.Topic
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 fun interface PkgGuardListener {
     fun changed()
@@ -49,20 +47,11 @@ class PkgGuardService(private val project: Project) : Disposable {
     /** Import warnings per JS/TS file path, for the end-of-line text. */
     val importStates = ConcurrentHashMap<String, List<ImportFinding>>()
 
-    /** Import usage counts per package.json path and dependency name. */
-    val usages = ConcurrentHashMap<String, Map<String, DepUsage>>()
+    /** Import usage counts per package.json path and dependency name, swapped atomically on refresh. */
+    @Volatile var usages: Map<String, Map<String, DepUsage>> = emptyMap()
+        private set
 
-    init {
-        EditorFactory.getInstance().eventMulticaster.addDocumentListener(
-            object : DocumentListener {
-                override fun documentChanged(event: DocumentEvent) {
-                    val vf = FileDocumentManager.getInstance().getFile(event.document) ?: return
-                    if (isSourceFile(vf)) scheduleUsageRefresh(500)
-                }
-            },
-            this,
-        )
-    }
+    private val usageGen = AtomicLong()
 
     /** Drops the import state of the files at [paths] and of everything below them (a deleted or moved folder). */
     fun forgetImportStates(paths: Collection<String>) = dropImportStates(importStates, paths)
@@ -78,7 +67,7 @@ class PkgGuardService(private val project: Project) : Disposable {
         onResult = { _, _ ->
             if (!project.isDisposed) {
                 project.messageBus.syncPublisher(PKG_GUARD_TOPIC).changed()
-                scheduleUsageRefresh(150)
+                scheduleUsageRefresh(300)
             }
         },
         onError = { e ->
@@ -167,10 +156,11 @@ class PkgGuardService(private val project: Project) : Disposable {
     /** A deleted or moved package.json must not keep showing counts: forget its results and tell the listeners. */
     private fun dropMissing(files: Collection<VirtualFile>) {
         val paths = files.map { it.path }.toSet()
-        usages.keys.retainAll(paths)
+        usageGen.incrementAndGet()
+        usages = usages.filterKeys { it in paths }
         if (coordinator.retainOnly(paths) && !project.isDisposed) {
             project.messageBus.syncPublisher(PKG_GUARD_TOPIC).changed()
-            scheduleUsageRefresh(150)
+            scheduleUsageRefresh(300)
         }
     }
 
@@ -227,12 +217,14 @@ class PkgGuardService(private val project: Project) : Disposable {
 
     fun refreshUsage() {
         if (project.isDisposed) return
+        val gen = usageGen.incrementAndGet()
         try {
             val snapshot = states.entries.toList()
             if (snapshot.isEmpty()) {
                 if (usages.isNotEmpty()) {
-                    usages.clear()
-                    if (!project.isDisposed) project.messageBus.syncPublisher(PKG_GUARD_TOPIC).changed()
+                    if (usageGen.get() != gen || project.isDisposed) return
+                    usages = emptyMap()
+                    project.messageBus.syncPublisher(PKG_GUARD_TOPIC).changed()
                 }
                 return
             }
@@ -252,14 +244,14 @@ class PkgGuardService(private val project: Project) : Disposable {
                 }
                 out
             }.executeSynchronously()
-            val result: Map<String, Map<String, DepUsage>> = sidecar.call(
+            val resp: ImportUsageResponse = sidecar.call(
                 "importUsage",
-                mapOf("roots" to roots, "manifests" to manifests, "overrides" to overrides),
+                ImportUsageParams(roots, manifests, overrides),
             )
-            val changed = usages.toMap() != result
-            usages.clear()
-            usages.putAll(result)
-            if (changed && !project.isDisposed) {
+            if (usageGen.get() != gen || project.isDisposed) return
+            val prev = usages
+            usages = resp.usage
+            if (prev != resp.usage) {
                 project.messageBus.syncPublisher(PKG_GUARD_TOPIC).changed()
                 ApplicationManager.getApplication().invokeLater({
                     if (project.isDisposed) return@invokeLater

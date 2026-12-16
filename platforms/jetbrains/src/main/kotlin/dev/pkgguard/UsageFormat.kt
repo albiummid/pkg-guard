@@ -2,6 +2,7 @@ package dev.pkgguard
 
 /** Hover text for a dependency's usage, keeping the file count visible for dev-only dependencies too. */
 fun formatUsageHover(usage: DepUsage): String = when {
+    usage.unknown == true -> "usage unknown"
     usage.files <= 0 -> "not imported"
     usage.devOnly -> "dev-only (${usage.files} ${if (usage.files == 1) "file" else "files"})"
     else -> usage.tag
