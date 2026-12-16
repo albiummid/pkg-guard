@@ -14,8 +14,9 @@ import { clearOsvCache } from './sources/osv';
 import { clearRegistryCache, fetchInfo } from './sources/registry';
 import { changelogBetween, fetchMeta, npmUrl } from './sources/changelog';
 import { scan } from './analysis/scan';
+import { effectiveSettings } from './analysis/policy';
 import { compare, isStable } from './versions/semver';
-import { DepEntry, Fix, ManifestFindings, PinRequest, RangeUpdate, Section, Settings, ScanResponse, CompatResponse, VersionsResponse, ChangelogResponse, RepoUrlResponse } from './types';
+import { DepEntry, Fix, ManifestFindings, PinRequest, RangeUpdate, ScanResult, Section, Settings, ScanResponse, CompatResponse, VersionsResponse, ChangelogResponse, RepoUrlResponse } from './types';
 
 type Params = Record<string, any>;
 
@@ -24,9 +25,16 @@ function scopeOf(p: Params): NpmrcScope {
   return typeof p.pkgFile === 'string' ? npmrcScopeFor(path.dirname(p.pkgFile), p.trusted === true) : { trusted: p.trusted === true };
 }
 
+/** The scan of a manifest with the host's settings and the project's policy file (docs/adr/0002-policy-file-precedence.md). */
+async function scanWithPolicy(p: Params): Promise<{ result: ScanResult; settings: Settings }> {
+  const eff = await effectiveSettings(p.settings as Settings, p.pkgFile);
+  const result = await scan(p.text, p.pkgFile, eff.settings);
+  result.notes.push(...eff.notes);
+  return { result, settings: eff.settings };
+}
+
 async function doScan(p: Params): Promise<ScanResponse> {
-  const settings = p.settings as Settings;
-  const result = await scan(p.text, p.pkgFile, settings);
+  const { result, settings } = await scanWithPolicy(p);
   const info: Record<string, { latest?: string; versions: string[]; deprecated: Record<string, string> }> = {};
   const bumps: Record<string, ReturnType<typeof bumpTargets>> = {};
   /** stable versions newer than the installed one, newest first: hosts never compare versions themselves */
@@ -55,8 +63,7 @@ async function doScan(p: Params): Promise<ScanResponse> {
 }
 
 async function doUpgradeReport(p: Params) {
-  const settings = p.settings as Settings;
-  const result = await scan(p.text, p.pkgFile, settings);
+  const { result, settings } = await scanWithPolicy(p);
   return generateUpgradeReport(p.text, p.pkgFile, result, buildFindings(result, settings), settings);
 }
 

@@ -132,6 +132,12 @@ test('release notes: a release uses its own section, a candidate uses Unreleased
   assert.ok(cli.formatReleaseNotes('0.2.0-rc.1').startsWith("## What's New\n\n### Added\n\n- A new thing.\n"));
 });
 
+test('release notes: link the tester guide and state the JetBrains Node.js requirement', () => {
+  const notes: string = cli.formatReleaseNotes('0.2.0-rc.1');
+  assert.match(notes, /\[docs\/tester-guide\.md\]\(https:\/\/github\.com\/albiummid\/pkg-guard\/blob\/v0\.2\.0-rc\.1\/docs\/tester-guide\.md\)/);
+  assert.match(notes, /Node\.js 24\+/);
+});
+
 test('release notes: a candidate falls back to commit-generated notes when Unreleased is empty', () => {
   writeChangelog(emptyChangelog);
   assert.throws(() => cli.releaseNotesBody('0.2.0-rc.1'), /no notes for 0\.2\.0-rc\.1/);

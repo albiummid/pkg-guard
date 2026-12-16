@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { fixVulns, registerCommands } from './commands/commands';
 import { fixEffect } from '@core/analysis/fixes';
 import { nextExpiryDelay } from '@core/analysis/suppressions';
+import { effectiveSettings } from '@core/analysis/policy';
 import { buildFindings } from '@core/analysis/findings';
 import { Finding, Fix, ScanResult } from '@core/types';
 import { install, offerInstall } from './services/install';
@@ -56,13 +57,14 @@ async function run(doc: vscode.TextDocument): Promise<void> {
   const key = doc.uri.toString();
   const seq = beginScan(key);
   const version = doc.version;
-  const s = settings();
+  const { settings: s, notes: policyNotes } = await effectiveSettings(settings(), doc.uri.fsPath);
   running.add(key);
   status.text = '$(sync~spin) Pkg Guard';
   status.show();
   let result: ScanResult;
   try {
     result = await scan(doc.getText(), doc.uri.fsPath, s);
+    result.notes.push(...policyNotes);
   } catch (e) {
     output.appendLine(`[${doc.fileName}] scan failed: ${e}`);
     running.delete(key);
