@@ -5,6 +5,7 @@ import * as path from 'path';
 import { reportable } from './findings';
 import { findLock } from '../ecosystems/npm/resolve';
 import { isBerryLock, LockRequest, lockRequests, npmLockRequests } from '../sources/lockfile';
+import { npmVersions } from '../ecosystems/npm/versions';
 import { osvQuery } from '../sources/osv';
 import { fetchInfo } from '../sources/registry';
 import { npmrcScopeFor } from '../sources/npmrc';
@@ -190,7 +191,7 @@ export async function auditOverrides(text: string, pkgFile: string, r: ScanResul
   let found: Map<string, Vuln[]> | undefined;
   const loading = { unloaded: 0 };
   try {
-    found = fresh.size ? await osvQuery([...fresh.values()], loading) : new Map();
+    found = fresh.size ? await osvQuery([...fresh.values()], loading, { id: 'npm', versions: npmVersions }) : new Map();
   } catch {
     found = undefined;
   }

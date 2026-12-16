@@ -58,7 +58,7 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
         return n;
       });
       const loading = { unloaded: 0, truncated: 0 };
-      const vulns = await osvQuery(nodes, loading);
+      const vulns = await osvQuery(nodes, loading, adapter);
       result.hits = attribute(g, vulns);
       result.source = 'osv';
       if (loading.truncated) (result.vulnGaps ??= []).push(`${loading.truncated} ${loading.truncated === 1 ? 'package has' : 'packages have'} more advisories than were fetched`);
