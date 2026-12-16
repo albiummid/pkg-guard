@@ -643,7 +643,7 @@ async function runCheckCommand(args) {
     return 2;
   }
   try {
-    return await require(compiled).runCheck(args);
+    return await require(compiled).runCheck(args, undefined, { version: readVersionConfig().version });
   } catch (error) {
     console.error(`check failed unexpectedly: ${error.message}`);
     return 2;
