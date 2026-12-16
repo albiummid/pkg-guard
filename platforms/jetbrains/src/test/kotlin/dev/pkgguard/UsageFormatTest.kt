@@ -29,7 +29,7 @@ class UsageFormatTest {
     @Test
     fun `formatDepTooltip includes installed version, usage tag and findings`() {
         val entry = Entry("lodash", "^4.17.0", "dependencies", 0, 0, 0, 0, 0)
-        val finding = Finding("vuln", entry, "error", "lodash has 1 known vulnerability")
+        val finding = Finding("vuln", entry, "error", "lodash has 1 known vulnerability", inline = "1 vulnerability")
         val tooltip = formatDepTooltip("lodash", "^4.17.0", "4.17.21", DepUsage(1, true, null, "dev-only"), listOf(finding))
         assertEquals("lodash ^4.17.0 — installed 4.17.21 — dev-only (1 file)\n\nlodash has 1 known vulnerability", tooltip)
     }
