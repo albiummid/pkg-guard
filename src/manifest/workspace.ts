@@ -66,7 +66,7 @@ function pnpmWorkspacePatterns(text: string): string[] {
 }
 
 /** The workspace patterns `root` declares: package.json `workspaces` (array or `{ packages }`) and pnpm-workspace.yaml. */
-function declaredPatterns(root: string): string[] {
+export function declaredPatterns(root: string): string[] {
   const out: string[] = [];
   const manifest = readText(path.join(root, 'package.json'));
   if (manifest) {

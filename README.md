@@ -37,6 +37,27 @@ Commit a `pkg-guard.json` next to the `package.json` it covers, and the editors 
 
 Any other key, a wrong type, or a date that is not ISO 8601 makes the whole file invalid: none of its rules apply and the scan shows a note with the reason. Host settings still apply. See [ADR-0002](docs/adr/0002-policy-file-precedence.md) for the precedence.
 
+## Check in CI
+
+`pnpm cli check` runs the same scan as the editors on a project or workspace, applies its `pkg-guard.json`, and prints the Findings:
+
+```sh
+pnpm cli core compile                                  # once, so the compiled core exists
+pnpm cli check                                         # the folder you are in
+pnpm cli check ./apps/web --fail-on high               # one project, or a package.json path
+```
+
+A folder whose `package.json` declares `workspaces` (or has a `pnpm-workspace.yaml`) is checked with all of its members. Without `--fail-on` the Findings are printed and the exit code is still `0`. With it, the command exits `1` when a Finding's Advisory is at or above that Severity (`low`, `moderate`, `high` or `critical`). Unrated advisories count as meeting any threshold. Updates, deprecations, stale ranges, duplicate versions and out-of-sync installs have no Severity, so they never fail the run.
+
+| Exit code | Meaning |
+|---|---|
+| `0` | No Finding meets `--fail-on` (or `--fail-on` was not given). |
+| `1` | A Finding meets `--fail-on`. |
+| `2` | Bad arguments, or the folder or `package.json` does not exist. |
+| `3` | A `pkg-guard.json` is invalid or unreadable. Nothing is checked. |
+
+The check uses the default settings of the CLI (VS Code and JetBrains settings are not read). It does not read a project's `.npmrc` unless it is trusted by the host, so registry credentials from the user's own `.npmrc` still apply. An update check and an advisory lookup need network access; if the advisory service is unreachable the notes say so and the run can pass without checking vulnerabilities. See [ADR-0003](docs/adr/0003-check-exit-codes.md).
+
 ## Install
 
 | IDE | Package | Guide |
