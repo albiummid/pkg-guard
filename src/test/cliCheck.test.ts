@@ -21,7 +21,7 @@ interface Stub {
  * Replaces fetch for one test. `advisories` maps a package name to the Advisories OSV reports for it; the registry lists 4.17.20 and
  * 4.17.21 for lodash, so an exact 4.17.20 pin also gets an available update.
  */
-type Mode = 'ok' | 'outage' | 'detail-failure';
+type Mode = 'ok' | 'outage' | 'detail-failure' | 'paging' | 'registry-outage';
 
 async function withStubbedNetwork<T>(advisories: Record<string, Advisory[]>, body: (stub: Stub) => Promise<T>, mode: Mode = 'ok'): Promise<T> {
   const real = globalThis.fetch;
@@ -33,6 +33,8 @@ async function withStubbedNetwork<T>(advisories: Record<string, Advisory[]>, bod
     if (url.endsWith('/querybatch')) {
       if (mode === 'outage') throw new TypeError('fetch failed');
       const queries: { package: { name: string } }[] = JSON.parse(init.body).queries;
+      // paging: every page promises another, so the scan stops at its page limit with advisories still outstanding
+      if (mode === 'paging') return json({ results: queries.map(() => ({ vulns: [], next_page_token: 'more' })) });
       return json({ results: queries.map((q) => ({ vulns: (advisories[q.package.name] ?? []).map((a) => ({ id: a.id })) })) });
     }
     const detail = /\/vulns\/(.+)$/.exec(url);
@@ -50,6 +52,7 @@ async function withStubbedNetwork<T>(advisories: Record<string, Advisory[]>, bod
       });
     }
     if (url === 'https://registry.npmjs.org/lodash') {
+      if (mode === 'registry-outage') throw new TypeError('fetch failed');
       return json({ name: 'lodash', 'dist-tags': { latest: '4.17.21' }, versions: { '4.17.20': {}, '4.17.21': {} } });
     }
     return json({ error: 'not found' }, 404);
@@ -223,7 +226,7 @@ test('an OSV outage with --fail-on exits 4 and says why on stderr', async () => 
     assert.equal(await runCheck([dir, '--fail-on', 'high'], io), EXIT.unchecked);
     assert.match(err(), /vulnerability check incomplete: OSV\.dev unreachable/);
     assert.match(err(), /Cannot pass with --fail-on high/);
-    assert.match(out(), /Vulnerabilities were not fully checked in 1 package\.json/);
+    assert.match(err(), /Vulnerabilities were not fully checked in 1 package\.json/);
     assert.match(out(), /No findings were reported, but the vulnerability check is incomplete/);
   }, 'outage');
 });
@@ -278,4 +281,206 @@ test('scripts/cli.js check maps the same codes to the process exit status', () =
   assert.equal(run(project({})), EXIT.ok);
   assert.equal(run(project({}, { minSeverity: 'loud' })), EXIT.policy);
   assert.equal(run(path.join(os.tmpdir(), `pg-check-missing-${process.pid}-${Date.now()}`)), EXIT.usage);
+});
+
+// --- every way a vulnerability check can be incomplete is a gap: exit 4 under --fail-on, a warning without it
+
+/** A folder with the given files (relative path -> content), and the folder itself. */
+function tree(files: Record<string, string>): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pg-check-tree-'));
+  dirs.push(dir);
+  for (const [file, content] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), content);
+  }
+  return dir;
+}
+
+test('a malformed package.json is a gap: exit 4 under --fail-on, with the reason on stderr', async () => {
+  const dir = tree({ 'package.json': '{ "dependencies": ' });
+  const { io, err } = capture();
+  assert.equal(await runCheck([dir, '--fail-on', 'high'], io), EXIT.unchecked);
+  assert.match(err(), /package\.json is not valid JSON, so none of its dependencies were checked/);
+});
+
+test('a malformed workspace member is a gap, even when the root is fine', async () => {
+  const dir = tree({ 'package.json': JSON.stringify({ name: 'root', workspaces: ['packages/*'] }), 'packages/a/package.json': '{ "name": ' });
+  const { io, err } = capture();
+  assert.equal(await runCheck([dir, '--fail-on', 'high'], io), EXIT.unchecked);
+  assert.match(err(), /packages\/a\/package\.json: vulnerability check incomplete/);
+});
+
+test('a dependency not on one line of package.json is a gap (no network needed)', async () => {
+  const dir = tree({ 'package.json': '{ "dependencies": { "lodash":\n "4.17.20" } }' });
+  const { io, err } = capture();
+  assert.equal(await runCheck([dir, '--fail-on', 'high'], io), EXIT.unchecked);
+  assert.match(err(), /could not be located on a line of package\.json/);
+});
+
+test('a dependency with no known version (a tag such as latest) is a gap', async () => {
+  const dir = project({ x: 'latest' });
+  const { io, err } = capture();
+  assert.equal(await runCheck([dir, '--fail-on', 'high'], io), EXIT.unchecked);
+  assert.match(err(), /no version is known for 1 dependency \(x\)/);
+});
+
+test('an unsupported lockfile turns transitive checks off: a gap', async () => {
+  const dir = project(LODASH);
+  fs.writeFileSync(path.join(dir, 'bun.lockb'), Buffer.from([0, 1, 2, 3]));
+  await withStubbedNetwork({}, async () => {
+    const { io, err } = capture();
+    assert.equal(await runCheck([dir, '--fail-on', 'high'], io), EXIT.unchecked);
+    assert.match(err(), /transitive dependencies were not checked/);
+  });
+});
+
+test('an unreadable package-lock.json is a gap', async () => {
+  const dir = project(LODASH);
+  fs.writeFileSync(path.join(dir, 'package-lock.json'), '{ not json');
+  await withStubbedNetwork({}, async () => {
+    const { io, err } = capture();
+    assert.equal(await runCheck([dir, '--fail-on', 'high'], io), EXIT.unchecked);
+    assert.match(err(), /the lockfile could not be read or its format is not supported/);
+  });
+});
+
+test('a registry outage leaves later versions unchecked: a gap', async () => {
+  const dir = project(LODASH);
+  await withStubbedNetwork({}, async () => {
+    const { io, err } = capture();
+    assert.equal(await runCheck([dir, '--fail-on', 'high'], io), EXIT.unchecked);
+    assert.match(err(), /later versions of lodash were not checked \(no registry data\)/);
+  }, 'registry-outage');
+});
+
+test('advisory lists cut off at the page limit are a gap', async () => {
+  const dir = project(LODASH);
+  await withStubbedNetwork({}, async () => {
+    const { io, err } = capture();
+    assert.equal(await runCheck([dir, '--fail-on', 'high'], io), EXIT.unchecked);
+    assert.match(err(), /1 package has more advisories than were fetched/);
+  }, 'paging');
+});
+
+test('a registry that lists no version the range allows is not a gap', async () => {
+  const dir = project({ lodash: '^9.0.0' });
+  await withStubbedNetwork({}, async () => {
+    assert.equal(await runCheck([dir, '--fail-on', 'high'], capture().io), EXIT.ok);
+  });
+});
+
+test('the incomplete check is reported on stderr, not stdout', async () => {
+  const dir = tree({ 'package.json': '{ "dependencies": ' });
+  const { io, out, err } = capture();
+  await runCheck([dir], io);
+  assert.doesNotMatch(out(), /not fully checked|incomplete: /);
+  assert.match(err(), /Vulnerabilities were not fully checked in 1 package\.json/);
+  assert.match(out(), /see stderr/);
+});
+
+test('parity: a gap changes only vulnGaps, not the scan notes that editors show', async () => {
+  const { scan } = await import('../analysis/scan');
+  const { CHECK_SETTINGS } = await import('../cli/check');
+  const dir = tree({ 'package.json': '{ "dependencies": ' });
+  const result = await scan('{ "dependencies": ', path.join(dir, 'package.json'), CHECK_SETTINGS);
+  assert.deepEqual(result.notes, ['package.json is not valid JSON yet']);
+  assert.equal(result.vulnGaps?.length, 1);
+});
+
+test('a stray lockfile and node_modules above the project are never read', async () => {
+  const parent = tree({
+    'package-lock.json': JSON.stringify({ lockfileVersion: 3, packages: { '': {}, 'node_modules/lodash': { version: '1.0.0' } } }),
+    'node_modules/lodash/package.json': JSON.stringify({ name: 'lodash', version: '1.0.0' }),
+    'app/package.json': JSON.stringify({ name: 'app', dependencies: LODASH }),
+  });
+  await withStubbedNetwork({ lodash: CRITICAL }, async () => {
+    const { io, out } = capture();
+    await runCheck([path.join(parent, 'app')], io);
+    // the floor version is used (guessed), not the 1.0.0 copies above the project
+    assert.match(out(), /lodash may be vulnerable \(version guessed from 4\.17\.20/);
+    assert.doesNotMatch(out(), /package-lock|was ignored/);
+  });
+});
+
+test('declared workspaces that match no package.json exit 2 instead of checking only the root', async () => {
+  const dir = tree({ 'package.json': JSON.stringify({ name: 'root', workspaces: ['packages/*'] }) });
+  const { io, err } = capture();
+  assert.equal(await runCheck([dir], io), EXIT.usage);
+  assert.match(err(), /declares workspaces, but no package\.json matches them/);
+});
+
+test('workspace members are found through their declared pattern, nested ones too', async () => {
+  const dir = tree({
+    'package.json': JSON.stringify({ name: 'root', workspaces: ['apps/*/web', 'libs/**'] }),
+    'apps/x/web/package.json': JSON.stringify({ name: 'web' }),
+    'libs/deep/er/package.json': JSON.stringify({ name: 'er' }),
+    'other/package.json': JSON.stringify({ name: 'other' }),
+  });
+  const { io, out } = capture();
+  assert.equal(await runCheck([dir], io), EXIT.ok);
+  assert.match(out(), /3 package\.json files/);
+});
+
+test('the policy of a member folder applies to that member only', async () => {
+  const dir = tree({
+    'package.json': JSON.stringify({ name: 'root', workspaces: ['packages/*'] }),
+    'packages/a/package.json': JSON.stringify({ name: 'a' }),
+    'pkg-guard.json': JSON.stringify({ minSeverity: 'critical' }),
+  });
+  const { io, out } = capture();
+  await runCheck([dir], io);
+  assert.match(out(), /pkg-guard\.json applied/);
+  assert.equal((out().match(/pkg-guard\.json applied/g) ?? []).length, 1);
+});
+
+/** Runs scripts/cli.js check in a child process, optionally with a preload that stubs fetch (the child's network is replaced). */
+function runCli(args: string[], options: { env?: Record<string, string>; preload?: string } = {}): { status: number; stdout: string; stderr: string } {
+  const cli = path.resolve(__dirname, '../../scripts/cli.js');
+  const execArgv = options.preload ? ['-r', options.preload] : [];
+  try {
+    const stdout = execFileSync(process.execPath, [...execArgv, cli, 'check', ...args], { encoding: 'utf8', stdio: 'pipe', env: { ...process.env, ...options.env } });
+    return { status: 0, stdout, stderr: '' };
+  } catch (error: any) {
+    return { status: error.status, stdout: String(error.stdout ?? ''), stderr: String(error.stderr ?? '') };
+  }
+}
+
+/** A preload that answers OSV like the tests above; STUB_MODE=outage makes OSV unreachable. */
+function stubPreload(): string {
+  const file = path.join(tree({}), 'stub-fetch.cjs');
+  fs.writeFileSync(file, `
+const real = globalThis.fetch;
+const json = (value) => new Response(JSON.stringify(value), { headers: { 'content-type': 'application/json' } });
+globalThis.fetch = async (input, init) => {
+  const url = String(input);
+  if (url.endsWith('/querybatch')) {
+    if (process.env.STUB_MODE === 'outage') throw new TypeError('fetch failed');
+    const queries = JSON.parse(init.body).queries;
+    return json({ results: queries.map((q) => ({ vulns: q.package.name === 'lodash' ? [{ id: 'GHSA-crit-0001' }] : [] })) });
+  }
+  if (url.includes('/vulns/')) return json({ id: 'GHSA-crit-0001', database_specific: { severity: 'CRITICAL' }, affected: [{ package: { name: 'lodash', ecosystem: 'npm' }, ranges: [{ type: 'SEMVER', events: [{ introduced: '0' }, { fixed: '4.17.21' }] }] }] });
+  return new Response('{}', { status: 404 });
+};
+`);
+  return file;
+}
+
+test('child process: a critical Finding over the threshold exits 1', () => {
+  const result = runCli([project(LODASH), '--fail-on', 'high'], { preload: stubPreload() });
+  assert.equal(result.status, EXIT.findings, result.stderr);
+  assert.match(result.stdout, /error vuln/);
+});
+
+test('child process: an OSV outage with --fail-on exits 4 with the reason on stderr', () => {
+  const result = runCli([project(LODASH), '--fail-on', 'high'], { preload: stubPreload(), env: { STUB_MODE: 'outage' } });
+  assert.equal(result.status, EXIT.unchecked);
+  assert.match(result.stderr, /vulnerability check incomplete: OSV\.dev unreachable/);
+});
+
+test('child process: a missing build (core not compiled) exits 2, not 1', () => {
+  const emptyRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'pg-check-root-'));
+  dirs.push(emptyRoot);
+  const result = runCli([project({})], { env: { PKG_GUARD_ROOT: emptyRoot } });
+  assert.equal(result.status, EXIT.usage);
+  assert.match(result.stderr, /The core is not compiled/);
 });

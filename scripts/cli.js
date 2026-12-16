@@ -635,10 +635,19 @@ async function interactive() {
 }
 
 /** `check` runs the compiled core (pnpm cli core compile); the scan engine is not duplicated here. Its exit codes are in src/cli/check.ts. */
+// Exit 2 covers a setup or internal failure too, so it never collides with 1 (a Finding met --fail-on).
 async function runCheckCommand(args) {
   const compiled = path.join(root, 'dist', 'cli', 'check.js');
-  if (!fs.existsSync(compiled)) throw new Error('The core is not compiled. Run "pnpm cli core compile" first.');
-  return require(compiled).runCheck(args);
+  if (!fs.existsSync(compiled)) {
+    console.error('The core is not compiled. Run "pnpm cli core compile" first.');
+    return 2;
+  }
+  try {
+    return await require(compiled).runCheck(args);
+  } catch (error) {
+    console.error(`check failed unexpectedly: ${error.message}`);
+    return 2;
+  }
 }
 
 async function main() {

@@ -4,7 +4,7 @@ import { Severity, Vuln } from '../types/index';
 const OSV = 'https://api.osv.dev/v1';
 const TTL = 6 * 60 * 60 * 1000;
 const MAX_PAGES = 50;
-const idCache = new Map<string, { t: number; ids: string[] }>();
+const idCache = new Map<string, { t: number; ids: string[]; truncated: boolean }>();
 /** Advisory details by id, with the time they were fetched: they expire like the ids do, so a changed advisory is picked up. */
 const detailCache = new Map<string, { at: number; value: any }>();
 /** Requests in flight, so concurrent scans (a monorepo refresh) ask OSV once. */
@@ -198,7 +198,8 @@ async function fetchIds(chunk: Pkg[]): Promise<void> {
       ids.push(...(next.results?.[0]?.vulns ?? []).map((v: any) => v.id as string));
       token = next.results?.[0]?.next_page_token;
     }
-    idCache.set(queryOf(chunk[k]), { t: Date.now(), ids });
+    // a token still left after MAX_PAGES means the advisory list is incomplete (see stats.truncated)
+    idCache.set(queryOf(chunk[k]), { t: Date.now(), ids, truncated: !!token });
   }
 }
 
@@ -256,7 +257,7 @@ function allowedVuln(d: any, p: Pkg): Vuln | undefined {
  * record (`MAL-`), which is critical by its id alone. The failure is not
  * cached, so a later scan fetches the details again. `stats.unloaded`, when given, is set to the number of such Advisories.
  */
-export async function osvQuery(pkgs: Pkg[], stats?: { unloaded: number }): Promise<Map<string, Vuln[]>> {
+export async function osvQuery(pkgs: Pkg[], stats?: { unloaded: number; truncated?: number }): Promise<Map<string, Vuln[]>> {
   const unique = [...new Map(pkgs.filter((p) => p.version).map((p) => [keyOf(p), p])).values()];
   const queries = [...new Map(unique.map((p) => [queryOf(p), p])).values()];
   const now = Date.now();
@@ -301,6 +302,10 @@ export async function osvQuery(pkgs: Pkg[], stats?: { unloaded: number }): Promi
     }
     if (list.length) out.set(keyOf(p), list);
   }
-  if (stats) stats.unloaded = unloaded.size;
+  if (stats) {
+    stats.unloaded = unloaded.size;
+    // packages whose advisory list was cut off at MAX_PAGES pages
+    stats.truncated = queries.filter((p) => idCache.get(queryOf(p))?.truncated).length;
+  }
   return out;
 }

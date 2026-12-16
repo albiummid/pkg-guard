@@ -13,7 +13,7 @@ export const EXIT = {
   ok: 0,
   /** A Finding meets --fail-on. */
   findings: 1,
-  /** Bad arguments, or no package.json at the given path. */
+  /** Bad arguments, no package.json at the given path, workspaces that match no package.json, or an internal failure (missing build, unexpected error). */
   usage: 2,
   /** A pkg-guard.json is invalid or unreadable. Nothing is scanned. */
   policy: 3,
@@ -27,7 +27,7 @@ export type FailOn = (typeof FAIL_ON)[number];
 const USAGE = `Usage: pnpm cli check [folder | package.json] [--fail-on ${FAIL_ON.join('|')}]
 
 Scans the project (or workspace) at the folder and prints its Findings. Without --fail-on the Findings never change the exit code.
-Exit codes: ${EXIT.ok} no Finding meets --fail-on, ${EXIT.findings} a Finding meets --fail-on, ${EXIT.usage} usage error or no package.json,
+Exit codes: ${EXIT.ok} no Finding meets --fail-on, ${EXIT.findings} a Finding meets --fail-on, ${EXIT.usage} usage error, no package.json, or an internal failure,
 ${EXIT.policy} invalid ${POLICY_FILE} (nothing is checked), ${EXIT.unchecked} --fail-on given but some advisories could not be checked (no Finding met it).`;
 
 /** Host defaults for the CLI. A policy file overrides minSeverity and adds Suppressions; nothing else in a policy applies here. */
@@ -103,13 +103,31 @@ export function parseArgs(args: string[]): ParsedArgs | { error: string } {
   return out;
 }
 
-const MAX_WORKSPACE_DEPTH = 6;
+const MAX_WORKSPACE_DEPTH = 8;
 
-/** package.json files of the workspace members declared by `root`, found by walking the folder tree (node_modules and dot folders skipped). */
+/** A workspace glob as segments, without a leading `./` or trailing `/`. */
+const globSegments = (pattern: string): string[] => pattern.trim().replace(/^\.\//, '').replace(/\/+$/, '').split('/').filter(Boolean);
+
+/** One glob segment as a regular expression (`*` and `?` only; `**` is handled by the caller). */
+const segmentMatcher = (segment: string): RegExp =>
+  new RegExp(`^${[...segment].map((c) => (c === '*' ? '[^/]*' : c === '?' ? '[^/]' : c.replace(/[.+^${}()|[\]\\]/g, '\\$&'))).join('')}$`);
+
+/**
+ * Whether a folder at `rel` (its path segments) can hold a member that `pattern` matches: it is on the pattern's path, or the pattern
+ * has a `**` and could reach below it. Lets the walk skip folders no declared workspace can reach.
+ */
+function mayMatchBelow(pattern: string, rel: string[]): boolean {
+  const segments = globSegments(pattern);
+  if (segments.includes('**')) return true;
+  return rel.length <= segments.length && rel.every((seg, i) => segmentMatcher(segments[i]).test(seg));
+}
+
+/** package.json files of the workspace members declared by `root`. Only folders on a declared pattern's path are visited. */
 function workspaceMembers(root: string, patterns: string[]): string[] {
   const out: string[] = [];
-  const walk = (dir: string, depth: number): void => {
-    if (depth > MAX_WORKSPACE_DEPTH) return;
+  const descend = patterns.filter((p) => !p.trim().startsWith('!'));
+  const walk = (dir: string, rel: string[]): void => {
+    if (rel.length >= MAX_WORKSPACE_DEPTH) return;
     let entries: fs.Dirent[];
     try {
       entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -117,15 +135,17 @@ function workspaceMembers(root: string, patterns: string[]): string[] {
       return;
     }
     for (const entry of entries) {
+      // symlinks are not followed, node_modules and dot folders are never members
       if (!entry.isDirectory() || entry.name === 'node_modules' || entry.name.startsWith('.')) continue;
+      const childRel = [...rel, entry.name];
+      if (!descend.some((p) => mayMatchBelow(p, childRel))) continue;
       const child = path.join(dir, entry.name);
-      const rel = path.relative(root, child).split(path.sep).join('/');
       const manifest = path.join(child, 'package.json');
-      if (matchesWorkspaces(patterns, rel) && fs.existsSync(manifest)) out.push(manifest);
-      walk(child, depth + 1);
+      if (matchesWorkspaces(patterns, childRel.join('/')) && fs.existsSync(manifest)) out.push(manifest);
+      walk(child, childRel);
     }
   };
-  walk(root, 1);
+  walk(root, []);
   return out.sort();
 }
 
@@ -143,7 +163,10 @@ function locate(target: string): { error: string } | { root: string; manifests: 
   const manifest = path.join(root, 'package.json');
   if (!fs.existsSync(manifest)) return { error: `No package.json in ${target}` };
   const patterns = declaredPatterns(root);
-  return { root, manifests: [manifest, ...(patterns.length ? workspaceMembers(root, patterns) : [])] };
+  const members = patterns.length ? workspaceMembers(root, patterns) : [];
+  // Declared workspaces that match nothing would otherwise be checked as the root alone, which looks like a complete check.
+  if (patterns.length && !members.length) return { error: `${target} declares workspaces, but no package.json matches them (folders are searched to depth ${MAX_WORKSPACE_DEPTH}; symlinked folders are not followed)` };
+  return { root, manifests: [manifest, ...members] };
 }
 
 const displayPath = (file: string): string => {
@@ -180,9 +203,8 @@ export function formatText(report: CheckReport): string {
     }
   }
   const scanned = report.files.length === 1 ? '1 package.json' : `${report.files.length} package.json files`;
-  const incomplete = report.files.filter((f) => f.result.vulnGaps?.length).length;
-  if (incomplete) lines.push(`Vulnerabilities were not fully checked in ${incomplete === 1 ? '1 package.json' : `${incomplete} package.json files`}; see the warning on stderr.`);
-  if (total === 0) lines.push(incomplete ? `No findings were reported, but the vulnerability check is incomplete.` : `No findings in ${scanned}.`);
+  const incomplete = report.files.some((f) => f.result.vulnGaps?.length);
+  if (total === 0) lines.push(incomplete ? 'No findings were reported, but the vulnerability check is incomplete (see stderr).' : `No findings in ${scanned}.`);
   else lines.push(`${total} ${total === 1 ? 'finding' : 'findings'} (${levels.error} error, ${levels.warning} warning, ${levels.info} info) in ${scanned}.`);
   const failing = [...report.failing.values()].reduce((n, list) => n + list.length, 0);
   if (report.failOn) lines.push(failing ? `${failing} ${failing === 1 ? 'finding meets' : 'findings meet'} --fail-on ${report.failOn}.` : `No finding meets --fail-on ${report.failOn}.`);
@@ -224,8 +246,8 @@ export async function runCheck(args: string[], io: CheckIo = consoleIo): Promise
     const { policy, file } = loaded[i];
     const settings = policy ? applyPolicy(CHECK_SETTINGS, policy) : CHECK_SETTINGS;
     const text = await fs.promises.readFile(manifest, 'utf8');
-    const workspace = located.manifests.length > 1;
-    const result = await scan(text, manifest, settings, workspace ? { stopAt: located.root } : {});
+    // the scan never looks above the located root, so a stray lockfile or node_modules in a parent folder is not the project's
+    const result = await scan(text, manifest, settings, { stopAt: located.root });
     files.push({
       file: displayPath(manifest),
       manifest,
@@ -247,7 +269,10 @@ export async function runCheck(args: string[], io: CheckIo = consoleIo): Promise
   // Advisories that were not checked are reported on stderr. They never pass a gate silently: with --fail-on the run exits 4,
   // unless a Finding already met the threshold (then 1).
   const gaps = files.flatMap((f) => (f.result.vulnGaps ?? []).map((gap) => ({ file: f.file, gap })));
+  // The reasons go to stderr with the warning, so a pipeline reading stdout cannot mistake an incomplete check for a complete one.
   for (const { file, gap } of gaps) io.err(`${file}: vulnerability check incomplete: ${gap}.`);
+  const incompleteFiles = new Set(gaps.map((g) => g.file)).size;
+  if (incompleteFiles) io.err(`Vulnerabilities were not fully checked in ${incompleteFiles === 1 ? '1 package.json' : `${incompleteFiles} package.json files`}; the reasons are listed above.`);
   const anyFailing = [...failing.values()].some((list) => list.length > 0);
   if (anyFailing) return EXIT.findings;
   if (gaps.length && parsed.failOn) {

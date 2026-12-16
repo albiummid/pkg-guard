@@ -106,6 +106,7 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
     pkg = JSON.parse(stripBom(text));
   } catch {
     notes.push('package.json is not valid JSON yet');
+    (result.vulnGaps ??= []).push('package.json is not valid JSON, so none of its dependencies were checked');
     return result;
   }
   const dir = path.dirname(pkgFile);
@@ -134,14 +135,18 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
   const unlocated = Object.keys(rootDeps).filter((n) => !located.has(n));
   if (unlocated.length) notes.push(`${unlocated.length} ${unlocated.length === 1 ? 'dependency' : 'dependencies'} could not be located on a line of package.json and ${unlocated.length === 1 ? 'is' : 'are'} not checked: ${unlocated.join(', ')}`);
 
+  if (unlocated.length) (result.vulnGaps ??= []).push(`${unlocated.length} ${unlocated.length === 1 ? 'dependency' : 'dependencies'} could not be located on a line of package.json, so ${unlocated.length === 1 ? 'it was' : 'they were'} not checked for vulnerabilities`);
+
   // 1. resolve what is actually installed (lockfile > node_modules > range)
   let graph: Graph | null = null;
   const skippedLocks: string[] = [];
   const lock = await findLock(dir, stopAt, skippedLocks);
   for (const f of skippedLocks) notes.push(`${f} was ignored: that folder is not a workspace root this package belongs to`);
   if (lock && lock.pm !== result.pm.name) {
+    if (s.checkTransitive) (result.vulnGaps ??= []).push(`${path.basename(lock.file)} belongs to ${lock.pm}, so transitive dependencies were not checked for vulnerabilities`);
     notes.push(`${path.basename(lock.file)} belongs to ${lock.pm}, not ${result.pm.name}; it was ignored and transitive vulnerability checks are off`);
   } else if (lock && !lock.kind) {
+    if (s.checkTransitive) (result.vulnGaps ??= []).push(`${path.basename(lock.file)} is not supported, so transitive dependencies were not checked for vulnerabilities`);
     notes.push(`${path.basename(lock.file)} is not supported yet (it is a binary file; "bun install --save-text-lockfile" writes a bun.lock); transitive vulnerability checks are off`);
   } else if (lock) {
     try {
@@ -157,6 +162,7 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
     } catch (e) {
       notes.push(`could not read lockfile: ${e}`);
     }
+    if (!graph && s.checkTransitive) (result.vulnGaps ??= []).push('the lockfile could not be read or its format is not supported, so transitive dependencies were not checked for vulnerabilities');
     if (!graph) notes.push('lockfile format not supported (package-lock v1? a pnpm-lock.yaml with no lockfileVersion? bun.lock?); transitive checks disabled');
   }
   const g: Graph = graph ?? { kind: 'none', nodes: new Map(), roots: new Map() };
@@ -194,6 +200,8 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
   const unknown = entries.filter((e) => !result.installed.has(e.name) && !SKIP_RANGE.test(e.range)).map((e) => e.name);
   if (unknown.length) notes.push(`no version is known for ${unknown.length} ${unknown.length === 1 ? 'dependency' : 'dependencies'} (a tag, a union or another range with no lowest version, and nothing installed), so ${unknown.length === 1 ? 'it was' : 'they were'} not checked: ${unknown.join(', ')}`);
 
+  if (unknown.length) (result.vulnGaps ??= []).push(`no version is known for ${unknown.length} ${unknown.length === 1 ? 'dependency' : 'dependencies'} (${unknown.join(', ')}), so ${unknown.length === 1 ? 'it was' : 'they were'} not checked for vulnerabilities`);
+
   result.duplicates = duplicateGroups(g);
 
   // 2. registry (updates + deprecations, and the versions a range allows when nothing is installed)
@@ -223,10 +231,11 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
         floorOnly.set(why, [...(floorOnly.get(why) ?? []), n.name]);
         return n;
       });
-      const loading = { unloaded: 0 };
+      const loading = { unloaded: 0, truncated: 0 };
       const vulns = await osvQuery(nodes, loading);
       result.hits = attribute(g, vulns);
       result.source = 'osv';
+      if (loading.truncated) (result.vulnGaps ??= []).push(`${loading.truncated} ${loading.truncated === 1 ? 'package has' : 'packages have'} more advisories than were fetched`);
       if (loading.unloaded) {
         const n = loading.unloaded;
         notes.push(`${n} ${n === 1 ? 'advisory' : 'advisories'} could not be loaded; results may be incomplete`);
@@ -234,6 +243,8 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
       }
       for (const [why, names] of floorOnly) {
         const one = names.length === 1;
+        // a registry outage or switched-off update checks leave later versions unchecked; a registry listing none the range allows does not
+        if (why !== 'the registry lists no version the range allows') (result.vulnGaps ??= []).push(`later versions of ${names.join(', ')} were not checked (${why})`);
         notes.push(`only the lowest version of the range was checked for ${names.length} ${one ? 'dependency' : 'dependencies'} with nothing installed (${why}); later versions ${one ? 'its range allows' : 'their ranges allow'} were not checked: ${names.join(', ')}`);
       }
     } catch (e) {

@@ -39,7 +39,7 @@ Any other key, a wrong type, or a date that is not ISO 8601 makes the whole file
 
 ## Check in CI
 
-`pnpm cli check` runs the same scan as the editors on a project or workspace, applies its `pkg-guard.json`, and prints the Findings:
+`pnpm cli check` runs the same scan as the editors on a project or workspace, applies its `pkg-guard.json`, and prints the Findings. It runs the compiled core, so run `pnpm cli core compile` first.
 
 ```sh
 pnpm cli core compile                                  # once, so the compiled core exists
@@ -47,17 +47,29 @@ pnpm cli check                                         # the folder you are in
 pnpm cli check ./apps/web --fail-on high               # one project, or a package.json path
 ```
 
-A folder whose `package.json` declares `workspaces` (or has a `pnpm-workspace.yaml`) is checked with all of its members. Without `--fail-on` the Findings are printed and the exit code is still `0`. With it, the command exits `1` when a Finding's Advisory is at or above that Severity (`low`, `moderate`, `high` or `critical`). Unrated advisories count as meeting any threshold. Updates, deprecations, stale ranges, duplicate versions and out-of-sync installs have no Severity, so they never fail the run.
+- **Workspaces.** A folder whose `package.json` declares `workspaces` (or has a `pnpm-workspace.yaml`) is checked together with its members. Members are found through the declared patterns; folders are searched to depth 8, `node_modules` and dot folders are skipped, and symlinked folders are not followed. Declared workspaces that match no `package.json` exit `2` instead of checking only the root.
+- **Policy files.** Each `package.json` reads the `pkg-guard.json` in its own folder. A root policy does not cover workspace members; give each member its own file.
+- **Lockfiles and node_modules** are looked for only in the project folder, or in the workspace root for a member. A lockfile in a parent folder is not used. To check against a monorepo's lockfile, run `check` on the monorepo root.
+- **Trust.** The CLI treats the project as untrusted: a project's `.npmrc` is not read, so its registry and credentials are not used. Your user `.npmrc` is still read. Registry lookups use the default registry unless your user `.npmrc` sets another.
+- **Severity.** Without `--fail-on` the Findings are printed and the exit code stays `0`. With `--fail-on`, the command exits `1` when a vulnerability Finding's Advisory is at or above that Severity (`low`, `moderate`, `high` or `critical`). Unrated advisories count as meeting any threshold. Updates, deprecations, stale ranges, duplicate versions and out-of-sync installs have no Severity, so they never fail the run.
 
 | Exit code | Meaning |
 |---|---|
 | `0` | No Finding meets `--fail-on` (or `--fail-on` was not given). |
 | `1` | A Finding meets `--fail-on`. |
-| `2` | Bad arguments, or the folder or `package.json` does not exist. |
+| `2` | Bad arguments, no `package.json` at the path, workspaces that match no `package.json`, or an internal failure (for example the core is not compiled). |
 | `3` | A `pkg-guard.json` is invalid or unreadable. Nothing is checked. |
-| `4` | `--fail-on` was given, some advisories could not be checked (the advisory service was unreachable, or some advisory details did not load), and no Finding met the threshold. The reasons are printed on stderr. |
+| `4` | `--fail-on` was given, the vulnerability check is incomplete, and no Finding met the threshold. The reasons are on stderr. |
 
-The check uses the default settings of the CLI (VS Code and JetBrains settings are not read). It does not read a project's `.npmrc` unless it is trusted by the host, so registry credentials from the user's own `.npmrc` still apply. An update check and an advisory lookup need network access. When advisories could not be checked, the run prints a warning on stderr. With `--fail-on` it exits `4` instead of `0` (unless a Finding already meets the threshold, then `1`), so an outage cannot pass a gate. Without `--fail-on` the exit code stays `0`. See [ADR-0003](docs/adr/0003-check-exit-codes.md).
+**Incomplete checks.** Some vulnerabilities cannot be checked, and a gate must not pass on them. The check reports each reason on stderr (`vulnerability check incomplete: …`) and, with `--fail-on`, exits `4` unless a Finding already met the threshold (then `1`). These cases are incomplete:
+
+- the advisory service (OSV.dev) is unreachable, or some advisory details did not load;
+- an advisory list was longer than the page limit;
+- a dependency is not on one line of `package.json`, or has no known version (a tag such as `latest`, or a union range) while nothing is installed;
+- a lockfile belongs to another package manager, is unsupported, or cannot be read, so transitive dependencies are not checked;
+- the registry could not be read, so later versions of a range were not checked.
+
+A project with no lockfile is not incomplete: its direct dependencies are checked at the installed or lowest version of their range. Without `--fail-on` these cases still print the warning and exit `0`. See [ADR-0003](docs/adr/0003-check-exit-codes.md).
 
 ## Install
 
