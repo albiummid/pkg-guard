@@ -230,6 +230,7 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
       if (loading.unloaded) {
         const n = loading.unloaded;
         notes.push(`${n} ${n === 1 ? 'advisory' : 'advisories'} could not be loaded; results may be incomplete`);
+        (result.vulnGaps ??= []).push(`${n} ${n === 1 ? 'advisory' : 'advisories'} could not be loaded`);
       }
       for (const [why, names] of floorOnly) {
         const one = names.length === 1;
@@ -244,9 +245,11 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
           notes.push(`OSV.dev unreachable (${e}); used ${g.kind} audit instead`);
         } catch (e2) {
           notes.push(`vulnerability check failed: OSV.dev unreachable (${e}) and the ${g.kind} audit failed too (${e2})`);
+          (result.vulnGaps ??= []).push(`OSV.dev unreachable (${e}) and the ${g.kind} audit failed too (${e2})`);
         }
       } else {
         notes.push(`vulnerability check failed: ${e}`);
+        (result.vulnGaps ??= []).push(`OSV.dev unreachable (${e})`);
       }
     }
   }

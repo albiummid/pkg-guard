@@ -21,7 +21,9 @@ interface Stub {
  * Replaces fetch for one test. `advisories` maps a package name to the Advisories OSV reports for it; the registry lists 4.17.20 and
  * 4.17.21 for lodash, so an exact 4.17.20 pin also gets an available update.
  */
-async function withStubbedNetwork<T>(advisories: Record<string, Advisory[]>, body: (stub: Stub) => Promise<T>): Promise<T> {
+type Mode = 'ok' | 'outage' | 'detail-failure';
+
+async function withStubbedNetwork<T>(advisories: Record<string, Advisory[]>, body: (stub: Stub) => Promise<T>, mode: Mode = 'ok'): Promise<T> {
   const real = globalThis.fetch;
   const stub: Stub = { calls: [] };
   const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
@@ -29,12 +31,15 @@ async function withStubbedNetwork<T>(advisories: Record<string, Advisory[]>, bod
     const url = String(input);
     stub.calls.push(url);
     if (url.endsWith('/querybatch')) {
+      if (mode === 'outage') throw new TypeError('fetch failed');
       const queries: { package: { name: string } }[] = JSON.parse(init.body).queries;
       return json({ results: queries.map((q) => ({ vulns: (advisories[q.package.name] ?? []).map((a) => ({ id: a.id })) })) });
     }
     const detail = /\/vulns\/(.+)$/.exec(url);
     if (detail) {
       const id = decodeURIComponent(detail[1]);
+      // detail-failure: only Advisories whose id contains "broken" fail to load
+      if (mode === 'detail-failure' && id.includes('broken')) return json({ error: 'unavailable' }, 500);
       const owner = Object.entries(advisories).find(([, list]) => list.some((a) => a.id === id))?.[0] ?? 'lodash';
       const advisory = Object.values(advisories).flat().find((a) => a.id === id);
       return json({
@@ -205,6 +210,59 @@ test('bad arguments exit 2', async () => {
   for (const args of [[dir, '--fail-on', 'loud'], [dir, '--fail-on'], [dir, '--bogus'], [dir, dir]]) {
     assert.equal(await runCheck(args, capture().io), EXIT.usage, args.join(' '));
   }
+});
+
+// --- vulnerability checks that could not run to completion: exit 4, never a pass
+
+const BROKEN = [{ id: 'GHSA-broken-0001' }];
+
+test('an OSV outage with --fail-on exits 4 and says why on stderr', async () => {
+  const dir = project(LODASH);
+  await withStubbedNetwork({ lodash: CRITICAL }, async () => {
+    const { io, err, out } = capture();
+    assert.equal(await runCheck([dir, '--fail-on', 'high'], io), EXIT.unchecked);
+    assert.match(err(), /vulnerability check incomplete: OSV\.dev unreachable/);
+    assert.match(err(), /Cannot pass with --fail-on high/);
+    assert.match(out(), /Vulnerabilities were not fully checked in 1 package\.json/);
+    assert.match(out(), /No findings were reported, but the vulnerability check is incomplete/);
+  }, 'outage');
+});
+
+test('an OSV outage without --fail-on stays 0 but prints the warning', async () => {
+  const dir = project(LODASH);
+  await withStubbedNetwork({ lodash: CRITICAL }, async () => {
+    const { io, err } = capture();
+    assert.equal(await runCheck([dir], io), EXIT.ok);
+    assert.match(err(), /vulnerability check incomplete: OSV\.dev unreachable/);
+  }, 'outage');
+});
+
+test('advisories whose details did not load exit 4 under --fail-on', async () => {
+  const dir = project(LODASH);
+  await withStubbedNetwork({ lodash: BROKEN }, async () => {
+    const { io, err } = capture();
+    assert.equal(await runCheck([dir, '--fail-on', 'low'], io), EXIT.unchecked);
+    assert.match(err(), /1 advisory could not be loaded/);
+  }, 'detail-failure');
+});
+
+test('a Finding over the threshold still exits 1 when other advisories did not load', async () => {
+  const dir = project(LODASH);
+  await withStubbedNetwork({ lodash: [...CRITICAL, ...BROKEN] }, async () => {
+    const { io, err, out } = capture();
+    assert.equal(await runCheck([dir, '--fail-on', 'high'], io), EXIT.findings);
+    assert.match(out(), /error vuln/);
+    assert.match(err(), /could not be loaded/);
+  }, 'detail-failure');
+});
+
+test('advisories that did not load without --fail-on stay 0 with a warning', async () => {
+  const dir = project(LODASH);
+  await withStubbedNetwork({ lodash: BROKEN }, async () => {
+    const { io, err } = capture();
+    assert.equal(await runCheck([dir], io), EXIT.ok);
+    assert.match(err(), /could not be loaded/);
+  }, 'detail-failure');
 });
 
 test('scripts/cli.js check maps the same codes to the process exit status', () => {

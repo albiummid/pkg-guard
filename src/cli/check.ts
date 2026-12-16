@@ -17,6 +17,8 @@ export const EXIT = {
   usage: 2,
   /** A pkg-guard.json is invalid or unreadable. Nothing is scanned. */
   policy: 3,
+  /** --fail-on was given and some advisories could not be checked, and no Finding met it. The run cannot pass. */
+  unchecked: 4,
 } as const;
 
 export const FAIL_ON = ['low', 'moderate', 'high', 'critical'] as const;
@@ -26,7 +28,7 @@ const USAGE = `Usage: pnpm cli check [folder | package.json] [--fail-on ${FAIL_O
 
 Scans the project (or workspace) at the folder and prints its Findings. Without --fail-on the Findings never change the exit code.
 Exit codes: ${EXIT.ok} no Finding meets --fail-on, ${EXIT.findings} a Finding meets --fail-on, ${EXIT.usage} usage error or no package.json,
-${EXIT.policy} invalid ${POLICY_FILE} (nothing is checked).`;
+${EXIT.policy} invalid ${POLICY_FILE} (nothing is checked), ${EXIT.unchecked} --fail-on given but some advisories could not be checked (no Finding met it).`;
 
 /** Host defaults for the CLI. A policy file overrides minSeverity and adds Suppressions; nothing else in a policy applies here. */
 export const CHECK_SETTINGS: Settings = {
@@ -178,7 +180,9 @@ export function formatText(report: CheckReport): string {
     }
   }
   const scanned = report.files.length === 1 ? '1 package.json' : `${report.files.length} package.json files`;
-  if (total === 0) lines.push(`No findings in ${scanned}.`);
+  const incomplete = report.files.filter((f) => f.result.vulnGaps?.length).length;
+  if (incomplete) lines.push(`Vulnerabilities were not fully checked in ${incomplete === 1 ? '1 package.json' : `${incomplete} package.json files`}; see the warning on stderr.`);
+  if (total === 0) lines.push(incomplete ? `No findings were reported, but the vulnerability check is incomplete.` : `No findings in ${scanned}.`);
   else lines.push(`${total} ${total === 1 ? 'finding' : 'findings'} (${levels.error} error, ${levels.warning} warning, ${levels.info} info) in ${scanned}.`);
   const failing = [...report.failing.values()].reduce((n, list) => n + list.length, 0);
   if (report.failOn) lines.push(failing ? `${failing} ${failing === 1 ? 'finding meets' : 'findings meet'} --fail-on ${report.failOn}.` : `No finding meets --fail-on ${report.failOn}.`);
@@ -240,6 +244,15 @@ export async function runCheck(args: string[], io: CheckIo = consoleIo): Promise
     }
   }
   io.out(formatText({ target: displayPath(path.resolve(parsed.target)), files, failOn: parsed.failOn, failing }));
+  // Advisories that were not checked are reported on stderr. They never pass a gate silently: with --fail-on the run exits 4,
+  // unless a Finding already met the threshold (then 1).
+  const gaps = files.flatMap((f) => (f.result.vulnGaps ?? []).map((gap) => ({ file: f.file, gap })));
+  for (const { file, gap } of gaps) io.err(`${file}: vulnerability check incomplete: ${gap}.`);
   const anyFailing = [...failing.values()].some((list) => list.length > 0);
-  return anyFailing ? EXIT.findings : EXIT.ok;
+  if (anyFailing) return EXIT.findings;
+  if (gaps.length && parsed.failOn) {
+    io.err(`Cannot pass with --fail-on ${parsed.failOn}: some advisories were not checked. Re-run when the advisory service is reachable.`);
+    return EXIT.unchecked;
+  }
+  return EXIT.ok;
 }

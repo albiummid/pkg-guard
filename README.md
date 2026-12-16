@@ -55,8 +55,9 @@ A folder whose `package.json` declares `workspaces` (or has a `pnpm-workspace.ya
 | `1` | A Finding meets `--fail-on`. |
 | `2` | Bad arguments, or the folder or `package.json` does not exist. |
 | `3` | A `pkg-guard.json` is invalid or unreadable. Nothing is checked. |
+| `4` | `--fail-on` was given, some advisories could not be checked (the advisory service was unreachable, or some advisory details did not load), and no Finding met the threshold. The reasons are printed on stderr. |
 
-The check uses the default settings of the CLI (VS Code and JetBrains settings are not read). It does not read a project's `.npmrc` unless it is trusted by the host, so registry credentials from the user's own `.npmrc` still apply. An update check and an advisory lookup need network access; if the advisory service is unreachable the notes say so and the run can pass without checking vulnerabilities. See [ADR-0003](docs/adr/0003-check-exit-codes.md).
+The check uses the default settings of the CLI (VS Code and JetBrains settings are not read). It does not read a project's `.npmrc` unless it is trusted by the host, so registry credentials from the user's own `.npmrc` still apply. An update check and an advisory lookup need network access. When advisories could not be checked, the run prints a warning on stderr. With `--fail-on` it exits `4` instead of `0` (unless a Finding already meets the threshold, then `1`), so an outage cannot pass a gate. Without `--fail-on` the exit code stays `0`. See [ADR-0003](docs/adr/0003-check-exit-codes.md).
 
 ## Install
 

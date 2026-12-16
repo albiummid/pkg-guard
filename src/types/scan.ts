@@ -42,6 +42,8 @@ export interface ScanResult {
   pm: PackageManager;
   source: 'osv' | 'audit' | 'none';
   notes: string[];
+  /** Why the vulnerability check is incomplete (an outage, or Advisories whose details did not load). Empty when every Advisory was checked. */
+  vulnGaps?: string[];
   /** `engines.node` of the scanned manifest, if any */
   projectNode?: string;
 }
