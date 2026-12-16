@@ -520,6 +520,21 @@
     "configuration": {
       "title": "Pkg Guard",
       "properties": {
+        "pkgGuard.preset": {
+          "type": "string",
+          "enum": [
+            "quiet",
+            "balanced",
+            "strict"
+          ],
+          "enumDescriptions": [
+            "Fewest Findings: vulnerabilities below high, no update suggestions, no out-of-sync warnings.",
+            "Vulnerabilities below moderate are hidden; update suggestions and out-of-sync warnings on, major-version updates off.",
+            "Every Finding: all severities, update suggestions including major versions, out-of-sync warnings. Same as before presets."
+          ],
+          "default": "strict",
+          "description": "One choice for how many Findings show. Sets the minimum Severity and the update options (pkgGuard.minSeverity, enableOutdated, showMajorUpdates, checkSync). Any of those set explicitly overrides the preset for that option. Vulnerability checks are not affected."
+        },
         "pkgGuard.enableVulnerabilities": {
           "type": "boolean",
           "default": true,
@@ -544,18 +559,15 @@
         },
         "pkgGuard.enableOutdated": {
           "type": "boolean",
-          "default": true,
-          "description": "Suggest newer versions from the registry."
+          "description": "Suggest newer versions from the registry. Unset, it follows pkgGuard.preset."
         },
         "pkgGuard.showMajorUpdates": {
           "type": "boolean",
-          "default": true,
-          "description": "Also suggest updates that cross a major version."
+          "description": "Also suggest updates that cross a major version. Unset, it follows pkgGuard.preset."
         },
         "pkgGuard.checkSync": {
           "type": "boolean",
-          "default": true,
-          "description": "Warn when node_modules doesn't match package.json, and offer to raise a range to the installed version."
+          "description": "Warn when node_modules doesn't match package.json, and offer to raise a range to the installed version. Unset, it follows pkgGuard.preset."
         },
         "pkgGuard.minSeverity": {
           "type": "string",
@@ -565,8 +577,7 @@
             "high",
             "critical"
           ],
-          "default": "low",
-          "description": "Hide vulnerabilities below this severity. Advisories that have no severity rating are always shown."
+          "description": "Hide vulnerabilities below this severity. Advisories that have no severity rating are always shown. Unset, it follows pkgGuard.preset."
         },
         "pkgGuard.auditFallback": {
           "type": "boolean",

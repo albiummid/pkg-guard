@@ -42,16 +42,31 @@ Dependents are checked among your direct dependencies, using their installed `no
 
 ## Settings
 
+### Presets
+
+`pkgGuard.preset` picks how many Findings show. Each preset sets the four options marked "from preset" in the table, and any of them you set yourself wins over the preset. Vulnerability checks, the registry and the rest are not part of a preset.
+
+| Preset | Minimum Severity | Update suggestions | Major-version updates | Out-of-sync warnings |
+|---|---|---|---|---|
+| `quiet` | `high` | off | off | off |
+| `balanced` | `moderate` | on | off | on |
+| `strict` (default) | `low` | on | on | on |
+
+`strict` is the default because it is what Pkg Guard showed before presets, so an upgrade changes nothing until you pick another preset.
+
+### All options
+
 | Setting | Default | |
 |---|---|---|
 | `pkgGuard.enableVulnerabilities` | `true` | |
 | `pkgGuard.checkTransitive` | `true` | needs a supported lockfile |
 | `pkgGuard.refreshIntervalHours` | `6` | re-scan with fresh advisories this often; `0` turns it off |
 | `pkgGuard.importWarnings` | `true` | warnings on imports in JS / TS files |
-| `pkgGuard.enableOutdated` | `true` | |
-| `pkgGuard.showMajorUpdates` | `true` | |
-| `pkgGuard.checkSync` | `true` | flag packages missing from or out of step with `node_modules`, and ranges behind the installed version |
-| `pkgGuard.minSeverity` | `low` | `low` / `moderate` / `high` / `critical` |
+| `pkgGuard.preset` | `strict` | `quiet`, `balanced` or `strict`; sets the four options below in one choice (see Presets) |
+| `pkgGuard.enableOutdated` | from preset (`true`) | update suggestions; set it to override the preset |
+| `pkgGuard.showMajorUpdates` | from preset (`true`) | updates that cross a major version; set it to override the preset |
+| `pkgGuard.checkSync` | from preset (`true`) | flag packages missing from or out of step with `node_modules`, and ranges behind the installed version; set it to override the preset |
+| `pkgGuard.minSeverity` | from preset (`low`) | `low` / `moderate` / `high` / `critical`; set it to override the preset |
 | `pkgGuard.auditFallback` | `true` | |
 | `pkgGuard.registry` | `https://registry.npmjs.org` | |
 | `pkgGuard.ignoredAdvisories` | `[]` | |

@@ -10,6 +10,7 @@ import com.intellij.openapi.options.BoundConfigurable
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogPanel
 import com.intellij.ui.dsl.builder.COLUMNS_LARGE
+import com.intellij.ui.dsl.builder.Row
 import com.intellij.ui.dsl.builder.bindIntText
 import com.intellij.ui.dsl.builder.bindItem
 import com.intellij.ui.dsl.builder.bindSelected
@@ -25,12 +26,15 @@ class PkgGuardSettings : PersistentStateComponent<PkgGuardSettings.State> {
         var nodePath: String = "node"
         var enableVulnerabilities: Boolean = true
         var checkTransitive: Boolean = true
-        var enableOutdated: Boolean = true
         var importWarnings: Boolean = true
         var refreshIntervalHours: Int = 6
-        var showMajorUpdates: Boolean = true
-        var checkSync: Boolean = true
-        var minSeverity: String = "low"
+        /** One choice for the options below (see [Presets]). */
+        var preset: String = Presets.DEFAULT
+        // The options a preset sets. null means the user has not set it, so the preset decides it.
+        var enableOutdated: Boolean? = null
+        var showMajorUpdates: Boolean? = null
+        var checkSync: Boolean? = null
+        var minSeverity: String? = null
         var auditFallback: Boolean = true
         var installAfterFix: String = "ask"
         var registry: String = "https://registry.npmjs.org"
@@ -46,14 +50,19 @@ class PkgGuardSettings : PersistentStateComponent<PkgGuardSettings.State> {
         state = s
     }
 
+    /** The options the scan runs with: the preset, with each option the user set explicitly on top. */
+    fun resolved(): Presets.Values = state.let {
+        Presets.resolve(it.preset, it.minSeverity, it.enableOutdated, it.showMajorUpdates, it.checkSync)
+    }
+
     /** The `Settings` object of src/types/scan.ts. `yarn audit` / `npm audit` run code from the project, so they need a trusted project. */
     fun forSidecar(project: Project): Map<String, Any> = mapOf(
         "enableVulnerabilities" to state.enableVulnerabilities,
         "checkTransitive" to state.checkTransitive,
-        "enableOutdated" to state.enableOutdated,
-        "showMajorUpdates" to state.showMajorUpdates,
-        "checkSync" to state.checkSync,
-        "minSeverity" to state.minSeverity,
+        "enableOutdated" to resolved().enableOutdated,
+        "showMajorUpdates" to resolved().showMajorUpdates,
+        "checkSync" to resolved().checkSync,
+        "minSeverity" to resolved().minSeverity,
         "auditFallback" to (state.auditFallback && ProjectTrust.isTrusted(project)),
         "registry" to state.registry,
         "trusted" to ProjectTrust.isTrusted(project),
@@ -62,6 +71,16 @@ class PkgGuardSettings : PersistentStateComponent<PkgGuardSettings.State> {
         "suppressions" to state.suppressions.map { it.toSidecar() },
     )
 }
+
+/** The choice of an option the user has not set: the preset decides it. */
+private const val FROM_PRESET = "From preset"
+
+/** On, Off, or From preset for a setting the preset governs (null is From preset). */
+private fun Row.presetChoice(get: () -> Boolean?, set: (Boolean?) -> Unit) =
+    comboBox(listOf(FROM_PRESET, "On", "Off")).bindItem(
+        { get().let { v -> if (v == null) FROM_PRESET else if (v) "On" else "Off" } },
+        { set(if (it == "On") true else if (it == "Off") false else null) },
+    )
 
 class PkgGuardConfigurable(private val project: Project) : BoundConfigurable("Pkg Guard") {
     private fun csv(list: MutableList<String>, set: (MutableList<String>) -> Unit) =
@@ -76,18 +95,25 @@ class PkgGuardConfigurable(private val project: Project) : BoundConfigurable("Pk
                 textField().bindText(s::nodePath).columns(COLUMNS_LARGE).comment("Node.js 24 or newer. Runs the scanner bundled with the plugin.")
             }
             group("Checks") {
+                row("Preset:") {
+                    comboBox(Presets.names).bindItem({ s.preset }, { s.preset = it ?: Presets.DEFAULT })
+                        .comment("One choice for the minimum Severity and the update options below. An option set below overrides the preset.")
+                }
                 row { checkBox("Report known vulnerabilities (OSV.dev)").bindSelected(s::enableVulnerabilities) }
                 row { checkBox("Include transitive dependencies (yarn.lock / package-lock.json / pnpm-lock.yaml / bun.lock)").bindSelected(s::checkTransitive) }
                 row { checkBox("Show vulnerability warnings on imports in JS / TS files").bindSelected(s::importWarnings) }
-                row { checkBox("Suggest newer versions from the registry").bindSelected(s::enableOutdated) }
-                row { checkBox("Also suggest updates that cross a major version").bindSelected(s::showMajorUpdates) }
-                row { checkBox("Warn when node_modules doesn't match package.json, and offer to raise ranges to the installed version").bindSelected(s::checkSync) }
+                row("Suggest newer versions from the registry:") { presetChoice({ s.enableOutdated }, { s.enableOutdated = it }) }
+                row("Also suggest updates that cross a major version:") { presetChoice({ s.showMajorUpdates }, { s.showMajorUpdates = it }) }
+                row("Warn when node_modules doesn't match package.json:") {
+                    presetChoice({ s.checkSync }, { s.checkSync = it }).comment("Also offers to raise ranges to the installed version")
+                }
                 row { checkBox("Fall back to yarn / npm audit when OSV.dev is unreachable (trusted projects only)").bindSelected(s::auditFallback) }
                 row("Re-scan every (hours):") {
                     intTextField(0..168).bindIntText(s::refreshIntervalHours).comment("Fetches fresh advisories and versions so new vulnerabilities show up in a long-running IDE. 0 turns it off.")
                 }
                 row("Hide vulnerabilities below:") {
-                    comboBox(listOf("low", "moderate", "high", "critical")).bindItem({ s.minSeverity }, { s.minSeverity = it ?: "low" })
+                    comboBox(listOf(FROM_PRESET, "low", "moderate", "high", "critical"))
+                        .bindItem({ s.minSeverity ?: FROM_PRESET }, { s.minSeverity = if (it == FROM_PRESET) null else it })
                 }
             }
             group("Updates") {
