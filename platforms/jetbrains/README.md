@@ -20,7 +20,7 @@ Vulnerability warnings and update suggestions right inside `package.json`, inclu
   - a message with what Pkg Guard needs when the project has no `package.json`.
 - **Status bar widget**: vulnerable and update counts over the project's `package.json` files (the tooltip names the data source); click to re-scan with fresh data. **Pkg Guard: Re-scan** is also in *Find Action*.
 - **Compatibility check** before an update: peer dependencies, `engines.node`, and companion updates.
-- **Settings page** under *Settings | Tools | Pkg Guard*.
+- **Settings page** under *Settings | Tools | Pkg Guard*. A **Preset** (Quiet, Balanced or Strict) sets the minimum Severity and the update options in one choice; an option you set yourself overrides the preset. Quiet shows the fewest Findings (minimum Severity high, no update suggestions, no out-of-sync warnings), Balanced hides vulnerabilities below moderate (no major-version updates), and Strict, the default, shows everything as before presets. The VS Code README lists the same values.
 
 ## Requirements
 
