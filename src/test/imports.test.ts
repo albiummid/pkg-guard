@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { importFindings } from '../imports/findings';
+import { importFindings, importSizes } from '../imports/findings';
 import { locateImports, packageName } from '../imports/locate';
 import { locateDeps } from '../manifest/packageJson';
 import { handle } from '../server';
@@ -78,4 +78,22 @@ test('server: importFindings', async () => {
   const r = JSON.parse(await handle(JSON.stringify({ id: 7, method: 'importFindings', params: { text: "require('lodash')", manifests: [root] } })));
   assert.equal(r.id, 7);
   assert.deepEqual(r.result[0].ref, { name: 'lodash', line: 0, start: 8, end: 16 });
+});
+
+test('importSizes resolves nearest manifest and formats unpacked size', async () => {
+  const ws = { ...manifest(WS, []), sizes: { lodash: 145_408 } };
+  const root = { ...manifest(ROOT, []), sizes: { lodash: 1_400_000, qs: 51_200 } };
+  const src = "import _ from 'lodash/fp';\nimport qs from 'qs';\nimport { z } from 'zod';\n";
+  const out = importSizes(src, [ws, root]);
+  assert.deepEqual(
+    out.map((s) => ({ name: s.ref.name, line: s.ref.line, inline: s.inline, hover: s.hover })),
+    [
+      { name: 'lodash', line: 0, inline: '142 KB', hover: 'Unpacked size: 142 KB' },
+      { name: 'qs', line: 1, inline: '50 KB', hover: 'Unpacked size: 50 KB' },
+    ],
+  );
+
+  const r = JSON.parse(await handle(JSON.stringify({ id: 8, method: 'importSizes', params: { text: "require('qs')", manifests: [root] } })));
+  assert.equal(r.id, 8);
+  assert.equal(r.result[0].inline, '50 KB');
 });

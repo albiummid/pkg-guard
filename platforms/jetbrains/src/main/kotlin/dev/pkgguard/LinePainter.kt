@@ -32,9 +32,19 @@ class PkgGuardLinePainter : EditorLinePainter() {
                 .map { it.level to it.inline }
             else -> emptyList()
         }
-        if (hints.isEmpty()) return null
+        val sizeTexts = if (isSourceFile(file) && service.settings.state.showPackageSize == "inline") {
+            service.importSizes[file.path].orEmpty()
+                .filter { it.ref.line == lineNumber && it.ref.end <= text.length && text.substring(it.ref.start + 1, it.ref.end - 1).let { s -> s == it.ref.name || s.startsWith(it.ref.name + "/") } }
+                .map { it.inline }
+        } else emptyList()
+
+        if (hints.isEmpty() && sizeTexts.isEmpty()) return null
+        if (hints.isEmpty()) {
+            return listOf(LineExtensionInfo("   " + sizeTexts.joinToString(", "), attributes("info")))
+        }
         val sorted = hints.sortedByDescending { RANK[it.first] ?: 0 }
-        return listOf(LineExtensionInfo("   " + sorted.joinToString("  ") { it.second }, attributes(sorted[0].first)))
+        val combined = sorted.joinToString("  ") { it.second } + (if (sizeTexts.isNotEmpty()) " · ${sizeTexts.joinToString(", ")}" else "")
+        return listOf(LineExtensionInfo("   $combined", attributes(sorted[0].first)))
     }
 
     /** Italic, in the color the scheme uses for errors / warnings / inlay hints, so it follows the theme. */

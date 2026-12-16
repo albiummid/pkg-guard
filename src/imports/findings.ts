@@ -1,4 +1,5 @@
-import { Finding, ImportFinding, ManifestFindings } from '../types';
+import { Finding, ImportFinding, ImportSize, ManifestFindings } from '../types';
+import { formatSize } from '../analysis/size';
 import { locateImports } from './locate';
 
 const RANK: Record<Finding['level'], number> = { error: 3, warning: 2, info: 1 };
@@ -28,6 +29,26 @@ export function importFindings(text: string, manifests: ManifestFindings[]): Imp
       code: fs[0].code,
       url: fs[0].url,
     });
+  }
+  return out;
+}
+
+/** Unpacked size of each imported package, resolved from the nearest manifest above the file that declares it. */
+export function importSizes(text: string, manifests: ManifestFindings[]): ImportSize[] {
+  const owner = new Map<string, number>();
+  for (const m of manifests) {
+    for (const e of m.entries) {
+      if (owner.has(e.name)) continue;
+      const bytes = m.sizes?.[e.name];
+      if (typeof bytes === 'number' && Number.isFinite(bytes) && bytes >= 0) owner.set(e.name, bytes);
+    }
+  }
+  const out: ImportSize[] = [];
+  for (const ref of locateImports(text)) {
+    const bytes = owner.get(ref.name);
+    if (bytes === undefined) continue;
+    const inline = formatSize(bytes);
+    out.push({ ref, bytes, inline, hover: `Unpacked size: ${inline}` });
   }
   return out;
 }

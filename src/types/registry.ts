@@ -4,6 +4,7 @@ export interface Manifest {
   peerDependenciesMeta?: Record<string, { optional?: boolean }>;
   engines?: { node?: string };
   deprecated?: string;
+  unpackedSize?: number;
 }
 
 export interface RegistryInfo {

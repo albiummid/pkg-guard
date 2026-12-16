@@ -51,7 +51,15 @@ async function load(name: string, registry: string, authorization: string | unde
       const manifests: Record<string, Manifest> = {};
       for (const [v, m] of Object.entries<any>(j.versions ?? {})) {
         if (m?.deprecated) deprecated[v] = String(m.deprecated);
-        manifests[v] = { dependencies: m.dependencies, peerDependencies: m.peerDependencies, peerDependenciesMeta: m.peerDependenciesMeta, engines: m.engines, deprecated: m.deprecated };
+        const size = typeof m?.dist?.unpackedSize === 'number' && Number.isFinite(m.dist.unpackedSize) && m.dist.unpackedSize >= 0 ? m.dist.unpackedSize : undefined;
+        manifests[v] = {
+          dependencies: m.dependencies,
+          peerDependencies: m.peerDependencies,
+          peerDependenciesMeta: m.peerDependenciesMeta,
+          engines: m.engines,
+          deprecated: m.deprecated,
+          ...(size !== undefined ? { unpackedSize: size } : {}),
+        };
       }
       info = { latest: j['dist-tags']?.latest, versions: Object.keys(j.versions ?? {}), deprecated, manifests };
     } else if (res.status !== 404) {
