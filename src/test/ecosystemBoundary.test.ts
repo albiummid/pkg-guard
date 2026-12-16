@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 // compiled to dist/test, so the sources are read from the source tree
 const SRC = path.join(__dirname, '..', '..', 'src');
-const SPECIFIER = /(?:from\s+|import\s+|require\(\s*)(['"])([^'"\n]+)\1/g;
+const SPECIFIER = /(?:from\s+|import\s+|import\(\s*|require\(\s*)(['"])([^'"\n]+)\1/g;
 
 function sourceFiles(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
