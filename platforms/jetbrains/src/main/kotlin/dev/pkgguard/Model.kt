@@ -63,6 +63,8 @@ data class VersionInfo(val latest: String? = null, val versions: List<String> = 
 data class Bump(val patch: String? = null, val minor: String? = null, val major: String? = null)
 
 data class ScanResponse(
+    /** The ecosystem the manifest was read as (`npm`): the id of its adapter in the engine, and its OSV.dev ecosystem name. */
+    val ecosystem: String,
     val entries: List<Entry>,
     val installed: Map<String, String>,
     val findings: List<Finding>,

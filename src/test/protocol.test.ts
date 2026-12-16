@@ -211,3 +211,9 @@ test('the check notices a disagreement', () => {
   assert.equal(tsType('Record<string, string[]>'), '{[String]}');
   assert.notEqual(tsType('number'), kotlinType('String'));
 });
+
+test('the scan response names its ecosystem, on both sides of the protocol', () => {
+  assert.deepEqual(tsShape('ScanResponse').ecosystem, { optional: false, type: 'String' });
+  const field = kotlinClasses().get('ScanResponse')?.ecosystem;
+  assert.deepEqual(field && { nullable: field.nullable, type: field.type }, { nullable: false, type: 'String' });
+});

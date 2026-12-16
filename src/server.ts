@@ -38,7 +38,8 @@ async function scanWithPolicy(p: Params): Promise<{ result: ScanResult; settings
 
 async function doScan(p: Params): Promise<ScanResponse> {
   const { result, settings } = await scanWithPolicy(p);
-  const { versions: v } = resolveAdapter({ ecosystem: result.ecosystem });
+  const adapter = resolveAdapter({ ecosystem: result.ecosystem });
+  const v = adapter.versions;
   const info: Record<string, { latest?: string; versions: string[]; deprecated: Record<string, string> }> = {};
   const bumps: Record<string, ReturnType<typeof v.bumpTargets>> = {};
   /** stable versions newer than the installed one, newest first: hosts never compare versions themselves */
@@ -53,6 +54,7 @@ async function doScan(p: Params): Promise<ScanResponse> {
     }
   }
   return {
+    ecosystem: adapter.id,
     entries: result.entries,
     installed: Object.fromEntries(result.installed),
     findings: buildFindings(result, settings),

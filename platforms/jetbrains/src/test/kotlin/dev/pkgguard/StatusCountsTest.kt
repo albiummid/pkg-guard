@@ -10,7 +10,7 @@ private val entry = Entry("a", "^1.0.0", "dependencies", 0, 0, 0, 0, 0)
 private fun finding(kind: String) = Finding(kind = kind, entry = entry, level = "warning", message = "m", inline = "i")
 
 private fun scan(source: String, vararg kinds: String) = ScanResponse(
-    entries = emptyList(), installed = emptyMap(), findings = kinds.map(::finding), info = emptyMap(), bumps = emptyMap(),
+    ecosystem = "npm", entries = emptyList(), installed = emptyMap(), findings = kinds.map(::finding), info = emptyMap(), bumps = emptyMap(),
     lock = "none", pm = Pm("npm", "npm install", "overrides"), source = source, notes = emptyList(),
 )
 

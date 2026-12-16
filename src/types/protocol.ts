@@ -19,6 +19,8 @@ export interface VersionInfo {
 }
 
 export interface ScanResponse {
+  /** The Ecosystem the manifest was read as: the id of its adapter, which is also its OSV.dev ecosystem name (`npm`). */
+  ecosystem: string;
   entries: DepEntry[];
   installed: Record<string, string>;
   findings: Finding[];
