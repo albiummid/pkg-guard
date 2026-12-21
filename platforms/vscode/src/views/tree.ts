@@ -124,6 +124,8 @@ export class PackagesTree implements vscode.TreeDataProvider<Node>, vscode.Dispo
     const st = states.get(p.uri.toString());
     const out: Node[] = [];
     const entries = locateDeps(text);
+    const scripts = Object.keys(pkg.scripts ?? {}).length;
+    if (scripts) out.push({ kind: 'group', id: 'scripts', uri: p.uri, label: 'Scripts', count: scripts });
     const attention = st ? needsAttention(entries, st.findings) : null;
     if (attention?.entries.length) {
       out.push({ kind: 'group', id: 'attention', uri: p.uri, label: 'Needs attention', count: attention.entries.length, description: attentionSummary(attention) });
@@ -132,8 +134,6 @@ export class PackagesTree implements vscode.TreeDataProvider<Node>, vscode.Dispo
       out.push({ kind: 'group', id: 'attention', uri: p.uri, label: 'Needs attention', count: 0, description: failures.has(p.uri.toString()) ? 'audit failed' : 'auditing…' });
     }
     out.push({ kind: 'group', id: 'actions', uri: p.uri, label: 'Actions', count: 0 });
-    const scripts = Object.keys(pkg.scripts ?? {}).length;
-    if (scripts) out.push({ kind: 'group', id: 'scripts', uri: p.uri, label: 'Scripts', count: scripts });
     for (const section of ['dependencies', 'devDependencies', 'optionalDependencies'] as Section[]) {
       const n = entries.filter((e) => e.section === section).length;
       if (n) out.push({ kind: 'group', id: 'deps', uri: p.uri, label: SECTION_LABEL[section], section, count: n });

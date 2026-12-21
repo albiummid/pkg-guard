@@ -20,12 +20,12 @@ Open **Pkg Guard** in the activity bar.
 
 ![Sidebar](https://raw.githubusercontent.com/albiummid/pkg-guard/master/docs/media/vscode-sidebar.gif)
 
-Every `package.json` in the workspace (monorepos included) appears as a project:
+Every `package.json` in the workspace (monorepos included) appears as a project. Its sections appear in this order:
 
-- **Scripts**: ▶ runs `npm|yarn|pnpm|bun run <script>` as a task (trusted workspaces only).
+- **Scripts** (when the project has scripts): ▶ runs `npm|yarn|pnpm|bun run <script>` as a task (trusted workspaces only).
 - **Needs attention**: dependencies with an actionable Finding (vulnerability, Transitive vulnerability, deprecation or Out-of-sync install), ordered by the most serious one.
-- **dependencies / devDependencies / optionalDependencies** with installed version and fix hints.
 - **Project actions**: install all, update all within the current major, add dependency, re-scan.
+- **dependencies / devDependencies / optionalDependencies** with installed version and fix hints.
 - **Upgrade report**: one Markdown report per project that groups available upgrades into safe (no breaking changes expected), needs caution (0.x minors, peer or Node-engine conflicts) and major, flags security fixes and deprecated packages, and includes a ready-to-run install command per group. Save or copy it from the notification.
 - **Per dependency** (inline buttons and right-click): update to latest or a chosen version, open the npm page or repository, show the changelog, check compatibility, remove.
 
