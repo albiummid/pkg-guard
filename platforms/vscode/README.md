@@ -18,7 +18,7 @@ Vulnerability warnings and update suggestions right inside `package.json`, inclu
 
 Open **Pkg Guard** in the activity bar.
 
-![Pkg Guard workflow in VS Code](https://raw.githubusercontent.com/albiummid/pkg-guard/master/docs/media/vscode-example.gif)
+![Pkg Guard in VS Code](https://raw.githubusercontent.com/albiummid/pkg-guard/master/docs/media/vscode-example.png)
 
 Every `package.json` in the workspace (monorepos included) appears as a project. Its sections appear in this order:
 

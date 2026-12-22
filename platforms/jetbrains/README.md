@@ -6,7 +6,7 @@ Vulnerability warnings and update suggestions right inside `package.json`, inclu
 
 ![Pkg Guard workflow in JetBrains IDEs](../../docs/media/jetbrains-example.gif)
 
-*Rendered workflow mockup: `Alt+Enter` overrides pin & peer compatibility check · [High-res still](../../docs/media/jetbrains-example.png)*
+*3 real JetBrains captures: inline annotations, tool window & package context menu · [Still](../../docs/media/jetbrains-example.png)*
 
 ## Features
 
