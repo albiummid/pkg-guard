@@ -68,6 +68,10 @@ _Avoid_: Issue, diagnostic, alert
 A Finding on a direct dependency that pulls in copies of a package the lockfile installs more than once (e.g. three copies of lodash). Copies are counted by installed version, and platform binaries and alias roots are not counted (yarn classic lockfiles carry no os/cpu, so platform binaries there are not excluded). It names every installed version and the versions this dependency reaches, calls out the vulnerable ones, and offers a Pin to the highest release when all versions are caret-compatible (or a range bump on the declared line). Left out when every copy is pulled only by duplicated parents, unless the project declares the package itself.
 _Avoid_: Duplicate dependency, multiple copies, dedupe finding
 
+**Line summary**:
+The one short text at the end of a dependency line and on its sidebar row, covering all of its Findings: `⚠ 24 vulnerabilities, update to 0.36.0` in the editor, `⚠ 24 → 0.36.0` in the sidebar. The count is every vulnerability and Transitive vulnerability; the version is the one its Update moves to, which need not fix all of them. The hover lists the details.
+_Avoid_: Inline text, badge
+
 **Import warning**:
 The vulnerability and Transitive vulnerability Findings of a dependency, repeated on an `import` / `require` of that package in a JS or TS source file. Uses the nearest `package.json` above the file that declares the package.
 _Avoid_: Import finding, import diagnostic

@@ -22,11 +22,11 @@ class PkgGuardLinePainter : EditorLinePainter() {
         val doc = FileDocumentManager.getInstance().getCachedDocument(file) ?: return null
         if (lineNumber >= doc.lineCount) return null
         val text = doc.getText(TextRange(doc.getLineStartOffset(lineNumber), doc.getLineEndOffset(lineNumber)))
-        // (level, inline) of this line; each one is skipped when the line no longer holds what was scanned (edited since)
+        // (level, text) of this line; each one is skipped when the line no longer holds what was scanned (edited since)
         val hints: List<Pair<String, String>> = when {
-            isPackageJson(file) -> service.states[file.path]?.findings.orEmpty()
-                .filter { it.entry.line == lineNumber && text.startsWith("\"${it.entry.name}\"", it.entry.nameStart) }
-                .map { it.level to it.inline }
+            isPackageJson(file) -> service.states[file.path]?.summaries.orEmpty()
+                .filter { it.line == lineNumber && text.contains("\"${it.name}\"") }
+                .map { it.level to it.text }
             isSourceFile(file) && service.settings.state.importWarnings -> service.importStates[file.path].orEmpty()
                 .filter { it.ref.line == lineNumber && it.ref.end <= text.length && text.substring(it.ref.start + 1, it.ref.end - 1).let { s -> s == it.ref.name || s.startsWith(it.ref.name + "/") } }
                 .map { it.level to it.inline }

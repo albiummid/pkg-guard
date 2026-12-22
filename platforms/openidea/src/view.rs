@@ -274,13 +274,16 @@ impl Tree<'_> {
             .iter()
             .filter(|f| f.entry.section == section && f.entry.name == name)
             .collect();
-        let hints: Vec<String> = mine
-            .iter()
-            .map(|f| present::inline_text(&f.inline))
-            .filter(|s| !s.is_empty())
-            .collect();
-        if !hints.is_empty() {
-            shown = format!("{shown}   {}", hints.join("  "));
+        let summary = mine.first().and_then(|f| {
+            let line = f.entry.line;
+            result
+                .summaries
+                .iter()
+                .find(|s| s.line == line && s.name == name)
+        });
+        if let Some(summary) = summary {
+            // first: a narrow tool window cuts off the end of the row
+            shown = format!("{} · {shown}", present::inline_text(&summary.short));
         }
         let icon = match mine.iter().map(|f| level_rank(&f.level)).max() {
             Some(3) => "error",

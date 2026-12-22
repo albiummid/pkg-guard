@@ -108,6 +108,34 @@ pub enum Fix {
     Install { title: String },
 }
 
+/// One vulnerable copy of a package, as a dependency line's hover lists it.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct VulnerablePackage {
+    pub name: String,
+    pub version: String,
+    pub count: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fixed_in: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+/// What one dependency line shows: a short text at its end, and the details for its hover.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LineSummary {
+    pub line: u32,
+    pub name: String,
+    pub level: String,
+    pub text: String,
+    pub short: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headline: Option<String>,
+    pub packages: Vec<VulnerablePackage>,
+    pub notes: Vec<String>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Finding {
@@ -124,6 +152,10 @@ pub struct Finding {
     pub fixes: Vec<Fix>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unfixed: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vulnerable: Option<VulnerablePackage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -165,6 +197,8 @@ pub struct ScanResponse {
     pub entries: Vec<Entry>,
     pub installed: BTreeMap<String, String>,
     pub findings: Vec<Finding>,
+    #[serde(default)]
+    pub summaries: Vec<LineSummary>,
     pub info: BTreeMap<String, VersionInfo>,
     pub bumps: BTreeMap<String, Bumps>,
     #[serde(default)]

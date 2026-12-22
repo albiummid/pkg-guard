@@ -4,7 +4,8 @@ import { fixEffect } from '@core/analysis/fixes';
 import { nextExpiryDelay } from '@core/analysis/suppressions';
 import { effectiveSettings } from '@core/analysis/policy';
 import { buildFindings } from '@core/analysis/findings';
-import { Finding, Fix, ScanResult } from '@core/types';
+import { lineSummaries } from '@core/analysis/lineSummary';
+import { DepUsage, Finding, Fix, LineSummary, ScanResult } from '@core/types';
 import { install, offerInstall } from './services/install';
 import { clearOsvCache } from '@core/sources/osv';
 import { clearRegistryCache } from '@core/ecosystems/npm/registry';
@@ -92,14 +93,14 @@ function publish(doc: vscode.TextDocument): void {
   if (!st) return;
   diagnostics.set(
     doc.uri,
-    st.findings.map((f) => {
-      const d = new vscode.Diagnostic(
-        new vscode.Range(f.entry.line, f.entry.nameStart, f.entry.line, f.entry.end),
-        f.message,
-        toSeverity(f.level),
-      );
+    // one Problem for each dependency: VS Code lists every Problem of a line above the hover card, which has the details
+    lineSummaries(st.findings).map((s) => {
+      const mine = st.findings.filter((f) => f.entry.line === s.line && f.entry.name === s.name);
+      const { entry } = mine[0];
+      const d = new vscode.Diagnostic(new vscode.Range(entry.line, entry.nameStart, entry.line, entry.end), `${s.name}: ${s.text.replace(/^⚠ /, '')}`, toSeverity(s.level));
       d.source = 'pkg-guard';
-      if (f.code && f.url) d.code = { value: f.code, target: vscode.Uri.parse(f.url) };
+      const advisory = mine.find((f) => f.level === s.level && f.code && f.url);
+      if (advisory?.code && advisory.url) d.code = { value: advisory.code, target: vscode.Uri.parse(advisory.url) };
       return d;
     }),
   );
@@ -107,33 +108,50 @@ function publish(doc: vscode.TextDocument): void {
 }
 
 const RANK = { error: 3, warning: 2, info: 1 } as const;
+const MAX_PACKAGES = 5;
+
+/** The hover card of a dependency line: vulnerable packages, the other Findings, the Fixes as links, then usage. */
+function summaryCard(uri: string, summary: LineSummary, findings: Finding[], usage: DepUsage | undefined): vscode.MarkdownString {
+  const md = new vscode.MarkdownString(undefined, true);
+  md.isTrusted = { enabledCommands: ['pkgGuard.applyFix'] };
+  const blocks = [`**${escapeMarkdown(summary.name)}** ${escapeMarkdown(findings[0]?.entry.range ?? '')}`];
+  if (summary.headline) {
+    const rows = summary.packages.slice(0, MAX_PACKAGES).map((p) => {
+      const name = p.url && /^https?:/.test(p.url) ? `[${escapeMarkdown(p.name)}](${p.url})` : escapeMarkdown(p.name);
+      return `| ${name} | ${p.count} | ${escapeMarkdown(p.version)}${p.fixedIn ? ` → ${escapeMarkdown(p.fixedIn)}` : ', no fix'} |`;
+    });
+    const rest = summary.packages.length - MAX_PACKAGES;
+    if (rest > 0) rows.push(`| +${rest} more | | |`);
+    blocks.push(`**⚠ ${escapeMarkdown(summary.headline)}**`, ['| Package | Count | Installed → fixed |', '|:--|:-:|:--|', ...rows].join('\n'));
+  }
+  if (summary.notes.length) blocks.push(summary.notes.map(escapeMarkdown).join('  \n'));
+  // ignoring stays in the Quick Fix menu: a line can have dozens of advisories
+  const links = findings.flatMap((f) => f.fixes.filter((fx) => fx.type !== 'ignoreAdvisory' && fx.type !== 'ignorePackage').map((fx) => {
+    // the link names the Finding and the Fix itself, not their position in a list that a re-scan may have reordered
+    const args = encodeURIComponent(JSON.stringify([uri, f.entry.line, f.kind, f.message, fx]));
+    return `[${escapeMarkdown(fx.title)}](command:pkgGuard.applyFix?${args})`;
+  }));
+  if (links.length) blocks.push(links.join('  \n'));
+  if (usage) blocks.push(escapeMarkdown(formatUsageHover(usage)));
+  md.appendMarkdown(blocks.join('\n\n'));
+  return md;
+}
 
 function decorate(ed: vscode.TextEditor): void {
-  const st = states.get(ed.document.uri.toString());
+  const uri = ed.document.uri.toString();
+  const st = states.get(uri);
   const buckets: Record<Finding['level'], vscode.DecorationOptions[]> = { error: [], warning: [], info: [] };
   if (st && st.version === ed.document.version) {
-    const byLine = new Map<number, Finding[]>();
-    for (const f of st.findings) byLine.set(f.entry.line, [...(byLine.get(f.entry.line) ?? []), f]);
-    for (const [line, fs] of byLine) {
-      const worst = fs.reduce((a, b) => (RANK[b.level] > RANK[a.level] ? b : a)).level;
-      const text = fs
-        .sort((a, b) => RANK[b.level] - RANK[a.level])
-        .map((f) => f.inline)
-        .join('  ');
-      const md = new vscode.MarkdownString(undefined, true);
-      md.isTrusted = { enabledCommands: ['pkgGuard.applyFix'] };
-      fs.forEach((f) => {
-        md.appendText(f.message + '\n');
-        for (const fx of f.fixes) {
-          // the link names the Finding and the Fix itself, not their position in a list that a re-scan may have reordered
-          const args = encodeURIComponent(JSON.stringify([ed.document.uri.toString(), line, f.kind, f.message, fx]));
-          md.appendMarkdown(`\n[${escapeMarkdown(fx.title)}](command:pkgGuard.applyFix?${args})\n`);
-        }
-        md.appendMarkdown('\n---\n');
-      });
+    const byLine = new Map<number, LineSummary[]>();
+    for (const s of lineSummaries(st.findings)) byLine.set(s.line, [...(byLine.get(s.line) ?? []), s]);
+    for (const [line, summaries] of byLine) {
+      summaries.sort((a, b) => RANK[b.level] - RANK[a.level]);
+      const worst = summaries[0].level;
+      const text = summaries.map((s) => s.text).join('  ');
+      const end = ed.document.lineAt(line).text.length;
       buckets[worst].push({
-        range: new vscode.Range(line, ed.document.lineAt(line).text.length, line, ed.document.lineAt(line).text.length),
-        hoverMessage: md,
+        range: new vscode.Range(line, end, line, end),
+        hoverMessage: summaries.map((s) => summaryCard(uri, s, st.findings.filter((f) => f.entry.line === line && f.entry.name === s.name), usages.get(uri)?.[s.name])),
         renderOptions: { after: { contentText: `   ${text}`, fontStyle: 'italic', color: new vscode.ThemeColor(worst === 'error' ? 'editorError.foreground' : worst === 'warning' ? 'editorWarning.foreground' : 'editorCodeLens.foreground') } },
       });
     }
@@ -303,12 +321,15 @@ export function activate(ctx: vscode.ExtensionContext): TestApi {
           if (!isPackageJson(doc)) return undefined;
           const st = states.get(doc.uri.toString());
           const pkgUsages = usages.get(doc.uri.toString());
-          if (!st || !pkgUsages) return undefined;
+          if (!st) return undefined;
           const entries = st.version === doc.version ? st.result.entries : locateDeps(doc.getText());
           const lineLen = doc.lineAt(pos.line).text.length;
-          const entry = entries.find((e) => pos.line === e.line && pos.character >= e.nameStart && pos.character <= lineLen);
+          const entry = entries.find((e) => pos.line === e.line && pos.character >= e.nameStart && pos.character < lineLen);
           if (!entry) return undefined;
-          const usage = pkgUsages[entry.name];
+          const usage = pkgUsages?.[entry.name];
+          const mine = st.version === doc.version ? st.findings.filter((f) => f.entry.line === entry.line && f.entry.name === entry.name) : [];
+          // past the end of the line the ghost text has its own hover
+          if (mine.length) return new vscode.Hover(summaryCard(doc.uri.toString(), lineSummaries(mine)[0], mine, usage), new vscode.Range(entry.line, entry.nameStart, entry.line, entry.end));
           if (!usage) return undefined;
           return new vscode.Hover(
             new vscode.MarkdownString(`**${escapeMarkdown(entry.name)}** — ${formatUsageHover(usage)}`),

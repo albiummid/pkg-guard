@@ -1,7 +1,7 @@
 //! How a scan result looks in the editor: Problems entries, the end-of-line text, the status counts.
 //! Pure functions of a `ScanResponse`, so what the user sees is unit-tested without a host.
 
-use crate::protocol::{Finding, ScanResponse};
+use crate::protocol::{LineSummary, ScanResponse};
 use openidea_plugin::{Decoration, Diagnostic, Position, Range, Severity};
 use std::collections::BTreeMap;
 
@@ -52,20 +52,29 @@ pub fn inline_text(inline: &str) -> String {
     inline.replace('\u{29c9}', "\u{21c4}")
 }
 
-/// One Problem per Finding, on the dependency's name-to-end span, plus each scan note as an Info Problem on the
-/// first line of the manifest (the spec's "line 1"; lines are 0-based in the SDK, so that is line 0).
+/// One Problem per dependency with a Finding, on its name-to-end span, plus each scan note as an Info Problem on the
+/// first line of the manifest (the spec's "line 1"; lines are 0-based in the SDK, so that is line 0). The host stacks
+/// every Problem of a line in its hover, so one per Finding would bury the summary.
 pub fn diagnostics_for(result: &ScanResponse, text: &str) -> Vec<Diagnostic> {
-    let mut out = Vec::with_capacity(result.findings.len() + result.notes.len());
-    for finding in &result.findings {
-        let line = finding.entry.line;
+    let mut out = Vec::with_capacity(result.summaries.len() + result.notes.len());
+    for summary in &result.summaries {
+        let mine = || {
+            result
+                .findings
+                .iter()
+                .filter(|f| f.entry.line == summary.line && f.entry.name == summary.name)
+        };
+        let Some(first) = mine().next() else { continue };
         let range = Range::new(
-            Position::new(line, finding.entry.name_start),
-            Position::new(line, finding.entry.end),
+            Position::new(summary.line, first.entry.name_start),
+            Position::new(summary.line, first.entry.end),
         );
         let mut diagnostic =
-            Diagnostic::new(range, severity_for(&finding.level), finding.message.clone());
+            Diagnostic::new(range, severity_for(&summary.level), hover_text(summary));
         diagnostic.source = Some(SOURCE.into());
-        diagnostic.code = finding.code.clone();
+        diagnostic.code = mine()
+            .find(|f| f.level == summary.level && f.code.is_some())
+            .and_then(|f| f.code.clone());
         out.push(diagnostic);
     }
     let first_line_end = line_len_utf16(text, 0).max(1);
@@ -78,36 +87,47 @@ pub fn diagnostics_for(result: &ScanResponse, text: &str) -> Vec<Diagnostic> {
     out
 }
 
-/// End-of-line text, one decoration per line with a Finding: the worst Level colours it, the Findings' `inline`
-/// texts are joined worst first, and the hover lists every message. Same wording as the VS Code extension
-/// (`decorate` in `extension.ts`), which is why the text comes from the sidecar rather than being built here.
+/// The hover of a dependency line as plain text: vulnerable packages, then the other Findings.
+fn hover_text(summary: &LineSummary) -> String {
+    const MAX_PACKAGES: usize = 5;
+    let text = summary.text.trim_start_matches("⚠ ");
+    let mut out = vec![format!("{}: {text}", summary.name)];
+    if summary.headline.is_some() {
+        for p in summary.packages.iter().take(MAX_PACKAGES) {
+            let fix = match &p.fixed_in {
+                Some(fixed) => format!("{} → {fixed}", p.version),
+                None => format!("{}, no fix", p.version),
+            };
+            out.push(format!("• {} ×{}: {fix}", p.name, p.count));
+        }
+        if summary.packages.len() > MAX_PACKAGES {
+            out.push(format!("+{} more", summary.packages.len() - MAX_PACKAGES));
+        }
+    }
+    out.extend(summary.notes.iter().cloned());
+    out.join("\n")
+}
+
+/// End-of-line text, one decoration per line with a Finding. The text comes from the sidecar (`lineSummaries` in
+/// `src/analysis/lineSummary.ts`), so every editor shows the same.
 pub fn decorations_for(result: &ScanResponse, text: &str) -> Vec<Decoration> {
-    let mut by_line: BTreeMap<u32, Vec<&Finding>> = BTreeMap::new();
-    for finding in &result.findings {
-        by_line.entry(finding.entry.line).or_default().push(finding);
+    let mut by_line: BTreeMap<u32, Vec<&LineSummary>> = BTreeMap::new();
+    for summary in &result.summaries {
+        by_line.entry(summary.line).or_default().push(summary);
     }
     by_line
         .into_iter()
-        .map(|(line, mut findings)| {
-            // stable: Findings of one Level keep the sidecar's order
-            findings.sort_by_key(|f| std::cmp::Reverse(rank(&f.level)));
-            let worst = findings[0].level.as_str();
+        .map(|(line, mut summaries)| {
+            summaries.sort_by_key(|s| std::cmp::Reverse(rank(&s.level)));
             let end = line_len_utf16(text, line);
-            let after = findings
-                .iter()
-                .map(|f| inline_text(&f.inline))
-                .filter(|s| !s.is_empty())
-                .collect::<Vec<_>>()
-                .join("  ");
-            let hover = findings
-                .iter()
-                .map(|f| f.message.as_str())
-                .collect::<Vec<_>>()
-                .join("\n\n");
+            let after: Vec<String> = summaries.iter().map(|s| inline_text(&s.text)).collect();
+            let after = after.join("  ");
+            let hover: Vec<String> = summaries.iter().map(|s| hover_text(s)).collect();
+            let hover = hover.join("\n\n");
             Decoration {
                 range: Range::new(Position::new(line, end), Position::new(line, end)),
-                style: style_for(worst).into(),
-                hover: (!hover.is_empty()).then_some(hover),
+                style: style_for(&summaries[0].level).into(),
+                hover: Some(hover),
                 after: (!after.is_empty()).then(|| format!("   {after}")),
             }
         })
@@ -170,7 +190,7 @@ pub fn source_label(source: &str) -> &'static str {
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use crate::protocol::{Entry, Pm};
+    use crate::protocol::{Entry, Finding, Pm, VulnerablePackage};
 
     pub fn finding(kind: &str, level: &str, line: u32, inline: &str) -> Finding {
         Finding {
@@ -192,10 +212,26 @@ pub mod tests {
             inline: inline.into(),
             fixes: vec![],
             unfixed: None,
+            vulnerable: None,
+            target: None,
         }
     }
 
     pub fn response(findings: Vec<Finding>, notes: Vec<&str>) -> ScanResponse {
+        // one summary a line, as the sidecar answers: its text is the first Finding's here
+        let mut summaries: Vec<LineSummary> = Vec::new();
+        for f in &findings {
+            if !summaries.iter().any(|s| s.line == f.entry.line) {
+                summaries.push(LineSummary {
+                    line: f.entry.line,
+                    name: f.entry.name.clone(),
+                    level: f.level.clone(),
+                    text: f.inline.clone(),
+                    short: f.inline.clone(),
+                    ..Default::default()
+                });
+            }
+        }
         ScanResponse {
             ecosystem: "npm".into(),
             lock: "none".into(),
@@ -206,6 +242,7 @@ pub mod tests {
                 root: None,
             },
             findings,
+            summaries,
             notes: notes.into_iter().map(str::to_owned).collect(),
             source: "osv".into(),
             ..Default::default()
@@ -236,7 +273,7 @@ pub mod tests {
             d.range,
             Range::new(Position::new(7, 4), Position::new(7, 20))
         );
-        assert_eq!(d.message, "message vuln");
+        assert_eq!(d.message, "react: x");
         assert_eq!(d.code.as_deref(), Some("GHSA-1"));
         assert_eq!(d.source.as_deref(), Some("pkg-guard"));
     }
@@ -258,41 +295,51 @@ pub mod tests {
     }
 
     #[test]
-    fn decorations_join_the_inline_text_worst_first_at_the_end_of_the_line() {
-        let result = response(
-            vec![
-                finding("outdated", "info", 2, "1.4.2 → 1.5.0"),
-                finding("vuln", "error", 2, "⚠ 2 vulns · 1.4.2 → 1.5.0"),
-                finding("outdated", "info", 3, ""),
+    fn a_line_shows_its_summary_and_lists_the_packages_on_hover() {
+        let mut result = response(vec![], vec![]);
+        result.summaries = vec![LineSummary {
+            line: 2,
+            name: "react".into(),
+            level: "error".into(),
+            text: "⚠ 3 vulnerabilities, update to 1.5.0".into(),
+            short: "⚠ 3 → 1.5.0".into(),
+            headline: Some("3 vulnerabilities (2 direct, 1 transitive)".into()),
+            packages: vec![
+                VulnerablePackage {
+                    name: "react".into(),
+                    version: "1.4.2".into(),
+                    count: 2,
+                    fixed_in: Some("1.5.0".into()),
+                    url: None,
+                },
+                VulnerablePackage {
+                    name: "qs".into(),
+                    version: "6.5.2".into(),
+                    count: 1,
+                    ..Default::default()
+                },
             ],
-            vec![],
-        );
-        let text =
-            "{\n  \"dependencies\": {\n    \"react\": \"^1.0.0\",\r\n    \"é😀\": \"1\"\n  }\n}\n";
+            notes: vec!["react: major update available".into()],
+        }];
+        let text = "{\n  \"dependencies\": {\n    \"é😀\": \"^1.0.0\",\r\n  }\n}\n";
         let decorations = decorations_for(&result, text);
-        assert_eq!(decorations.len(), 2);
+        assert_eq!(decorations.len(), 1);
         let first = &decorations[0];
         assert_eq!(
             first.after.as_deref(),
-            Some("   ⚠ 2 vulns · 1.4.2 → 1.5.0  1.4.2 → 1.5.0")
+            Some("   ⚠ 3 vulnerabilities, update to 1.5.0")
         );
         assert_eq!(first.style, "error");
         assert_eq!(
             first.range,
-            Range::new(Position::new(2, 22), Position::new(2, 22)),
-            "\\r is not part of the line"
+            Range::new(Position::new(2, 20), Position::new(2, 20)),
+            "UTF-16 columns (the emoji counts 2), and \\r is not part of the line"
         );
         assert_eq!(
             first.hover.as_deref(),
-            Some("message vuln\n\nmessage outdated")
-        );
-        let second = &decorations[1];
-        assert_eq!(second.after, None);
-        assert_eq!(second.style, "info");
-        assert_eq!(
-            second.range.start,
-            Position::new(3, 14),
-            "UTF-16 columns: the emoji counts 2"
+            Some(
+                "react: 3 vulnerabilities, update to 1.5.0\n• react ×2: 1.4.2 → 1.5.0\n• qs ×1: 6.5.2, no fix\nreact: major update available"
+            )
         );
     }
 

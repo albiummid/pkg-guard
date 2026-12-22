@@ -15,6 +15,7 @@
     <externalAnnotator language="JSON" implementationClass="dev.pkgguard.PackageJsonAnnotator"/>
     <!-- every language: JS / TS files are plain text without the JavaScript plugin; ImportAnnotator filters by extension -->
     <externalAnnotator language="" implementationClass="dev.pkgguard.ImportAnnotator"/>
+    <codeInsight.linkHandler prefix="#pkgguard/" handlerClass="dev.pkgguard.AdvisoryTooltipLink"/>
     <editor.linePainter implementation="dev.pkgguard.PkgGuardLinePainter"/>
     <postStartupActivity implementation="dev.pkgguard.PkgGuardStartup"/>
     <statusBarWidgetFactory id="dev.pkgguard.status" implementation="dev.pkgguard.PkgGuardStatusBarWidgetFactory"/>
