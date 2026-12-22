@@ -2,7 +2,7 @@
 
 Vulnerability warnings and update suggestions right inside your `package.json`, including **transitive** dependencies, with safe one-click fixes. Available for VS Code, the JetBrains IDEs (WebStorm, IntelliJ IDEA, …) and [OpenIDEA](platforms/openidea/README.md) (new, not yet on its marketplace).
 
-![Pkg Guard in VS Code](docs/media/vscode-example.png)
+![Pkg Guard in VS Code](docs/media/vscode-example.gif)
 
 ## Showcase
 
@@ -10,7 +10,7 @@ Vulnerability warnings and update suggestions right inside your `package.json`, 
 
 ![Pkg Guard in JetBrains IDEs](docs/media/jetbrains-example.gif)
 
-Static PNGs: [tool window](docs/media/jetbrains-example.png) · [inline highlighting](docs/media/jetbrains-inline-example.png) · [context menu](docs/media/jetbrains-context-menu-example.png) · [JetBrains guide](platforms/jetbrains/README.md)
+Static PNGs: [tool window](docs/media/jetbrains-example.png) · [hover details](docs/media/jetbrains-inline-example.png) · [context menu](docs/media/jetbrains-context-menu-example.png) · [JetBrains guide](platforms/jetbrains/README.md)
 
 ### OpenIDEA
 
@@ -26,7 +26,7 @@ Static PNG: [terminal check](docs/media/cli-example.png) · [CI usage, exit code
 
 ## Features
 
-- **Inline warnings** next to each dependency: known vulnerabilities, newer patch / minor / major versions.
+- **Inline warnings** next to each dependency, one short message each: `⚠ 24 vulnerabilities, update to 0.36.0`. Hover for the vulnerable packages, their fixed versions and newer major versions.
 - **Import warnings**: the same vulnerability warnings on the `import` / `require` lines of vulnerable packages in JS and TS files.
 - **Transitive vulnerabilities** from `yarn.lock` (classic or berry), `package-lock.json`, `pnpm-lock.yaml` or `bun.lock`, shown on the direct dependency that pulls them in.
 - **Nothing installed yet** (no lockfile entry, no `node_modules` copy): every published version the declared range allows is checked, not only its lowest, so an advisory that hits a later allowed release (a malicious publish, for example) is still reported. The warning says the package "may be vulnerable" and names the affected versions; its fix raises the range past them. The allowed versions come from the registry data fetched for update suggestions, so with update checks off, or no registry data, only the lowest version is checked and a scan note says so.

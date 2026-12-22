@@ -58,7 +58,14 @@
           "title": "Ignore advisory GHSA-gold-0001"
         }
       ],
-      "unfixed": false
+      "unfixed": false,
+      "vulnerable": {
+        "name": "deep",
+        "version": "1.0.0",
+        "count": 1,
+        "fixedIn": "1.0.1",
+        "url": "https://github.com/advisories/GHSA-gold-0001"
+      }
     },
     {
       "kind": "unsynced",
@@ -97,6 +104,7 @@
       "level": "info",
       "message": "left: minor update available 1.0.0 → 1.2.0",
       "inline": "↑ 1.2.0",
+      "target": "1.2.0",
       "fixes": [
         {
           "type": "setVersion",
@@ -125,6 +133,7 @@
       "level": "info",
       "message": "left: major update available 1.0.0 → 2.0.0 (check the changelog for breaking changes)",
       "inline": "⇡ 2.0.0 major",
+      "target": "2.0.0",
       "fixes": [
         {
           "type": "setVersion",
@@ -154,6 +163,7 @@
       "level": "info",
       "message": "right: major update available 2.0.0 → 3.0.0 (check the changelog for breaking changes)",
       "inline": "⇡ 3.0.0 major",
+      "target": "3.0.0",
       "fixes": [
         {
           "type": "setVersion",
@@ -166,6 +176,41 @@
           "name": "right",
           "title": "Don't suggest updates for right"
         }
+      ]
+    }
+  ],
+  "summaries": [
+    {
+      "line": 3,
+      "name": "left",
+      "level": "warning",
+      "text": "⚠ 1 vulnerability, update to 1.2.0",
+      "short": "⚠ 1 → 1.2.0",
+      "headline": "1 vulnerability (1 transitive)",
+      "packages": [
+        {
+          "name": "deep",
+          "version": "1.0.0",
+          "count": 1,
+          "fixedIn": "1.0.1",
+          "url": "https://github.com/advisories/GHSA-gold-0001"
+        }
+      ],
+      "notes": [
+        "left is not installed. Run npm install to sync node_modules with package.json.",
+        "left: minor update available 1.0.0 → 1.2.0",
+        "left: major update available 1.0.0 → 2.0.0 (check the changelog for breaking changes)"
+      ]
+    },
+    {
+      "line": 4,
+      "name": "right",
+      "level": "info",
+      "text": "major update available: 3.0.0",
+      "short": "⇡ 3.0.0 major",
+      "packages": [],
+      "notes": [
+        "right: major update available 2.0.0 → 3.0.0 (check the changelog for breaking changes)"
       ]
     }
   ],

@@ -2,40 +2,43 @@
 
 Referenced by the READMEs. Record real IDE captures at full native resolution, under 5 MB each:
 
+All captures show only the demo project in [`examples/demo-project/`](../../examples/demo-project). Never capture another project: paths, names and commit messages end up in a public README.
+
 ## Raw real captures
 
 | File | Resolution | Shows |
 |---|---|---|
-| `vscode-package-json-with-sidebar.png` | 1500×817 | Real VS Code capture: `package.json` warnings with the Pkg Guard sidebar |
-| `jetbrains-package-json-with-sidebar.png` | 1468×956 | Real JetBrains capture: `package.json` with the Pkg Guard tool window |
-| `jetbrains-inline-highlighting.png` | 1553×957 | Real JetBrains capture: inline vulnerability & update annotations |
-| `jetbrains-package-context-menu.png` | 747×666 | Real JetBrains capture: package context menu actions |
-| `openidea-inline-findings.png` | 1920×1080 | Real OpenIDEA capture: inline findings |
+| `vscode-package-json-with-sidebar.png` | 1500×817 | Real VS Code 1.130 capture: `package.json` hints with the Pkg Guard sidebar |
+| `jetbrains-package-json-with-sidebar.png` | 1468×956 | Real IntelliJ IDEA 2024.2 capture: `package.json` with the Pkg Guard tool window |
+| `jetbrains-inline-highlighting.png` | 1468×956 | Real IntelliJ IDEA 2024.2 capture: the hover card of a dependency |
+| `jetbrains-package-context-menu.png` | 1468×956 | Real IntelliJ IDEA 2024.2 capture: package context menu actions |
+| `openidea-inline-findings.png` | 1920×1080 | Real OpenIDEA 0.1.62 capture: inline findings and the tool window |
 
 ## Framed showcase images (native 1:1 resolution)
 
-Each image wraps the unmodified real screenshot above (or verbatim CLI stdout) at its exact natural resolution — no downscaling and no black letterboxing — inside an explanatory gradient frame:
+Each image wraps the unmodified real screenshot above (or verbatim CLI stdout) at its natural resolution inside a gradient frame:
 
 | Environment | Framed PNG | Resolution | Source |
 |---|---|---|---|
-| VS Code | `vscode-example.png` | 1564×972 | `vscode-package-json-with-sidebar.png` |
-| JetBrains IDEs | `jetbrains-example.png` | 1760×1100 (16:10) | `jetbrains-package-json-with-sidebar.png` |
-| JetBrains IDEs (inline) | `jetbrains-inline-example.png` | 1760×1100 (16:10) | `jetbrains-inline-highlighting.png` |
-| JetBrains IDEs (menu) | `jetbrains-context-menu-example.png` | 1760×1100 (16:10) | `jetbrains-package-context-menu.png` |
-| OpenIDEA | `openidea-example.png` | 1984×1235 | `openidea-inline-findings.png` |
+| VS Code | `vscode-example.png` | 1564×971 | `vscode-package-json-with-sidebar.png` |
+| JetBrains IDEs | `jetbrains-example.png` | 1532×1110 | `jetbrains-package-json-with-sidebar.png` |
+| JetBrains IDEs (hover) | `jetbrains-inline-example.png` | 1532×1110 | `jetbrains-inline-highlighting.png` |
+| JetBrains IDEs (menu) | `jetbrains-context-menu-example.png` | 1532×1110 | `jetbrains-package-context-menu.png` |
+| OpenIDEA | `openidea-example.png` | 1984×1234 | `openidea-inline-findings.png` |
 | CLI & CI | `cli-example.png` | 1464×934 | Verbatim `pnpm cli check ./examples/demo-project --fail-on high` output |
 
 ## Animated GIFs
 
-Built directly from real dark-theme IDE captures and verbatim CLI stdout (no mockups, no black letterboxing):
+Built from real dark-theme IDE captures and verbatim CLI stdout (no mockups), 1280 px wide:
 
-| File | Resolution | Size | Frames | Shows |
-|---|---|---|---|---|
-| `jetbrains-example.gif` | 1280×800 (16:10) | 543 KB | 3 | Real JetBrains dark captures: tool window → inline highlighting → context menu |
-| `openidea-example.gif` | 1280×816 | 366 KB | 4 | Real OpenIDEA 0.1.62 Islands Dark captures: inline → sidebar → hover advisory → Alt+Enter quick fixes |
-| `cli-example.gif` | 1280×740 | 288 KB | 3 | Verbatim `pnpm cli check` output: terminal → Markdown PR comment → SARIF 2.1.0 |
+| File | Frames | Shows |
+|---|---|---|
+| `vscode-example.gif` | 3 | Hints and sidebar → hover card → Quick Fix |
+| `jetbrains-example.gif` | 3 | Hints and tool window → hover card → context menu |
+| `openidea-example.gif` | 3 | Hints and tool window → hover → Alt+Enter quick fixes |
+| `cli-example.gif` | 3 | Verbatim `pnpm cli check` output: terminal → Markdown PR comment → SARIF 2.1.0 |
 
-VS Code only has one real static capture here (`vscode-package-json-with-sidebar.png`), so `platforms/vscode/README.md` uses the full-resolution PNG.
+`platforms/vscode/README.md` uses the PNG, because it is also the Marketplace listing.
 
 ## Planned GIF recordings
 

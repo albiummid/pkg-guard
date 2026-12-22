@@ -6,8 +6,8 @@ Vulnerability warnings and update suggestions right inside `package.json`, inclu
 
 ## Features
 
-- **Inline hints** at the end of each dependency line: `⚠ 3 vulns → 4.18.1`, `↑ 11.2.8`, `⇡ 12.2.0 major`. Hover for advisory details and fixes.
-- **Squiggles** in the Problems panel: red for high/critical, yellow for moderate, blue for info. A vulnerability in a transitive dependency is shown as a warning at most.
+- **Inline hints** at the end of each dependency line, one short message each: `⚠ 24 vulnerabilities, update to 0.36.0`, `⚠ 7 vulnerabilities, deprecated`, `update available: 5.9.3`. The count covers direct and transitive vulnerabilities; the version is the one to update to, and packages pulled in transitively may need their own fix. Hover for the vulnerable packages with their installed and fixed versions, linked advisories and fixes.
+- **Squiggles** and one Problems entry per dependency: red for high/critical, yellow for moderate, blue for info. A vulnerability in a transitive dependency is shown as a warning at most.
 - **Quick fixes** (lightbulb or `Ctrl+.`): update to the fixed version, pin a transitive package via `resolutions` (yarn) or `overrides` (npm), ignore an advisory, stop suggesting updates for a package.
 - **Transitive vulnerabilities** from `yarn.lock` (classic or berry), `package-lock.json`, `pnpm-lock.yaml` or `bun.lock`, shown on the direct dependency that pulls them in, with the path (`@nestjs/platform-express › express › body-parser`).
 - **No lockfile and no `node_modules`**: every published version the declared range allows is checked, so `"p": "^1.0.0"` is flagged when an advisory hits 1.2.0 even though 1.0.0 is clean. The warning reads "may be vulnerable", names the affected versions, and its quick fix raises the range past them. The versions come from the registry data used for available Updates, so with `pkgGuard.enableOutdated` off, or no registry data, only the lowest version of the range is checked and a scan note says so.

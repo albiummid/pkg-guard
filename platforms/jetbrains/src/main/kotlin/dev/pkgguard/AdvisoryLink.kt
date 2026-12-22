@@ -1,5 +1,6 @@
 package dev.pkgguard
 
+import com.intellij.codeInsight.highlighting.TooltipLinkHandler
 import com.intellij.codeInsight.intention.IntentionAction
 import com.intellij.codeInsight.intention.preview.IntentionPreviewInfo
 import com.intellij.ide.BrowserUtil
@@ -19,6 +20,14 @@ fun advisoryLink(url: String?): String? {
 /** Tooltip text of a vulnerability annotation: the Advisory id (when known) before the message (plain text, the platform does not parse it as HTML). */
 fun advisoryTooltip(id: String?, message: String): String {
     return if (id.isNullOrBlank()) message else "$id: $message"
+}
+
+/** Opens the `#pkgguard/<url>` links of the hover card: an editor tooltip does not open plain web links. Registered in plugin.xml. */
+class AdvisoryTooltipLink : TooltipLinkHandler() {
+    override fun handleLink(refSuffix: String, editor: Editor): Boolean {
+        BrowserUtil.browse(advisoryLink(refSuffix) ?: return false)
+        return true
+    }
 }
 
 /** Alt+Enter "Open advisory" action; only built for a link that passed [advisoryLink]. */

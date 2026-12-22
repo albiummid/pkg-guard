@@ -8,9 +8,9 @@ Vulnerability warnings and update suggestions right inside `package.json`, inclu
 
 ![Pkg Guard in a package.json with the tool window](../../docs/media/jetbrains-example.png)
 
-### Inline highlighting
+### Hover details
 
-![Pkg Guard inline highlighting in JetBrains IDEs](../../docs/media/jetbrains-inline-example.png)
+![Pkg Guard hover card with the vulnerable packages in JetBrains IDEs](../../docs/media/jetbrains-inline-example.png)
 
 ### Package actions
 
@@ -19,7 +19,7 @@ Vulnerability warnings and update suggestions right inside `package.json`, inclu
 ## Features
 
 - **Annotations** on each dependency: known vulnerabilities and newer patch / minor / major versions.
-- **End-of-line hints** like `⚠ 3 vulns → 4.18.1` on dependency lines, colored by severity.
+- **End-of-line hints** at the end of each dependency line, one short message each: `⚠ 24 vulnerabilities, update to 0.36.0`, `⚠ 7 vulnerabilities, deprecated`, `update available: 5.9.3`. The count covers direct and transitive vulnerabilities; the version is the one to update to, and packages pulled in transitively may need their own fix. Hover for the vulnerable packages with their installed and fixed versions, linked advisories. Colored by severity.
 - **Import warnings** in JS / TS files: vulnerable packages are flagged on their `import` / `require` lines, with an end-of-line hint.
 - **Alt+Enter fixes**: update to the fixed version, pin a transitive package via `resolutions` / `overrides`, ignore an advisory, open the advisory in the browser.
 - **Transitive vulnerabilities** from `yarn.lock` (classic v1 and berry v2+), `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml` or `bun.lock`, shown on the direct dependency that pulls them in. The binary `bun.lockb` is not read; a project that has one gets no transitive checks, and the scan notes say so.

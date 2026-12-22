@@ -29,7 +29,7 @@ release, and install it from disk in **Settings › Plugins**. A package built w
 
 ## Using it
 
-- Findings appear at the end of each dependency line, in Problems, and as counts in the status bar.
+- Each dependency line ends with one short message (`⚠ 24 vulnerabilities, update to 0.36.0`). Hover it, or open Problems, for the vulnerable packages with their installed and fixed versions. The status bar has the counts.
 - **Alt+Enter** on a dependency offers updates, fixes, Pins and Suppressions.
 - The **Pkg Guard** tool window lists scripts, dependencies and Suppressions; right-click a row for its actions.
 - Settings are under **Settings › Plugins › Pkg Guard**.
