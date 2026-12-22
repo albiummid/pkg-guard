@@ -4,6 +4,10 @@ Vulnerability warnings and update suggestions right inside `package.json`, inclu
 
 ![Pkg Guard in a package.json with the tool window](../../docs/media/jetbrains-package-json-with-sidebar.png)
 
+![Pkg Guard workflow in JetBrains IDEs](../../docs/media/jetbrains-example.gif)
+
+*Rendered workflow mockup: `Alt+Enter` overrides pin & peer compatibility check · [High-res still](../../docs/media/jetbrains-example.png)*
+
 ## Features
 
 - **Annotations** on each dependency: known vulnerabilities and newer patch / minor / major versions.
