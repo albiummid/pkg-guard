@@ -2,21 +2,27 @@
 
 Vulnerability warnings and update suggestions right inside your `package.json`, including **transitive** dependencies, with safe one-click fixes. Available for VS Code, the JetBrains IDEs (WebStorm, IntelliJ IDEA, …) and [OpenIDEA](platforms/openidea/README.md) (new, not yet on its marketplace).
 
-![Pkg Guard in VS Code](docs/media/vscode-package-json-with-sidebar.png)
+![Pkg Guard in VS Code](docs/media/vscode-example.png)
 
 ## Showcase
 
-| VS Code | JetBrains IDEs |
-| :---: | :---: |
-| ![Pkg Guard in VS Code](docs/media/vscode-example.gif) | ![Pkg Guard in JetBrains IDEs](docs/media/jetbrains-example.gif) |
-| Direct & transitive CVEs, hover & `Ctrl+.` fixes · [Still](docs/media/vscode-example.png) · [Guide](platforms/vscode/README.md) | `Alt+Enter` overrides pin & compat check · [Still](docs/media/jetbrains-example.png) · [Guide](platforms/jetbrains/README.md) |
+### JetBrains IDEs
 
-| OpenIDEA | CLI & CI |
-| :---: | :---: |
-| ![Pkg Guard in OpenIDEA](docs/media/openidea-example.gif) | ![Pkg Guard CLI & CI](docs/media/cli-example.gif) |
-| Inline findings, import warnings & `Alt+Enter` · [Still](docs/media/openidea-example.png) · [Guide](platforms/openidea/README.md) | `--fail-on` gates, Markdown & SARIF 2.1.0 · [Still](docs/media/cli-example.png) · [Docs](#check-in-ci) |
+![Pkg Guard in JetBrains IDEs](docs/media/jetbrains-example.gif)
 
-*Rendered mockups built from real `examples/demo-project` scan data (the OpenIDEA import-warning pane is illustrative).*
+Static PNGs: [tool window](docs/media/jetbrains-example.png) · [inline highlighting](docs/media/jetbrains-inline-example.png) · [context menu](docs/media/jetbrains-context-menu-example.png) · [JetBrains guide](platforms/jetbrains/README.md)
+
+### OpenIDEA
+
+![Pkg Guard in OpenIDEA](docs/media/openidea-example.gif)
+
+Static PNG: [native 1920×1080 capture](docs/media/openidea-example.png) · [OpenIDEA guide](platforms/openidea/README.md)
+
+### CLI & CI
+
+![Pkg Guard CLI check output](docs/media/cli-example.gif)
+
+Static PNG: [terminal check](docs/media/cli-example.png) · [CI usage, exit codes & SARIF](#check-in-ci)
 
 ## Features
 

@@ -2,11 +2,19 @@
 
 Vulnerability warnings and update suggestions right inside `package.json`, including transitive dependencies. For WebStorm, IntelliJ IDEA and other JetBrains IDEs (build 242+).
 
-![Pkg Guard in a package.json with the tool window](../../docs/media/jetbrains-package-json-with-sidebar.png)
+![Pkg Guard in JetBrains IDEs](../../docs/media/jetbrains-example.gif)
 
-![Pkg Guard workflow in JetBrains IDEs](../../docs/media/jetbrains-example.gif)
+### Tool window
 
-*Rendered workflow mockup: `Alt+Enter` overrides pin & peer compatibility check · [High-res still](../../docs/media/jetbrains-example.png)*
+![Pkg Guard in a package.json with the tool window](../../docs/media/jetbrains-example.png)
+
+### Inline highlighting
+
+![Pkg Guard inline highlighting in JetBrains IDEs](../../docs/media/jetbrains-inline-example.png)
+
+### Package actions
+
+![Pkg Guard package context menu in JetBrains IDEs](../../docs/media/jetbrains-context-menu-example.png)
 
 ## Features
 

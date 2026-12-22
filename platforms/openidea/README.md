@@ -2,11 +2,9 @@
 
 Vulnerability warnings and update suggestions in `package.json`, inside [OpenIDEA](https://openidea.sh/en).
 
-![Findings in OpenIDEA](../../docs/media/openidea-inline-findings.png)
+![Findings in OpenIDEA](../../docs/media/openidea-example.gif)
 
-![Pkg Guard workflow in OpenIDEA](../../docs/media/openidea-example.gif)
-
-*Rendered workflow mockup (the JS/TS import-warning pane is illustrative) · [High-res still](../../docs/media/openidea-example.png)*
+Static native capture: [openidea-example.png](../../docs/media/openidea-example.png)
 
 ## Requirements
 
