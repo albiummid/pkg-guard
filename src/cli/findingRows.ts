@@ -1,6 +1,6 @@
 // The Findings of a check as rows for the output formats: vulnerability Findings grouped by the worst Severity of their Advisories,
 // then the other kinds. Shared by the Markdown and SARIF renderers so both order and name the same things.
-import { reportedHits } from '../analysis/findings';
+import { isOwnHit, reportedHits } from '../analysis/findings';
 import type { Finding, Severity, Vuln } from '../types';
 import type { CheckFile, CheckReport } from './check';
 
@@ -44,17 +44,21 @@ export const isVulnerability = (finding: Finding): boolean => finding.kind === '
 export function advisoriesOf(file: CheckFile, finding: Finding): Vuln[] {
   if (!isVulnerability(finding)) return [];
   const mine = reportedHits(file.result, file.settings).filter((h) => h.root === finding.entry.name);
-  let chosen = mine.filter((h) => h.path.length === 1);
+  let chosen = mine.filter(isOwnHit);
   if (finding.kind === 'transitive') {
-    const worst = mine.find((h) => h.path.length > 1 && h.vuln.id === finding.code);
+    const worst = mine.find((h) => !isOwnHit(h) && h.vuln.id === finding.code);
     if (!worst) return [];
     const copy = `${worst.vuln.pkg}@${worst.vuln.version}`;
-    chosen = mine.filter((h) => h.path.length > 1 && `${h.vuln.pkg}@${h.vuln.version}` === copy);
+    chosen = mine.filter((h) => !isOwnHit(h) && `${h.vuln.pkg}@${h.vuln.version}` === copy);
   }
   const byId = new Map<string, Vuln>();
   for (const h of chosen) if (!byId.has(h.vuln.id)) byId.set(h.vuln.id, h.vuln);
   return [...byId.values()];
 }
+
+/** The Finding is about packages inside the dependency (an image), whose versions are not the dependency's. */
+export const isBundled = (file: CheckFile, finding: Finding): boolean =>
+  finding.kind === 'vuln' && file.result.hits.some((h) => h.bundled && h.root === finding.entry.name);
 
 export const rankOf = (severity: Severity): number => SEVERITY_ORDER.indexOf(severity);
 
@@ -87,6 +91,7 @@ export function findingRows(report: CheckReport): FindingRow[] {
 export function vulnerableCopy(row: FindingRow): { name: string; version: string; via?: string } {
   const [first] = row.advisories;
   if (row.finding.kind === 'transitive' && first) return { name: first.pkg, version: first.version, via: row.finding.entry.name };
+  if (isBundled(row.file, row.finding)) return { name: row.finding.entry.name, version: row.file.result.installed.get(row.finding.entry.name) ?? '' };
   return { name: row.finding.entry.name, version: first?.version ?? '' };
 }
 

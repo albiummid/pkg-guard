@@ -4,7 +4,9 @@ import { baseVersion, compare, major } from './semver';
 import { stripBom } from '../../text';
 import { PackageManager, ReportRow, Section } from '../../types';
 
-const ADD: Record<PackageManager['name'], { cmd: string; dev: string; optional: string }> = {
+type NpmTool = Exclude<PackageManager['name'], 'docker'>;
+
+const ADD: Record<NpmTool, { cmd: string; dev: string; optional: string }> = {
   npm: { cmd: 'npm install', dev: '-D', optional: '-O' },
   yarn: { cmd: 'yarn add', dev: '-D', optional: '-O' },
   pnpm: { cmd: 'pnpm add', dev: '-D', optional: '-O' },
@@ -12,7 +14,7 @@ const ADD: Record<PackageManager['name'], { cmd: string; dev: string; optional: 
 };
 
 function installCommands(pm: string, rows: ReportRow[]): string[] {
-  const a = ADD[pm as PackageManager['name']];
+  const a = ADD[pm as NpmTool];
   const lines: string[] = [];
   for (const [section, flag] of [['dependencies', ''], ['devDependencies', ' ' + a.dev], ['optionalDependencies', ' ' + a.optional]] as [Section, string][]) {
     // a package can have several rows in one group (patch + minor); install the highest target once

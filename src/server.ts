@@ -45,9 +45,11 @@ async function doScan(p: Params): Promise<ScanResponse> {
   /** stable versions newer than the installed one, newest first: hosts never compare versions themselves */
   const newer: Record<string, string[]> = {};
   for (const [name, i] of result.info) {
-    // manifests are large and only needed server-side
-    info[name] = { latest: i.latest, versions: i.versions.filter(v.isStable).sort((a, b) => v.compare(b, a)).slice(0, 80), deprecated: i.deprecated };
     const installed = result.installed.get(name);
+    // tags of other variants (`-slim` next to `-alpine`) are no versions of the one in use
+    const versions = adapter.digests && installed ? v.newerVersions(installed, i.versions) : i.versions.filter(v.isStable).sort((a, b) => v.compare(b, a));
+    // manifests are large and only needed server-side
+    info[name] = { latest: i.latest, versions: versions.slice(0, 80), deprecated: i.deprecated };
     if (installed) {
       bumps[name] = v.bumpTargets(installed, i.versions);
       newer[name] = v.newerVersions(installed, i.versions).slice(0, 80);
@@ -64,6 +66,7 @@ async function doScan(p: Params): Promise<ScanResponse> {
     lock: result.lock,
     pm: result.pm,
     source: result.source,
+    ...(result.scanner ? { scanner: result.scanner } : {}),
     notes: result.notes,
   };
 }
@@ -137,6 +140,7 @@ const methods: Record<string, (p: Params) => unknown | Promise<unknown>> = {
     clearOsvCache();
     for (const { adapter } of listEcosystems()) {
       adapter.registry.clearCache();
+      adapter.vulnerabilitySource?.clearCache();
       adapter.imports?.clearUsageCache();
     }
     return true;

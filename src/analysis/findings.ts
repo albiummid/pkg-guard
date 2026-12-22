@@ -185,12 +185,49 @@ export function reportable(s: Settings, now?: Date): (v: Vuln) => boolean {
   return (v) => (v.severity === 'unknown' || SEVERITY_RANK[v.severity] >= minRank) && !ignored.has(v.id) && !v.aliases?.some((a) => ignored.has(a));
 }
 
+/** The hit counts as one in the dependency itself: it is the vulnerable package, or it ships it (an image). */
+export const isOwnHit = (h: Hit): boolean => h.path.length === 1 || !!h.bundled;
+
+/** Most Advisories of one image that get their own ignore action: an image can have hundreds. */
+const MAX_IGNORE_FIXES = 10;
+
+/**
+ * One Finding for every vulnerable package inside an image. The fixed versions are those of the packages, not of the image, so there is no
+ * Update to offer here: a newer base image is its own Finding, and a rebuild of the same tag often has the fixes.
+ */
+function bundledFinding(e: DepEntry, version: string, hits: Hit[]): Finding {
+  const vs = [...new Map(hits.map((h) => [`${h.vuln.id}|${h.vuln.pkg}`, h.vuln])).values()].sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity]);
+  const byId = new Map<string, Vuln>();
+  for (const v of vs) if (!byId.has(v.id)) byId.set(v.id, v);
+  const unique = [...byId.values()];
+  const worst = top(unique);
+  const packages = new Set(vs.map((v) => v.pkg)).size;
+  const fixable = new Set(vs.filter((v) => v.fixedIn).map((v) => v.id)).size;
+  const image = e.name.includes(version) ? e.name : `${e.name}${version.startsWith('sha256:') ? '@' : ':'}${version}`;
+  const lines = vs.slice(0, 6).map((v) => `• ${LABEL[v.severity]} ${v.id}: ${v.pkg}@${v.version || '?'}${v.fixedIn ? ` (fixed in ${v.fixedIn})` : ''}: ${v.summary}`);
+  if (vs.length > 6) lines.push(`• …and ${vs.length - 6} more`);
+  const count = `${unique.length} known ${unique.length === 1 ? 'vulnerability' : 'vulnerabilities'}`;
+  return {
+    kind: 'vuln',
+    entry: e,
+    level: diagLevel(worst.severity),
+    code: worst.id,
+    url: worst.url,
+    message: `${image} has ${count} (${breakdown(unique)}) in ${packages} ${packages === 1 ? 'package' : 'packages'}. ` +
+      (fixable ? `${fixable} ${fixable === 1 ? 'is' : 'are'} fixed in newer package versions: use a newer base image, or update the packages in the Dockerfile.` : `No fixed version known. ${mitigation(['using another base image'])}.`) + '\n' + lines.join('\n'),
+    inline: `⚠ ${unique.length} vuln${unique.length === 1 ? '' : 's'} in the image${fixable ? '' : ' · no fix'}`,
+    fixes: unique.slice(0, MAX_IGNORE_FIXES).map((v) => ({ type: 'ignoreAdvisory', id: v.id, title: `Ignore advisory ${v.id}` })),
+    unfixed: !fixable,
+  };
+}
+
 export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[] {
   const a = resolveAdapter({ ecosystem: r.ecosystem });
   const v = a.versions;
   const out: Finding[] = [];
   const hits = reportedHits(r, s, now);
-  const ignoredPackages = activeSuppressions(s, now).packages;
+  const suppressed = activeSuppressions(s, now).packages;
+  const ignoredPackages = { has: (name: string) => suppressed.has(name) || suppressed.has(a.packageName?.(name) ?? name) };
   const overrideSection = r.pm.overrideSection;
 
   for (const e of r.entries) {
@@ -198,6 +235,10 @@ export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[]
     const info = r.info.get(e.name);
     const prefix = v.rangePrefix(e.range);
     const mine = hits.filter((h) => h.root === e.name);
+
+    // --- vulnerable packages inside the dependency
+    const bundled = mine.filter((h) => h.bundled);
+    if (bundled.length) out.push(bundledFinding(e, installed ?? '?', bundled));
 
     // --- vulnerabilities in the dependency itself
     const direct = mine.filter((h) => h.path.length === 1).map((h) => h.vuln);
@@ -234,7 +275,7 @@ export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[]
 
     // --- vulnerabilities pulled in transitively
     const groups = new Map<string, Hit[]>();
-    for (const h of mine.filter((x) => x.path.length > 1)) {
+    for (const h of mine.filter((x) => !isOwnHit(x))) {
       const k = `${h.vuln.pkg}@${h.vuln.version}`;
       groups.set(k, [...(groups.get(k) ?? []), h]);
     }
@@ -317,6 +358,9 @@ export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[]
       }
     }
 
+    // --- the digest: moving tags, and pins that are out of date
+    if (s.enableOutdated && a.digests && !ignoredPackages.has(e.name)) out.push(...a.digests.findings(e, r, s));
+
     // --- updates / deprecation. Not for a Floor version: nothing is installed, so the copy is only a guess and its status is unknown.
     if (!s.enableOutdated || !installed || !info || r.installedFrom?.get(e.name) === 'floor' || ignoredPackages.has(e.name)) continue;
     const dep = info.deprecated[installed];
@@ -324,32 +368,38 @@ export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[]
       out.push({ kind: 'deprecated', entry: e, level: 'warning', message: `${e.name}@${installed} is deprecated: ${dep}`, inline: '⚠ deprecated', fixes: [] });
     }
     const sug = a.registry.suggest(installed, info);
+    /** What the Update to a version writes, and what to say about it. */
+    const updateTo = (version: string): { range: string; fix?: string; note: string } => {
+      const u = a.digests?.update(e, version, info);
+      return { range: prefix + version, fix: u ? u.range : prefix + version, note: u?.note ? `; ${u.note}` : '' };
+    };
+    const ignore: Fix = { type: 'ignorePackage', name: a.packageName?.(e.name) ?? e.name, title: `Don't suggest updates for ${a.packageName?.(e.name) ?? e.name}` };
     if (sug.inMajor && !(appliedTarget && v.compare(sug.inMajor, appliedTarget) <= 0)) {
       const kind = v.diffKind(installed, sug.inMajor)!;
-      const range = prefix + sug.inMajor;
+      const { range, fix, note } = updateTo(sug.inMajor);
       out.push({
         kind: 'outdated',
         entry: e,
         level: 'info',
-        message: `${e.name}: ${kind} update available ${installed} → ${sug.inMajor}`,
+        message: `${e.name}: ${kind} update available ${installed} → ${sug.inMajor}${note}`,
         inline: `↑ ${sug.inMajor}`,
         fixes: [
-          { type: 'setVersion', range, title: `Update ${e.name} to ${range} (${kind})` },
-          { type: 'ignorePackage', name: e.name, title: `Don't suggest updates for ${e.name}` },
+          ...(fix !== undefined ? [{ type: 'setVersion', range: fix, title: `Update ${e.name} to ${range} (${kind})` } as const] : []),
+          ignore,
         ],
       });
     }
     if (sug.nextMajor && s.showMajorUpdates) {
-      const range = prefix + sug.nextMajor;
+      const { range, fix, note } = updateTo(sug.nextMajor);
       out.push({
         kind: 'outdated',
         entry: e,
         level: 'info',
-        message: `${e.name}: major update available ${installed} → ${sug.nextMajor} (check the changelog for breaking changes)`,
+        message: `${e.name}: major update available ${installed} → ${sug.nextMajor} (check the changelog for breaking changes)${note}`,
         inline: `⇡ ${sug.nextMajor} major`,
         fixes: [
-          { type: 'setVersion', range, major: true, title: `Update ${e.name} to ${range} (MAJOR)` },
-          { type: 'ignorePackage', name: e.name, title: `Don't suggest updates for ${e.name}` },
+          ...(fix !== undefined ? [{ type: 'setVersion', range: fix, major: true, title: `Update ${e.name} to ${range} (MAJOR)` } as const] : []),
+          ignore,
         ],
       });
     }

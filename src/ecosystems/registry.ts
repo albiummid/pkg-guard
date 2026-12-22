@@ -2,6 +2,7 @@
 // up here and never import one. Adding an ecosystem means writing an adapter and adding one entry to `listEcosystems`.
 import * as path from 'path';
 import type { EcosystemAdapter } from './adapter';
+import { dockerAdapter } from './docker';
 import { npmAdapter } from './npm';
 
 /** `preview` ecosystems are off unless the user enables them; `stable` ones are on. */
@@ -17,7 +18,10 @@ export const DEFAULT_ECOSYSTEM = 'npm';
 
 /** Every ecosystem the engine knows, in the order they are tried. A function, so adapters that import core modules load lazily. */
 export function listEcosystems(): readonly RegisteredEcosystem[] {
-  return [{ adapter: npmAdapter, status: 'stable' }];
+  return [
+    { adapter: npmAdapter, status: 'stable' },
+    { adapter: dockerAdapter, status: 'preview' },
+  ];
 }
 
 export function adapterById(id: string): EcosystemAdapter | undefined {
@@ -27,7 +31,8 @@ export function adapterById(id: string): EcosystemAdapter | undefined {
 /** The adapter that handles a manifest file, by its file name. */
 export function adapterForManifest(file: string): EcosystemAdapter | undefined {
   const name = path.basename(file);
-  return listEcosystems().find((e) => e.adapter.manifestNames.includes(name))?.adapter;
+  const all = listEcosystems();
+  return (all.find((e) => e.adapter.manifestNames.includes(name)) ?? all.find((e) => e.adapter.matchesManifest?.(name)))?.adapter;
 }
 
 export function defaultAdapter(): EcosystemAdapter {

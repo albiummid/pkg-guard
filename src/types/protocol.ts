@@ -31,6 +31,8 @@ export interface ScanResponse {
   lock: ScanResult['lock'];
   pm: PackageManager;
   source: ScanResult['source'];
+  /** The image scanner that ran, when `source` is `scanner` (`trivy`, `grype`). */
+  scanner?: string;
   notes: string[];
 }
 

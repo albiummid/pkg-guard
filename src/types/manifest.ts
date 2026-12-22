@@ -9,7 +9,10 @@ export interface DepEntry {
   nameStart: number;
   /** column just after the closing quote of the version */
   end: number;
-  /** column of the first char inside the version quotes, and just past the last */
+  /**
+   * column of the first char inside the version quotes, and just past the last. Equal while `range` is not empty: the version is not
+   * written on this line (a Dockerfile build argument), so it cannot be edited here
+   */
   versionStart: number;
   versionEnd: number;
 }
@@ -20,7 +23,8 @@ export interface KeyLoc {
 }
 
 export interface PackageManager {
-  name: 'npm' | 'yarn' | 'pnpm' | 'bun';
+  name: 'npm' | 'yarn' | 'pnpm' | 'bun' | 'docker';
+  /** Empty when the ecosystem has nothing to install (a Dockerfile). */
   installCmd: string;
   /** where a transitive pin goes in package.json (dotted path) */
   overrideSection: string;
