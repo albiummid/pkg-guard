@@ -8,21 +8,21 @@ Vulnerability warnings and update suggestions right inside your `package.json`, 
 
 ### JetBrains IDEs
 
-![Pkg Guard in JetBrains IDEs](docs/media/jetbrains-example.png)
+![Pkg Guard in JetBrains IDEs](docs/media/jetbrains-example.gif)
 
-Also: [inline highlighting](docs/media/jetbrains-inline-example.png) · [context menu](docs/media/jetbrains-context-menu-example.png) · [JetBrains guide](platforms/jetbrains/README.md)
+Static PNGs: [tool window](docs/media/jetbrains-example.png) · [inline highlighting](docs/media/jetbrains-inline-example.png) · [context menu](docs/media/jetbrains-context-menu-example.png) · [JetBrains guide](platforms/jetbrains/README.md)
 
 ### OpenIDEA
 
-![Pkg Guard in OpenIDEA](docs/media/openidea-example.png)
+![Pkg Guard in OpenIDEA](docs/media/openidea-example.gif)
 
-[OpenIDEA guide](platforms/openidea/README.md)
+Static PNG: [native 1920×1080 capture](docs/media/openidea-example.png) · [OpenIDEA guide](platforms/openidea/README.md)
 
 ### CLI & CI
 
-![Pkg Guard CLI check output](docs/media/cli-example.png)
+![Pkg Guard CLI check output](docs/media/cli-example.gif)
 
-[CI usage, exit codes & SARIF](#check-in-ci)
+Static PNG: [terminal check](docs/media/cli-example.png) · [CI usage, exit codes & SARIF](#check-in-ci)
 
 ## Features
 

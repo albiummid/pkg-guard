@@ -25,6 +25,18 @@ Each image wraps the unmodified real screenshot above (or verbatim CLI stdout) a
 | OpenIDEA | `openidea-example.png` | 1984×1235 | `openidea-inline-findings.png` |
 | CLI & CI | `cli-example.png` | 1464×934 | Verbatim `pnpm cli check ./examples/demo-project --fail-on high` output |
 
+## Animated GIFs
+
+Built directly from real dark-theme IDE captures and verbatim CLI stdout (no mockups, no black letterboxing):
+
+| File | Resolution | Size | Frames | Shows |
+|---|---|---|---|---|
+| `jetbrains-example.gif` | 1280×876 | 585 KB | 3 | Real JetBrains dark captures: tool window → inline highlighting → context menu |
+| `openidea-example.gif` | 1280×816 | 366 KB | 4 | Real OpenIDEA 0.1.62 Islands Dark captures: inline → sidebar → hover advisory → Alt+Enter quick fixes |
+| `cli-example.gif` | 1280×740 | 288 KB | 3 | Verbatim `pnpm cli check` output: terminal → Markdown PR comment → SARIF 2.1.0 |
+
+VS Code only has one real static capture here (`vscode-package-json-with-sidebar.png`), so `platforms/vscode/README.md` uses the full-resolution PNG.
+
 ## Planned GIF recordings
 
 | File | Shows |
