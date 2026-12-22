@@ -1,6 +1,6 @@
 id = "albiummid.pkg-guard"
 name = "Pkg Guard"
-version = "0.2.1"
+version = "0.3.0"
 description = "Inline vulnerability warnings and update suggestions in package.json, including transitive dependencies."
 authors = []
 categories = ["linters", "tools"]

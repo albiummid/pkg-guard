@@ -6,6 +6,8 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-22
+
 ### Improved
 
 - JetBrains: the plugin id is now `albiummid.pkg-guard`, the same as in VS Code and OpenIDEA. It was `dev.pkgguard` up to 0.2.1; if you installed that, remove it and install the new one.
@@ -139,7 +141,8 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 - Add versioning system with version.yml and set-version script
 - Update JetBrains plugin integration and improve project trust handling
 
-[Unreleased]: https://github.com/albiummid/pkg-guard/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/albiummid/pkg-guard/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/albiummid/pkg-guard/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/albiummid/pkg-guard/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/albiummid/pkg-guard/compare/v0.1.3...v0.2.0
 [0.1.3]: https://github.com/albiummid/pkg-guard/compare/v0.1.2...v0.1.3

@@ -2,7 +2,7 @@
   "name": "pkg-guard",
   "displayName": "Pkg Guard",
   "description": "Inline vulnerability warnings and update suggestions in package.json, including transitive dependencies.",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "publisher": "albiummid",
   "license": "MIT",
   "icon": "media/logo.png",
@@ -619,11 +619,17 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["kind", "id"],
+            "required": [
+              "kind",
+              "id"
+            ],
             "properties": {
               "kind": {
                 "type": "string",
-                "enum": ["advisory", "package"],
+                "enum": [
+                  "advisory",
+                  "package"
+                ],
                 "description": "advisory: hide an Advisory by id (any alias matches). package: skip update suggestions for the package."
               },
               "id": {
