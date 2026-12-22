@@ -96,6 +96,8 @@ data class ScanResponse(
     val lock: String,
     val pm: Pm,
     val source: String,
+    /** The image scanner that ran, when [source] is `scanner` (`trivy`, `grype`). */
+    val scanner: String? = null,
     val notes: List<String>,
     /** What each dependency line shows at its end and on hover, worked out by the core. */
     val summaries: List<LineSummary> = emptyList(),
