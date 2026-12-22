@@ -1,5 +1,5 @@
 <idea-plugin>
-  <id>dev.pkgguard</id>
+  <id>albiummid.pkg-guard</id>
   <name>Pkg Guard</name>
   <vendor>albiummid</vendor>
   <description><![CDATA[

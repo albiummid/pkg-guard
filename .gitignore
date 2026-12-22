@@ -14,3 +14,9 @@ output/
 .gradle/
 .intellijPlatform/
 .kotlin/
+
+# openidea plugin
+platforms/openidea/assets/server.js
+platforms/openidea/target/
+platforms/openidea/dist/
+platforms/openidea/settings.schema.json

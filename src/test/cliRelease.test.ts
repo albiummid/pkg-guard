@@ -6,7 +6,7 @@ let repo: RepoFixture;
 beforeEach(() => { repo = createRepoFixture(); });
 afterEach(() => repo.dispose());
 
-const versionFiles = ['version.yml', 'package.json', 'platforms/vscode/package.json', 'platforms/jetbrains/gradle.properties', 'CHANGELOG.md'];
+const versionFiles = ['version.yml', 'package.json', 'platforms/vscode/package.json', 'platforms/jetbrains/gradle.properties', 'platforms/openidea/Cargo.toml', 'platforms/openidea/Cargo.lock', 'platforms/openidea/plugin.toml', 'CHANGELOG.md'];
 const snapshot = () => ({ files: versionFiles.map((file) => repo.read(file)), status: repo.git('status', '--porcelain'), tags: repo.git('tag', '--list'), head: repo.git('rev-parse', 'HEAD') });
 
 test('release refuses on a dirty tree', () => {
@@ -41,6 +41,8 @@ test('release commits, tags and updates version.yml and the changelog', () => {
   assert.match(repo.read('version.yml'), /^version: 0\.2\.0$/m);
   assert.equal(JSON.parse(repo.read('package.json')).version, '0.2.0');
   assert.match(repo.read('platforms/jetbrains/gradle.properties'), /^version=0\.2\.0$/m);
+  assert.match(repo.read('platforms/openidea/Cargo.toml'), /^version = "0\.2\.0"$/m);
+  assert.match(repo.read('platforms/openidea/plugin.toml'), /^version = "0\.2\.0"$/m);
   assert.match(repo.read('CHANGELOG.md'), /^## \[0\.2\.0\] - \d{4}-\d{2}-\d{2}$/m);
   assert.equal(repo.git('log', '-1', '--pretty=%s'), 'chore: release v0.2.0');
   assert.equal(repo.git('status', '--porcelain'), '');

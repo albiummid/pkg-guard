@@ -65,6 +65,21 @@ The JetBrains plugin runs its scanner with Node.js, so it needs **Node.js 24 or 
 
 The plugin works with WebStorm, IntelliJ IDEA and other JetBrains IDEs, build 242 or newer.
 
+## Install in OpenIDEA
+
+Needs OpenIDEA 0.1.58+, Node.js 24+, and a `.oiplugin` (install it from disk in **Settings › Plugins**). Run this checklist on the
+oldest supported and the newest OpenIDEA before a release, with `examples/demo-project`:
+
+1. Allow the permissions; open `packages/api/package.json`. Findings show at the line ends and in the status bar.
+2. If it asks for Node 24, **Choose executable** for `node` fixes it.
+3. **Alt+Enter** on `lodash`: apply the update. Undo with Ctrl+Z restores it. Save, then run the offered install.
+4. Suppress an advisory with a reason; it disappears and is listed in the tool window.
+5. Open a file that `require`s a vulnerable package: the line is marked.
+6. Open the **Pkg Guard** tool window: expand a package, show a changelog, use a row's context menu.
+7. Restart the IDE: Findings come back without a rescan.
+8. Open a copy of the project in Restricted Mode: nothing runs.
+9. On Windows, repeat 1 to 3 and run a script from the tool window.
+
 ## Check it works
 
 Open a `package.json` in a project with a known-vulnerable dependency. You should see a warning on that dependency once the scan finishes. In VS Code, open the **Pkg Guard** view in the activity bar. In a JetBrains IDE, open the **Pkg Guard** tool window on the right side.

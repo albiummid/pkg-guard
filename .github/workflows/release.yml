@@ -56,7 +56,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         run: |
           mkdir -p release-assets
-          if ! gh release download "${TAG}" --dir release-assets --pattern '*.vsix' --pattern '*.zip' --pattern SHA256SUMS.txt 2>/dev/null; then
+          if ! gh release download "${TAG}" --dir release-assets --pattern '*.vsix' --pattern '*.zip' --pattern '*.oiplugin' --pattern SHA256SUMS.txt 2>/dev/null; then
             echo "::notice::${TAG} has no GitHub release files; building them instead."
             exit 0
           fi
@@ -64,6 +64,11 @@ jobs:
           mkdir -p output/vscode output/jetbrains
           mv release-assets/*.vsix output/vscode/
           mv release-assets/*.zip output/jetbrains/
+          # Releases from before the OpenIDEA plugin have none.
+          if compgen -G 'release-assets/*.oiplugin' > /dev/null; then
+            mkdir -p output/openidea
+            mv release-assets/*.oiplugin output/openidea/
+          fi
           echo "reused=true" >> "$GITHUB_OUTPUT"
       - if: steps.reuse.outputs.reused != 'true'
         run: pnpm cli core lint
@@ -89,12 +94,47 @@ jobs:
       - if: steps.reuse.outputs.reused != 'true'
         run: bash ./gradlew test buildPlugin verifyPlugin --no-daemon
         working-directory: platforms/jetbrains
+      # OpenIDEA: the same pinned toolchain and packaging tool as CI. Skipped for tags from before the plugin existed.
+      - name: Install the pinned Rust toolchain and openidea-plugin
+        if: steps.reuse.outputs.reused != 'true' && hashFiles('platforms/openidea/Cargo.toml') != ''
+        run: |
+          (cd platforms/openidea && (rustup show active-toolchain || rustup toolchain install))
+          version="$(node scripts/cli.js version --print openidea.cli)"
+          sha256="$(node scripts/cli.js version --print openidea.cliSha256)"
+          archive="openidea-plugin-linux-x86_64.gz"
+          mkdir -p "$RUNNER_TEMP/openidea-bin"
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --output "$archive" "https://github.com/l0ng-ai/openidea/releases/download/v${version}/${archive}"
+          echo "${sha256}  ${archive}" | sha256sum --check --strict -
+          gunzip --stdout "$archive" > openidea-bin/openidea-plugin
+          chmod +x openidea-bin/openidea-plugin
+          echo "$RUNNER_TEMP/openidea-bin" >> "$GITHUB_PATH"
+      - name: Test the OpenIDEA plugin
+        if: steps.reuse.outputs.reused != 'true' && hashFiles('platforms/openidea/Cargo.toml') != ''
+        run: pnpm cli openidea test
+      # Signed when both the OPENIDEA_PUBLISHER_KEY and OPENIDEA_PUBLISHER secrets are set; unsigned with a warning when neither is.
+      - name: Package the OpenIDEA plugin
+        if: steps.reuse.outputs.reused != 'true' && hashFiles('platforms/openidea/Cargo.toml') != ''
+        env:
+          KEY: ${{ secrets.OPENIDEA_PUBLISHER_KEY }}
+          OPENIDEA_PUBLISHER: ${{ secrets.OPENIDEA_PUBLISHER }}
+        run: |
+          if [ -n "$KEY" ]; then
+            (umask 077; printf '%s\n' "$KEY" > "$RUNNER_TEMP/openidea.key")
+            export OPENIDEA_KEY="$RUNNER_TEMP/openidea.key"
+          fi
+          if [ -z "$KEY" ] && [ -z "$OPENIDEA_PUBLISHER" ]; then
+            echo "::warning::No OpenIDEA publisher key; the .oiplugin is unsigned."
+          fi
+          trap 'rm -f "$RUNNER_TEMP/openidea.key"' EXIT
+          pnpm cli openidea package
       - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: |
             output/vscode/*.vsix
             output/jetbrains/*.zip
+            output/openidea/*.oiplugin
           if-no-files-found: error
 
   github-release:
@@ -117,7 +157,7 @@ jobs:
         run: |
           node scripts/cli.js changelog release-notes "${{ needs.build.outputs.version }}" > release-notes.md
           mkdir -p release-assets
-          find dist -type f \( -name '*.vsix' -o -name '*.zip' \) -exec cp {} release-assets/ \;
+          find dist -type f \( -name '*.vsix' -o -name '*.zip' -o -name '*.oiplugin' \) -exec cp {} release-assets/ \;
           (cd release-assets && sha256sum -- * > SHA256SUMS.txt)
           flags=""
           case "${GITHUB_REF_NAME}" in *-*) flags="--prerelease" ;; esac
@@ -239,6 +279,6 @@ jobs:
         run: |
           curl --fail-with-body --silent --show-error \
             --header "Authorization: Bearer ${PUBLISH_TOKEN}" \
-            --form xmlId=dev.pkgguard \
+            --form xmlId=albiummid.pkg-guard \
             --form "file=@$(ls signed/*.zip)" \
             https://plugins.jetbrains.com/api/updates/upload

@@ -1,6 +1,6 @@
 import * as assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
-import { changelogWithEntry, createRepoFixture, emptyChangelog, type RepoFixture } from './repoFixture';
+import { changelogWithEntry, createRepoFixture, emptyChangelog, sdkTag, type RepoFixture } from './repoFixture';
 
 // The CLI reads PKG_GUARD_ROOT when it loads, so the fixture must exist first.
 let fixture: RepoFixture;
@@ -47,6 +47,102 @@ test('editVersionFiles: bumps a keyword across every version file', () => {
   assert.equal(cli.editVersionFiles(['--check']), 0);
 });
 
+test('editVersionFiles: writes the OpenIDEA crate, lockfile and manifest, and engines.openidea from version.yml', () => {
+  fixture.write('version.yml', fixture.read('version.yml').replace('api: "^1.19"', 'api: "^1.21"'));
+  cli.editVersionFiles(['minor']);
+  const cargo = fixture.read('platforms/openidea/Cargo.toml');
+  assert.match(cargo, /^version = "0\.2\.0"$/m);
+  assert.ok(cargo.includes('serde = { version = "1"'), 'dependency versions are left alone');
+  const lock = fixture.read('platforms/openidea/Cargo.lock');
+  assert.match(lock, /name = "pkg-guard-openidea"\nversion = "0\.2\.0"/);
+  assert.match(lock, /name = "serde"\nversion = "1\.0\.0"/, 'other packages are left alone');
+  const manifest = fixture.read('platforms/openidea/plugin.toml');
+  assert.match(manifest, /^version = "0\.2\.0"$/m);
+  assert.match(manifest, /^engines\.openidea = "\^1\.21"$/m);
+  assert.equal(cli.editVersionFiles(['--check']), 0);
+});
+
+test('editVersionFiles --check: reports drift in the OpenIDEA files', () => {
+  for (const [file, from, to] of [
+    ['platforms/openidea/Cargo.toml', 'version = "0.1.0"', 'version = "0.1.9"'],
+    ['platforms/openidea/plugin.toml', 'engines.openidea = "^1.19"', 'engines.openidea = "^1.2"'],
+    ['platforms/openidea/Cargo.lock', 'name = "pkg-guard-openidea"\nversion = "0.1.0"', 'name = "pkg-guard-openidea"\nversion = "0.1.9"'],
+  ]) {
+    const original = fixture.read(file);
+    fixture.write(file, original.replace(from, to));
+    assert.equal(cli.editVersionFiles(['--check']), 1, file);
+    fixture.write(file, original);
+  }
+  assert.equal(cli.editVersionFiles(['--check']), 0);
+});
+
+test('editVersionFiles: writes the openidea-plugin SDK tag from openidea.cli and leaves other dependencies alone', () => {
+  fixture.write('version.yml', fixture.read('version.yml').replace(`cli: ${sdkTag}`, 'cli: 0.1.70'));
+  assert.equal(cli.editVersionFiles(['--check']), 1, 'Cargo.toml still carries the old tag');
+  cli.editVersionFiles([]);
+  assert.equal(cli.editVersionFiles(['--check']), 1, 'the lock still names the old tag until cargo resolves it');
+  const cargo = fixture.read('platforms/openidea/Cargo.toml');
+  assert.match(cargo, /^openidea-plugin = \{ git = "https:\/\/github\.com\/l0ng-ai\/openidea", tag = "v0\.1\.70" \}$/m);
+  assert.ok(cargo.includes('serde = { version = "1"'));
+  assert.match(fixture.read('platforms/openidea/Cargo.lock'), /\?tag=v0\.1\.62#/, 'the lock needs cargo to resolve the new commit: it is not rewritten');
+});
+
+test('editVersionFiles: throws when Cargo.toml has no SDK dependency to tag, or Cargo.lock no crate entry', () => {
+  const toml = fixture.read('platforms/openidea/Cargo.toml');
+  fixture.write('platforms/openidea/Cargo.toml', toml.replace(/^openidea-plugin.*\n/m, ''));
+  assert.throws(() => cli.editVersionFiles([]), /no openidea-plugin dependency/);
+  fixture.write('platforms/openidea/Cargo.toml', toml);
+  const lock = fixture.read('platforms/openidea/Cargo.lock');
+  fixture.write('platforms/openidea/Cargo.lock', lock.replace('name = "pkg-guard-openidea"', 'name = "renamed"'));
+  assert.throws(() => cli.editVersionFiles([]), /no pkg-guard-openidea package found in Cargo\.lock/);
+});
+
+test('editVersionFiles --check: fails when the SDK tag in Cargo.toml or Cargo.lock disagrees with openidea.cli', () => {
+  const toml = fixture.read('platforms/openidea/Cargo.toml');
+  fixture.write('platforms/openidea/Cargo.toml', toml.replace(`tag = "v${sdkTag}"`, 'tag = "v0.1.1"'));
+  assert.equal(cli.editVersionFiles(['--check']), 1);
+  fixture.write('platforms/openidea/Cargo.toml', toml);
+
+  const lock = fixture.read('platforms/openidea/Cargo.lock');
+  const stale = lock.replace(`?tag=v${sdkTag}#`, '?tag=v0.1.1#');
+  fixture.write('platforms/openidea/Cargo.lock', stale);
+  const messages: string[] = [];
+  const original = console.error;
+  console.error = (...parts: unknown[]) => { messages.push(parts.join(' ')); };
+  try { assert.equal(cli.editVersionFiles(['--check']), 1); } finally { console.error = original; }
+  assert.ok(messages.some((message) => message.includes('cargo update -p openidea-plugin') && message.includes('platforms/openidea')), messages.join('\n'));
+  assert.match(cli.sdkLockProblem(stale, sdkTag), /cargo update -p openidea-plugin/);
+  fixture.write('platforms/openidea/Cargo.lock', lock);
+  assert.equal(cli.editVersionFiles(['--check']), 0);
+});
+
+test('editVersionFiles: throws when plugin.toml has no engines.openidea line', () => {
+  const manifest = fixture.read('platforms/openidea/plugin.toml');
+  fixture.write('platforms/openidea/plugin.toml', manifest.replace(/^engines\.openidea.*\n/m, ''));
+  assert.throws(() => cli.editVersionFiles(['--check']), /no engines\.openidea line/);
+});
+
+test('editVersionFiles: rejects a pre-release Cargo would refuse', () => {
+  assert.throws(() => cli.editVersionFiles(['1.2.3-beta_1']), /Invalid version/);
+  assert.equal(fixture.git('status', '--porcelain'), '');
+});
+
+test('editVersionFiles: a failing edit leaves nothing half-bumped', () => {
+  const lock = fixture.read('platforms/openidea/Cargo.lock');
+  fixture.write('platforms/openidea/Cargo.lock', lock.replace('name = "pkg-guard-openidea"', 'name = "renamed"'));
+  assert.throws(() => cli.editVersionFiles(['minor']), /no pkg-guard-openidea package/);
+  assert.equal(cli.readVersionConfig().version, '0.1.0');
+  assert.equal(JSON.parse(fixture.read('package.json')).version, '0.1.0');
+});
+
+test('readVersionConfig: strips quotes; openidea.minIde is informational and not required', () => {
+  assert.equal(cli.readVersionConfig()['openidea.api'], '^1.19');
+  assert.equal(cli.readVersionConfig()['openidea.minIde'], '0.1.56');
+  fixture.write('version.yml', fixture.read('version.yml').replace(/\n {2}minIde:.*/, ''));
+  assert.equal(cli.editVersionFiles(['--check']), 0);
+  fixture.write('version.yml', fixture.read('version.yml').replace(/\n {2}api:.*/, ''));
+  assert.throws(() => cli.editVersionFiles(['--check']), /missing "openidea\.api"/);
+});
 test('editVersionFiles: takes an explicit version', () => {
   cli.editVersionFiles(['3.4.5-beta.1']);
   assert.equal(cli.readVersionConfig().version, '3.4.5-beta.1');

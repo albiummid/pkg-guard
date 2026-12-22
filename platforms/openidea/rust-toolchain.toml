@@ -1,0 +1,7 @@
+# The one place the Rust toolchain is pinned: rustup (locally and in CI) installs exactly this on first use.
+# Bump it deliberately, together with a green `pnpm cli openidea test`.
+[toolchain]
+channel = "1.99.0"
+targets = ["wasm32-wasip2"]
+components = ["rustfmt", "clippy"]
+profile = "minimal"

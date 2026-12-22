@@ -4,7 +4,7 @@ Releases publish to three registries from `.github/workflows/release.yml`:
 
 - **VS Code Marketplace**, used by Microsoft's VS Code.
 - **Open VSX**, used by Cursor, VSCodium, Windsurf and other VS Code forks.
-- **JetBrains Marketplace**, for the `dev.pkgguard` plugin (IntelliJ IDEA, WebStorm and other JetBrains IDEs).
+- **JetBrains Marketplace**, for the `albiummid.pkg-guard` plugin (IntelliJ IDEA, WebStorm and other JetBrains IDEs).
 
 The VS Code extension uses the publisher/namespace `albiummid` (`publisher` in `platforms/vscode/package.json`).
 
@@ -41,6 +41,8 @@ Check the token locally with `pnpm exec ovsx verify-pat albiummid`.
 ### JetBrains Marketplace
 The plugin must already exist on the Marketplace (the first version is uploaded by hand at https://plugins.jetbrains.com/plugin/add); CI only publishes new versions.
 
+The upload API only updates a plugin that already exists, so the first version of `albiummid.pkg-guard` has to be uploaded by hand on the Marketplace website (**Upload plugin**). The id changed from `dev.pkgguard` after 0.2.1: remove or hide that old listing, or the two share a name.
+
 1. Create a token at https://plugins.jetbrains.com/author/me/tokens and add it as the repo secret `JETBRAINS_PUBLISH_TOKEN`.
 2. Create a signing key and certificate (keep the files and passphrase somewhere safe; every release must be signed with the same key):
    ```
@@ -51,6 +53,19 @@ The plugin must already exist on the Marketplace (the first version is uploaded 
 3. Add the repo secrets `JETBRAINS_CERTIFICATE_CHAIN` (the whole of `chain.crt`), `JETBRAINS_PRIVATE_KEY` (the whole of `private.pem`) and `JETBRAINS_PRIVATE_KEY_PASSWORD` (the passphrase).
 
 With a token but no signing secrets, the JetBrains job fails instead of publishing an unsigned plugin. The listing's "What's New" comes from this version's CHANGELOG.md section (`pnpm cli changelog notes <version> --html`).
+
+### OpenIDEA
+
+The release workflow builds the `.oiplugin` and attaches it to the GitHub release. To sign it, add two repository secrets:
+
+- `OPENIDEA_PUBLISHER_KEY`: the contents of a key file from `openidea-plugin keygen <key-file>`. Keep a copy; a lost key needs a new publisher key.
+- `OPENIDEA_PUBLISHER`: `albiummid`. OpenIDEA lets a publisher sign only plugins whose id starts with its name, hence the id `albiummid.pkg-guard`, the same as the VS Code and JetBrains plugins.
+
+With neither set the package is unsigned. With only one set the job fails.
+
+Listing on the OpenIDEA marketplace is manual and has not been done: see the
+[publishing guide](https://openidea.sh/en/plugins/publishing/marketplace.md) and its policy. Ask the maintainers whether a plugin with the
+High-risk `process:node` permission is accepted before submitting.
 
 ## Releasing
 ```
