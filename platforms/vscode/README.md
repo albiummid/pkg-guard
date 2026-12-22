@@ -2,7 +2,7 @@
 
 Vulnerability warnings and update suggestions right inside `package.json`, including transitive dependencies, with one-click fixes.
 
-![Pkg Guard in a package.json with the sidebar](https://raw.githubusercontent.com/albiummid/pkg-guard/master/docs/media/vscode-package-json-with-sidebar.png)
+![Pkg Guard in a package.json with the sidebar](https://raw.githubusercontent.com/albiummid/pkg-guard/master/docs/media/vscode-example.png)
 
 ## Features
 
@@ -17,8 +17,6 @@ Vulnerability warnings and update suggestions right inside `package.json`, inclu
 ## Sidebar
 
 Open **Pkg Guard** in the activity bar.
-
-![Pkg Guard in VS Code](https://raw.githubusercontent.com/albiummid/pkg-guard/master/docs/media/vscode-example.png)
 
 Every `package.json` in the workspace (monorepos included) appears as a project. Its sections appear in this order:
 

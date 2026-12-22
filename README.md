@@ -2,21 +2,27 @@
 
 Vulnerability warnings and update suggestions right inside your `package.json`, including **transitive** dependencies, with safe one-click fixes. Available for VS Code, the JetBrains IDEs (WebStorm, IntelliJ IDEA, …) and [OpenIDEA](platforms/openidea/README.md) (new, not yet on its marketplace).
 
-![Pkg Guard in VS Code](docs/media/vscode-package-json-with-sidebar.png)
+![Pkg Guard in VS Code](docs/media/vscode-example.png)
 
 ## Showcase
 
-| VS Code | JetBrains IDEs |
-| :---: | :---: |
-| ![Pkg Guard in VS Code](docs/media/vscode-example.png) | ![Pkg Guard in JetBrains IDEs](docs/media/jetbrains-example.gif) |
-| Real capture: inline warnings & sidebar · [Full PNG](docs/media/vscode-package-json-with-sidebar.png) · [Guide](platforms/vscode/README.md) | 3 real captures: inline, tool window & menu · [Still](docs/media/jetbrains-example.png) · [Guide](platforms/jetbrains/README.md) |
+### JetBrains IDEs
 
-| OpenIDEA | CLI & CI |
-| :---: | :---: |
-| ![Pkg Guard in OpenIDEA](docs/media/openidea-example.png) | ![Pkg Guard CLI & CI](docs/media/cli-example.gif) |
-| Real capture: inline findings in OpenIDEA · [Full PNG](docs/media/openidea-inline-findings.png) · [Guide](platforms/openidea/README.md) | Real CLI runs: `--fail-on`, Markdown & SARIF · [Still](docs/media/cli-example.png) · [Docs](#check-in-ci) |
+![Pkg Guard in JetBrains IDEs](docs/media/jetbrains-example.png)
 
-*All framed visuals wrap unmodified real IDE screenshots and verbatim `node scripts/cli.js check` output on `examples/demo-project`.*
+Also: [inline highlighting](docs/media/jetbrains-inline-example.png) · [context menu](docs/media/jetbrains-context-menu-example.png) · [JetBrains guide](platforms/jetbrains/README.md)
+
+### OpenIDEA
+
+![Pkg Guard in OpenIDEA](docs/media/openidea-example.png)
+
+[OpenIDEA guide](platforms/openidea/README.md)
+
+### CLI & CI
+
+![Pkg Guard CLI check output](docs/media/cli-example.png)
+
+[CI usage, exit codes & SARIF](#check-in-ci)
 
 ## Features
 
