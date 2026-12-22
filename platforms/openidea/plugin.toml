@@ -1,0 +1,377 @@
+id = "albiummid.pkg-guard"
+name = "Pkg Guard"
+version = "0.2.1"
+description = "Inline vulnerability warnings and update suggestions in package.json, including transitive dependencies."
+authors = []
+categories = ["linters", "tools"]
+engines.openidea = "^1.21"
+wasm = "dist/plugin.wasm"
+# The first matching event wakes the plugin; `activate` then narrows delivery with `subscribe_paths`.
+activation = ["on-event:file-opened", "on-event:file-saved", "on-event:files-changed"]
+
+[capabilities]
+required = ["project.read", "editor.read", "editor.write", "storage", "events", "process:node"]
+optional = ["process:npm", "process:yarn", "process:pnpm", "process:bun", "clipboard"]
+
+[capabilities.reasons]
+"process:node" = "Runs Pkg Guard's scanner, bundled with the plugin, on Node.js 24+. It reads your lockfiles and .npmrc and queries OSV.dev and your npm registry."
+"process:npm" = "Installs dependencies and runs package.json scripts when you ask, and runs npm audit when OSV.dev is unreachable. Without it, run these yourself."
+"process:yarn" = "Installs dependencies and runs package.json scripts when you ask, and runs yarn audit when OSV.dev is unreachable. Without it, run these yourself."
+"process:pnpm" = "Installs dependencies and runs package.json scripts in pnpm projects, when you ask."
+"process:bun" = "Installs dependencies and runs package.json scripts in Bun projects, when you ask."
+"clipboard" = "Copies a package name from the Pkg Guard tool window. Without it, the name is shown instead."
+
+[contributes.settings]
+schema = "settings.schema.json"
+
+[[contributes.commands]]
+id = "pkgguard.rescan-project"
+title = "Pkg Guard: Rescan Project"
+category = "Pkg Guard"
+
+[[contributes.commands]]
+id = "pkgguard.refresh"
+title = "Pkg Guard: Re-scan dependencies"
+category = "Pkg Guard"
+
+[[contributes.commands]]
+id = "pkgguard.fix-vulnerabilities"
+title = "Pkg Guard: Fix All Vulnerabilities"
+category = "Pkg Guard"
+
+[[contributes.commands]]
+id = "pkgguard.remove-suppression"
+title = "Pkg Guard: Remove Suppression"
+category = "Pkg Guard"
+
+[[contributes.commands]]
+id = "pkgguard.show"
+title = "Pkg Guard: Show Tool Window"
+category = "Pkg Guard"
+
+[[contributes.commands]]
+id = "pkgguard.install"
+title = "Pkg Guard: Install All Dependencies"
+category = "Pkg Guard"
+
+[[contributes.commands]]
+id = "pkgguard.run-script"
+title = "Pkg Guard: Run Script…"
+category = "Pkg Guard"
+
+[[contributes.commands]]
+id = "pkgguard.add-dependency"
+title = "Pkg Guard: Add Dependency…"
+category = "Pkg Guard"
+
+[[contributes.commands]]
+id = "pkgguard.update-all-patch"
+title = "Pkg Guard: Update All (Patch)"
+category = "Pkg Guard"
+
+[[contributes.commands]]
+id = "pkgguard.update-all-minor"
+title = "Pkg Guard: Update All (Minor)"
+category = "Pkg Guard"
+
+[[contributes.commands]]
+id = "pkgguard.update-all-major"
+title = "Pkg Guard: Update All (Major)"
+category = "Pkg Guard"
+
+[[contributes.commands]]
+id = "pkgguard.upgrade-report"
+title = "Pkg Guard: Upgrade Report"
+category = "Pkg Guard"
+
+[[contributes.commands]]
+id = "pkgguard.grant-permissions"
+title = "Pkg Guard: Grant Permissions"
+category = "Pkg Guard"
+
+[[contributes.commands]]
+id = "pkgguard.rescan-manifest"
+title = "Re-scan This package.json"
+category = "Pkg Guard"
+
+[[contributes.commands]]
+id = "pkgguard.open-manifest"
+title = "Open package.json"
+category = "Pkg Guard"
+
+[[contributes.commands]]
+id = "pkgguard.reveal"
+title = "Go to Declaration"
+category = "Pkg Guard"
+
+[[contributes.commands]]
+id = "pkgguard.update-patch"
+title = "Update to Newest Patch"
+category = "Pkg Guard"
+
+[[contributes.commands]]
+id = "pkgguard.update-minor"
+title = "Update to Newest Minor"
+category = "Pkg Guard"
+
+[[contributes.commands]]
+id = "pkgguard.update-major"
+title = "Update to Newest Major"
+category = "Pkg Guard"
+
+[[contributes.commands]]
+id = "pkgguard.update-latest"
+title = "Update to Latest"
+category = "Pkg Guard"
+
+[[contributes.commands]]
+id = "pkgguard.update-version"
+title = "Update to This Version"
+category = "Pkg Guard"
+
+[[contributes.commands]]
+id = "pkgguard.update-to"
+title = "Update to Version…"
+category = "Pkg Guard"
+
+[[contributes.commands]]
+id = "pkgguard.check-compat"
+title = "Check Compatibility with Version…"
+category = "Pkg Guard"
+
+[[contributes.commands]]
+id = "pkgguard.changelog"
+title = "Show Changelog"
+category = "Pkg Guard"
+
+[[contributes.commands]]
+id = "pkgguard.version-changelog"
+title = "Changelog: Installed → This Version"
+category = "Pkg Guard"
+
+[[contributes.commands]]
+id = "pkgguard.version-changelog-only"
+title = "Changelog: This Version Only"
+category = "Pkg Guard"
+
+[[contributes.commands]]
+id = "pkgguard.remove-dependency"
+title = "Remove Dependency"
+category = "Pkg Guard"
+
+[[contributes.commands]]
+id = "pkgguard.open-npm"
+title = "Open on npm"
+category = "Pkg Guard"
+
+[[contributes.commands]]
+id = "pkgguard.open-repo"
+title = "Open Repository"
+category = "Pkg Guard"
+
+[[contributes.commands]]
+id = "pkgguard.copy-name"
+title = "Copy Package Name"
+category = "Pkg Guard"
+
+# The tool window.
+[[contributes.views]]
+id = "pkgguard.packages"
+title = "Pkg Guard"
+icon = "package"
+location = "right"
+
+[[contributes.menus]]
+menu = "tools"
+command = "pkgguard.show"
+
+[[contributes.menus]]
+menu = "tools"
+command = "pkgguard.add-dependency"
+
+[[contributes.menus]]
+menu = "tools"
+command = "pkgguard.install"
+
+[[contributes.menus]]
+menu = "tools"
+command = "pkgguard.run-script"
+
+[[contributes.menus]]
+menu = "tools"
+command = "pkgguard.fix-vulnerabilities"
+
+[[contributes.menus]]
+menu = "tools"
+command = "pkgguard.upgrade-report"
+
+[[contributes.menus]]
+menu = "tools"
+command = "pkgguard.rescan-project"
+
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "pkgguard.packages"
+command = "pkgguard.install"
+when = "viewItemKind == project"
+
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "pkgguard.packages"
+command = "pkgguard.rescan-manifest"
+when = "viewItemKind == project"
+
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "pkgguard.packages"
+command = "pkgguard.add-dependency"
+when = "viewItemKind == project"
+
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "pkgguard.packages"
+command = "pkgguard.fix-vulnerabilities"
+when = "viewItemKind == project"
+
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "pkgguard.packages"
+command = "pkgguard.update-all-patch"
+when = "viewItemKind == project"
+
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "pkgguard.packages"
+command = "pkgguard.update-all-minor"
+when = "viewItemKind == project"
+
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "pkgguard.packages"
+command = "pkgguard.update-all-major"
+when = "viewItemKind == project"
+
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "pkgguard.packages"
+command = "pkgguard.upgrade-report"
+when = "viewItemKind == project"
+
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "pkgguard.packages"
+command = "pkgguard.open-manifest"
+when = "viewItemKind == project"
+
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "pkgguard.packages"
+command = "pkgguard.run-script"
+when = "viewItemKind == script"
+
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "pkgguard.packages"
+command = "pkgguard.reveal"
+when = "viewItemKind == script || viewItemKind == dep"
+
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "pkgguard.packages"
+command = "pkgguard.update-patch"
+when = "viewItemKind == dep"
+submenu = "Update"
+
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "pkgguard.packages"
+command = "pkgguard.update-minor"
+when = "viewItemKind == dep"
+submenu = "Update"
+
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "pkgguard.packages"
+command = "pkgguard.update-major"
+when = "viewItemKind == dep"
+submenu = "Update"
+
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "pkgguard.packages"
+command = "pkgguard.update-latest"
+when = "viewItemKind == dep"
+submenu = "Update"
+
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "pkgguard.packages"
+command = "pkgguard.update-to"
+when = "viewItemKind == dep"
+submenu = "Update"
+
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "pkgguard.packages"
+command = "pkgguard.check-compat"
+when = "viewItemKind == dep"
+submenu = "Update"
+
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "pkgguard.packages"
+command = "pkgguard.changelog"
+when = "viewItemKind == dep"
+
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "pkgguard.packages"
+command = "pkgguard.open-npm"
+when = "viewItemKind == dep"
+
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "pkgguard.packages"
+command = "pkgguard.open-repo"
+when = "viewItemKind == dep"
+
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "pkgguard.packages"
+command = "pkgguard.remove-dependency"
+when = "viewItemKind == dep"
+
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "pkgguard.packages"
+command = "pkgguard.copy-name"
+when = "viewItemKind == dep"
+
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "pkgguard.packages"
+command = "pkgguard.update-version"
+when = "viewItemKind == version"
+
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "pkgguard.packages"
+command = "pkgguard.version-changelog"
+when = "viewItemKind == version"
+
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "pkgguard.packages"
+command = "pkgguard.version-changelog-only"
+when = "viewItemKind == version"
+
+[[contributes.menus]]
+menu = "viewItem.context"
+view = "pkgguard.packages"
+command = "pkgguard.remove-suppression"
+when = "viewItemKind == suppression || viewItemKind == setting"
+
+# Quick fixes on package.json (Alt+Enter).
+[[contributes.providers]]
+kinds = ["code-actions"]
+languages = ["json"]

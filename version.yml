@@ -12,3 +12,9 @@ jetbrains:
   sinceBuild: 242     # oldest supported IDE build
   ideaVersion: 2024.2.5   # IDE the plugin is compiled against
   jvm: 21
+
+openidea:
+  api: "^1.21"        # engines.openidea in plugin.toml
+  minIde: 0.1.58      # informational only (docs, release notes): oldest OpenIDEA release the plugin is meant for; no script reads it
+  cli: 0.1.62         # openidea-plugin release CI installs (build, check, pack); also the SDK git tag in platforms/openidea/Cargo.toml (pnpm cli version writes it)
+  cliSha256: 7e2300530bcee0dfc339199433c8a3f7ab9964abdce2844a7298e0330972686f   # of openidea-plugin-linux-x86_64.gz at that release

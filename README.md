@@ -1,6 +1,6 @@
 # Pkg Guard
 
-Vulnerability warnings and update suggestions right inside your `package.json`, including **transitive** dependencies, with safe one-click fixes. Available for VS Code and the JetBrains IDEs (WebStorm, IntelliJ IDEA, …).
+Vulnerability warnings and update suggestions right inside your `package.json`, including **transitive** dependencies, with safe one-click fixes. Available for VS Code, the JetBrains IDEs (WebStorm, IntelliJ IDEA, …) and [OpenIDEA](platforms/openidea/README.md) (new, not yet on its marketplace).
 
 ![Pkg Guard in VS Code](docs/media/vscode-package-json-with-sidebar.png)
 
@@ -95,6 +95,7 @@ Fixes only edit `package.json`; run your package manager afterwards to refresh t
 | [`src/`](src) | Shared TypeScript logic and the JSON-RPC sidecar used by every platform |
 | [`platforms/vscode/`](platforms/vscode) | VS Code extension |
 | [`platforms/jetbrains/`](platforms/jetbrains) | WebStorm / IntelliJ plugin (Kotlin) |
+| [`platforms/openidea/`](platforms/openidea) | OpenIDEA plugin (Rust, WebAssembly) |
 | [`docs/media/`](docs/media) | Demo GIFs used in the READMEs |
 | [`examples/demo-project/`](examples/demo-project) | Intentionally out-of-date monorepo used to record those GIFs |
 | `output/` | Build artifacts (git-ignored) |
@@ -141,6 +142,9 @@ pnpm cli jetbrains build
 
 # both packages at once (or: pnpm cli build vscode | jetbrains)
 pnpm cli build
+
+# OpenIDEA plugin -> output/openidea/*.oiplugin (needs Rust and openidea-plugin on PATH)
+pnpm cli openidea package
 
 # try the JetBrains plugin in a sandbox IDE
 pnpm cli jetbrains run

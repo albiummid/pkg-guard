@@ -4,6 +4,7 @@
 const { execFileSync, execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const { writeSettingsSchema } = require('./openidea-settings-schema');
 
 // Tests point the CLI at a throwaway repository through PKG_GUARD_ROOT; otherwise it works on the repository it lives in.
 const root = path.resolve(process.env.PKG_GUARD_ROOT ?? path.join(__dirname, '..'));
@@ -29,6 +30,8 @@ function git(...args) {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 }
 
+const unquote = (value) => value.replace(/^(["'])(.*)\1$/, '$2');
+
 function readVersionConfig() {
   const config = {};
   let section = '';
@@ -37,9 +40,9 @@ function readVersionConfig() {
     if (!match) continue;
     const indent = raw.search(/\S/);
     if (indent === 0) {
-      if (match[2]) { config[match[1]] = match[2]; section = ''; }
+      if (match[2]) { config[match[1]] = unquote(match[2]); section = ''; }
       else section = `${match[1]}.`;
-    } else config[`${section}${match[1]}`] = match[2];
+    } else config[`${section}${match[1]}`] = unquote(match[2]);
   }
   return config;
 }
@@ -64,22 +67,53 @@ function bumpVersion(version, kind) {
   return kind === 'major' ? `${major + 1}.0.0` : kind === 'minor' ? `${major}.${minor + 1}.0` : `${major}.${minor}.${patch + 1}`;
 }
 
+/** Sets the first top-level-or-[package] `version = "..."` line of a TOML file (Cargo.toml, plugin.toml). */
+function setTomlVersion(text, version) {
+  if (!/^version\s*=\s*"[^"]*"/m.test(text)) throw new Error('no version = "..." line found');
+  return text.replace(/^version\s*=\s*"[^"]*"/m, `version = "${version}"`);
+}
+
+/** Points the `openidea-plugin` dependency's git tag at `v<cli>`, so the SDK the crate builds against is the release CI installs. */
+function setSdkTag(text, cli) {
+  const line = /^(openidea-plugin\s*=.*\btag\s*=\s*)"[^"]*"/m;
+  if (!line.test(text)) throw new Error('no openidea-plugin dependency with tag = "..." found in Cargo.toml');
+  return text.replace(line, `$1"v${cli}"`);
+}
+
+/** The tag in Cargo.lock's `source = "git+...?tag=v...#<commit>"` for openidea-plugin, or undefined when there is none. */
+function lockedSdkTag(lock) {
+  return /\nname = "openidea-plugin"\r?\nversion = "[^"]*"\r?\nsource = "git\+[^"?]*\?tag=([^"#]*)#/.exec(lock)?.[1];
+}
+
+/** Cargo.lock also pins a commit, which only cargo can resolve: it is checked, never rewritten. */
+function sdkLockProblem(lock, cli) {
+  const tag = lockedSdkTag(lock);
+  if (tag === `v${cli}`) return undefined;
+  return `platforms/openidea/Cargo.lock pins openidea-plugin at ${tag ?? 'no git tag'}, but openidea.cli is ${cli}: run \`cargo update -p openidea-plugin\` in platforms/openidea`;
+}
+
 function editVersionFiles(args) {
   let version = args[0];
   if (version === '--print') {
-    console.log(readVersionConfig().version);
+    // `--print` is the version; `--print openidea.cli` any other key of version.yml (CI reads the OpenIDEA tooling pin this way)
+    const key = args[1] ?? 'version';
+    const value = readVersionConfig()[key];
+    if (value === undefined) throw new Error(`version.yml has no "${key}"`);
+    console.log(value);
     return 0;
   }
   const check = version === '--check';
   if (version && !check) {
     const current = readVersionConfig().version;
     if (bumpKinds.includes(version)) version = bumpVersion(current, version);
-    if (!/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(version)) throw new Error(`Invalid version: ${version}`);
-    fs.writeFileSync(versionFile, fs.readFileSync(versionFile, 'utf8').replace(/^version:.*$/m, `version: ${version}`));
+    // SemVer pre-release identifiers only: Cargo rejects anything else (e.g. an underscore).
+    if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/.test(version)) throw new Error(`Invalid version: ${version}`);
   }
+  const bumping = Boolean(version && !check);
 
-  const config = readVersionConfig();
-  for (const key of ['version', 'vscode.engine', 'vscode.types', 'node.target', 'jetbrains.sinceBuild', 'jetbrains.ideaVersion', 'jetbrains.jvm']) {
+  // A bump is only written once every target edit has succeeded, so a failing edit never leaves a half-bumped tree.
+  const config = bumping ? { ...readVersionConfig(), version } : readVersionConfig();
+  for (const key of ['version', 'vscode.engine', 'vscode.types', 'node.target', 'jetbrains.sinceBuild', 'jetbrains.ideaVersion', 'jetbrains.jvm', 'openidea.api', 'openidea.cli']) {
     if (!config[key]) throw new Error(`version.yml is missing "${key}"`);
   }
 
@@ -110,9 +144,22 @@ function editVersionFiles(args) {
       }
       return text;
     }],
+    ['platforms/openidea/Cargo.toml', (text) => setSdkTag(setTomlVersion(text, config.version), config['openidea.cli'])],
+    // Cargo.lock carries the crate's own version too; a stale one fails `cargo test --locked` in CI.
+    ['platforms/openidea/Cargo.lock', (text) => {
+      const entry = /(\nname = "pkg-guard-openidea"\r?\nversion = )"[^"]*"/;
+      if (!entry.test(text)) throw new Error('no pkg-guard-openidea package found in Cargo.lock');
+      return text.replace(entry, `$1"${config.version}"`);
+    }],
+    ['platforms/openidea/plugin.toml', (text) => {
+      const engine = /^engines\.openidea\s*=.*$/m;
+      if (!engine.test(text)) throw new Error('no engines.openidea line found in plugin.toml');
+      return setTomlVersion(text, config.version).replace(engine, `engines.openidea = "${config['openidea.api']}"`);
+    }],
   ];
 
   let drift = false;
+  const writes = [];
   for (const [relativePath, edit] of targets) {
     const file = path.join(root, relativePath);
     const before = fs.readFileSync(file, 'utf8');
@@ -121,7 +168,15 @@ function editVersionFiles(args) {
     const normalize = (text) => relativePath.endsWith('.json') ? JSON.stringify(JSON.parse(text)) : text.replace(/\r\n/g, '\n');
     if (normalize(before) === normalize(after)) continue;
     if (check) { drift = true; console.error(`out of sync: ${relativePath}`); }
-    else fs.writeFileSync(file, after);
+    else writes.push([file, after]);
+  }
+  if (bumping) fs.writeFileSync(versionFile, fs.readFileSync(versionFile, 'utf8').replace(/^version:.*$/m, `version: ${config.version}`));
+  for (const [file, after] of writes) fs.writeFileSync(file, after);
+  // The SDK's commit lives in Cargo.lock and is resolved by cargo, so a tag change there is a follow-up step.
+  const lockProblem = sdkLockProblem(fs.readFileSync(path.join(root, 'platforms/openidea/Cargo.lock'), 'utf8'), config['openidea.cli']);
+  if (lockProblem) {
+    if (check) { drift = true; console.error(`out of sync: ${lockProblem}`); }
+    else console.warn(`Note: ${lockProblem}`);
   }
   if (check) return drift ? 1 : 0;
   console.log(`version ${config.version} applied`);
@@ -468,11 +523,83 @@ function runJetbrains(args) {
   return 0;
 }
 
+/** True when `command` is an executable on PATH (also finds .exe/.cmd on Windows). */
+function onPath(command) {
+  const extensions = process.platform === 'win32' ? (process.env.PATHEXT ?? '.EXE;.CMD').split(';') : [''];
+  return (process.env.PATH ?? '').split(path.delimiter).filter(Boolean)
+    .some((dir) => extensions.some((extension) => fs.existsSync(path.join(dir, command + extension))));
+}
+
+function requireTool(command, hint) {
+  if (!onPath(command)) throw new Error(`"${command}" was not found on PATH. ${hint}`);
+}
+
+function runOpenidea(args) {
+  const task = args[0];
+  const usage = 'Usage: pnpm cli openidea build|test|check|package';
+  if (!['build', 'test', 'check', 'package'].includes(task)) throw new Error(usage);
+  const dir = path.join(root, 'platforms/openidea');
+  // Arguments go to the program as an array (no shell), so paths and env values with spaces or quotes stay one argument.
+  const run = (command, commandArgs, cwd = dir) => execFileSync(command, commandArgs, { cwd, stdio: 'inherit' });
+  const tools = () => {
+    requireTool('cargo', 'Install Rust (https://rustup.rs); platforms/openidea/rust-toolchain.toml pins the toolchain and its wasm32-wasip2 target.');
+    requireTool('openidea-plugin', `Download it from https://github.com/l0ng-ai/openidea/releases/tag/v${readVersionConfig()['openidea.cli']} and put it on PATH.`);
+  };
+  // The crate include_str!s assets/server.js, so every task that compiles it needs the freshly built sidecar there.
+  const sidecar = () => {
+    runCore(['build:server']);
+    fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
+    fs.copyFileSync(path.join(root, 'dist/sidecar/server.js'), path.join(dir, 'assets/server.js'));
+  };
+  // `openidea-plugin build` has no --locked option and runs plain cargo, so this is where a Cargo.lock that disagrees with
+  // Cargo.toml fails (it also needs no wasm build): resolution only, nothing is written.
+  const lockedResolve = () => execFileSync('cargo', ['metadata', '--locked', '--format-version', '1', '--quiet'], { cwd: dir, stdio: ['ignore', 'ignore', 'inherit'] });
+
+  if (task === 'test') {
+    requireTool('cargo', 'Install Rust from https://rustup.rs.');
+    sidecar();
+    run('cargo', ['test', '--locked']);
+    return 0;
+  }
+  // The signing variables are both-or-neither: fail before any build work.
+  const { OPENIDEA_KEY: key, OPENIDEA_PUBLISHER: publisher } = process.env;
+  if (task === 'package' && !key !== !publisher) throw new Error('Set both OPENIDEA_KEY (key file) and OPENIDEA_PUBLISHER, or neither for an unsigned package.');
+
+  if (task === 'check') {
+    requireTool('openidea-plugin', 'Download it from https://github.com/l0ng-ai/openidea/releases and put it on PATH.');
+    // On a fresh clone the schema is not committed: regenerate it. The wasm is a build product, which `check` does not make.
+    console.log(`Settings schema: ${path.relative(root, writeSettingsSchema(root))}`);
+    if (!fs.existsSync(path.join(dir, 'dist/plugin.wasm'))) throw new Error('platforms/openidea/dist/plugin.wasm is missing: run `pnpm cli openidea build` first.');
+    run('openidea-plugin', ['check']);
+    return 0;
+  }
+  tools();
+  lockedResolve();
+  sidecar();
+  console.log(`\nSettings schema: ${path.relative(root, writeSettingsSchema(root))}`);
+  run('openidea-plugin', ['build']);
+  if (task === 'build') return 0;
+
+  // package: an unsigned .oiplugin unless a publisher key is provided (OPENIDEA_KEY file + OPENIDEA_PUBLISHER id).
+  const manifest = fs.readFileSync(path.join(dir, 'plugin.toml'), 'utf8');
+  const field = (name) => new RegExp(`^${name}\\s*=\\s*"([^"]*)"`, 'm').exec(manifest)?.[1];
+  const out = path.join(root, 'output/openidea', `${field('id')}-${field('version')}.oiplugin`);
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  if (key) run('openidea-plugin', ['pack', '--key', key, '--publisher', publisher, '--out', out]);
+  else {
+    console.log('No OPENIDEA_KEY / OPENIDEA_PUBLISHER set: writing an UNSIGNED package (the IDE installs it from disk with a warning).');
+    run('openidea-plugin', ['pack', '--out', out]);
+  }
+  console.log(`\nPackage written to ${path.relative(root, out)}.`);
+  return 0;
+}
+
 function runBuild(args) {
   const target = args[0] ?? 'all';
-  if (!['vscode', 'jetbrains', 'all'].includes(target)) throw new Error('Usage: pnpm cli build [vscode|jetbrains|all]');
-  if (target !== 'jetbrains') runVscode(['package']);
-  if (target !== 'vscode') runJetbrains(['build']);
+  if (!['vscode', 'jetbrains', 'openidea', 'all'].includes(target)) throw new Error('Usage: pnpm cli build [vscode|jetbrains|openidea|all]');
+  if (target === 'vscode' || target === 'all') runVscode(['package']);
+  if (target === 'jetbrains' || target === 'all') runJetbrains(['build']);
+  if (target === 'openidea') runOpenidea(['package']);
   return 0;
 }
 
@@ -571,9 +698,10 @@ async function interactive() {
       { value: 'version', label: 'Sync or bump versions' },
       { value: 'changelog', label: 'Check changelog format' },
       { value: 'core', label: 'Build or test shared core' },
-      { value: 'build', label: 'Build VS Code and / or JetBrains packages' },
+      { value: 'build', label: 'Build VS Code, JetBrains and / or OpenIDEA packages' },
       { value: 'vscode', label: 'Check, package or install VS Code extension' },
       { value: 'jetbrains', label: 'Build, run or verify JetBrains plugin' },
+      { value: 'openidea', label: 'Build, test, check or package OpenIDEA plugin' },
       { value: 'release', label: 'Prepare a release' },
     ],
   });
@@ -610,8 +738,8 @@ async function interactive() {
   }
   if (task === 'build') {
     const target = await p.select({ message: 'Choose what to build', options: [
-      { value: 'all', label: 'Both (output/vscode + output/jetbrains)' }, { value: 'vscode', label: 'VS Code .vsix' },
-      { value: 'jetbrains', label: 'JetBrains plugin .zip' },
+      { value: 'all', label: 'VS Code + JetBrains (output/vscode + output/jetbrains; OpenIDEA builds separately)' }, { value: 'vscode', label: 'VS Code .vsix' },
+      { value: 'jetbrains', label: 'JetBrains plugin .zip' }, { value: 'openidea', label: 'OpenIDEA plugin .oiplugin (output/openidea, unsigned)' },
     ] });
     if (p.isCancel(target)) return p.cancel('Cancelled.');
     return runBuild([target]);
@@ -623,6 +751,14 @@ async function interactive() {
     ] });
     if (p.isCancel(action)) return p.cancel('Cancelled.');
     return runJetbrains([action]);
+  }
+  if (task === 'openidea') {
+    const action = await p.select({ message: 'Choose an OpenIDEA task', options: [
+      { value: 'build', label: 'Build plugin (sidecar, settings schema, wasm)' }, { value: 'test', label: 'Run cargo tests' },
+      { value: 'check', label: 'Validate the plugin (openidea-plugin check)' }, { value: 'package', label: 'Build and pack a .oiplugin' },
+    ] });
+    if (p.isCancel(action)) return p.cancel('Cancelled.');
+    return runOpenidea([action]);
   }
   const bump = await p.select({ message: 'Choose a release version bump', options: [
     { value: 'patch', label: 'Patch' }, { value: 'minor', label: 'Minor' }, { value: 'major', label: 'Major' },
@@ -654,7 +790,7 @@ async function main() {
   const [command, ...args] = process.argv.slice(2);
   if (!command) { process.exitCode = await interactive(); return; }
   if (command === '--help' || command === '-h') {
-    console.log('Usage: pnpm cli [version|changelog|core|build|vscode|jetbrains|release|next-version|check] [arguments]\nRun without arguments to choose a task interactively.');
+    console.log('Usage: pnpm cli [version|changelog|core|build|vscode|jetbrains|openidea|release|next-version|check] [arguments]\nRun without arguments to choose a task interactively.');
     return;
   }
   if (command === 'check') {
@@ -667,6 +803,7 @@ async function main() {
         : command === 'build' ? runBuild(args)
         : command === 'vscode' ? runVscode(args)
         : command === 'jetbrains' ? runJetbrains(args)
+        : command === 'openidea' ? runOpenidea(args)
       : command === 'release' ? prepareRelease(args)
         : command === 'next-version' ? printNextBuildVersion(args) : undefined;
   if (status === undefined) throw new Error(`Unknown task: ${command}`);
@@ -681,6 +818,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  bumpVersion, changelogProblems, editVersionFiles, formatReleaseNotes, isCandidate, manageChangelog,
+  sdkLockProblem, bumpVersion, changelogProblems, editVersionFiles, formatReleaseNotes, isCandidate, manageChangelog,
   lastReleaseTag, nextBuildVersion, notesToHtml, releaseNotesBody, parseChangelog, readVersionConfig, renderChangelog,
 };

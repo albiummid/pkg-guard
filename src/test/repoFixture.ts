@@ -25,6 +25,8 @@ All notable changes to Pkg Guard are documented here.
 export const emptyChangelog = '# Changelog\n\n## [Unreleased]\n\n## [0.1.0] - 2026-01-01\n\n### Fixed\n\n- An old thing.\n';
 
 export const initialVersion = '0.1.0';
+/** The openidea.cli of the fixture's version.yml, which the fixture's Cargo.toml and Cargo.lock pin as the SDK tag. */
+export const sdkTag = '0.1.62';
 const vscodeEngine = '1.130.0';
 const vscodeTypes = '1.125.0';
 const ideaVersion = '2024.2.5';
@@ -42,6 +44,11 @@ jetbrains:
   sinceBuild: 242
   ideaVersion: ${ideaVersion}
   jvm: 21
+
+openidea:
+  api: "^1.19"
+  minIde: 0.1.56
+  cli: 0.1.62
 `;
 
 export interface RepoFixture {
@@ -89,6 +96,9 @@ export function createRepoFixture(): RepoFixture {
   write('package.json', `${JSON.stringify({ name: 'pkg-guard-repo', version: initialVersion, private: true }, null, 2)}\n`);
   write('platforms/vscode/package.json', `${JSON.stringify({ name: 'pkg-guard', version: initialVersion, engines: { vscode: `^${vscodeEngine}` }, devDependencies: { '@types/vscode': vscodeTypes } }, null, 2)}\n`);
   write('platforms/jetbrains/gradle.properties', 'version=0.1.0\npkgguard.sinceBuild=242\npkgguard.ideaVersion=2024.2.5\npkgguard.jvm=21\n');
+  write('platforms/openidea/Cargo.toml', `[package]\nname = "pkg-guard-openidea"\nversion = "${initialVersion}"\nedition = "2024"\n\n[dependencies]\nopenidea-plugin = { git = "https://github.com/l0ng-ai/openidea", tag = "v${sdkTag}" }\nserde = { version = "1", features = ["derive"] }\n`);
+  write('platforms/openidea/Cargo.lock', `[[package]]\nname = "openidea-plugin"\nversion = "0.1.0"\nsource = "git+https://github.com/l0ng-ai/openidea?tag=v${sdkTag}#71464ce92e6713074ac162894e904a314adae50c"\n\n[[package]]\nname = "serde"\nversion = "1.0.0"\n\n[[package]]\nname = "pkg-guard-openidea"\nversion = "${initialVersion}"\n`);
+  write('platforms/openidea/plugin.toml', `id = "albiummid.pkg-guard"\nversion = "${initialVersion}"\nengines.openidea = "^1.19"\nwasm = "dist/plugin.wasm"\n`);
   write('CHANGELOG.md', changelogWithEntry);
 
   runGit(dir, ['add', '-A']);

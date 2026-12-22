@@ -1,0 +1,220 @@
+{
+  "ecosystem": "npm",
+  "entries": [
+    {
+      "name": "left",
+      "range": "^1.0.0",
+      "section": "dependencies",
+      "line": 3,
+      "nameStart": 4,
+      "end": 20,
+      "versionStart": 13,
+      "versionEnd": 19
+    },
+    {
+      "name": "right",
+      "range": "2.0.0",
+      "section": "dependencies",
+      "line": 4,
+      "nameStart": 4,
+      "end": 20,
+      "versionStart": 14,
+      "versionEnd": 19
+    }
+  ],
+  "installed": {
+    "left": "1.0.0",
+    "right": "2.0.0"
+  },
+  "findings": [
+    {
+      "kind": "transitive",
+      "entry": {
+        "name": "left",
+        "range": "^1.0.0",
+        "section": "dependencies",
+        "line": 3,
+        "nameStart": 4,
+        "end": 20,
+        "versionStart": 13,
+        "versionEnd": 19
+      },
+      "level": "warning",
+      "code": "GHSA-gold-0001",
+      "url": "https://github.com/advisories/GHSA-gold-0001",
+      "message": "Transitive: deep@1.0.0 (via left › deep) has 1 known vulnerability (1 high). Fixed in 1.0.1.\n• HIGH GHSA-gold-0001: deep can be tricked into doing things",
+      "inline": "⚠ deep 1 vuln → ^1.0.1",
+      "fixes": [
+        {
+          "type": "addOverride",
+          "section": "overrides",
+          "name": "deep",
+          "range": "^1.0.1",
+          "title": "Pin deep to ^1.0.1 via overrides (fixes 1 advisory)"
+        },
+        {
+          "type": "ignoreAdvisory",
+          "id": "GHSA-gold-0001",
+          "title": "Ignore advisory GHSA-gold-0001"
+        }
+      ],
+      "unfixed": false
+    },
+    {
+      "kind": "unsynced",
+      "entry": {
+        "name": "left",
+        "range": "^1.0.0",
+        "section": "dependencies",
+        "line": 3,
+        "nameStart": 4,
+        "end": 20,
+        "versionStart": 13,
+        "versionEnd": 19
+      },
+      "level": "warning",
+      "message": "left is not installed. Run npm install to sync node_modules with package.json.",
+      "inline": "⟳ not installed",
+      "fixes": [
+        {
+          "type": "install",
+          "title": "Run `npm install`"
+        }
+      ]
+    },
+    {
+      "kind": "outdated",
+      "entry": {
+        "name": "left",
+        "range": "^1.0.0",
+        "section": "dependencies",
+        "line": 3,
+        "nameStart": 4,
+        "end": 20,
+        "versionStart": 13,
+        "versionEnd": 19
+      },
+      "level": "info",
+      "message": "left: minor update available 1.0.0 → 1.2.0",
+      "inline": "↑ 1.2.0",
+      "fixes": [
+        {
+          "type": "setVersion",
+          "range": "^1.2.0",
+          "title": "Update left to ^1.2.0 (minor)"
+        },
+        {
+          "type": "ignorePackage",
+          "name": "left",
+          "title": "Don't suggest updates for left"
+        }
+      ]
+    },
+    {
+      "kind": "outdated",
+      "entry": {
+        "name": "left",
+        "range": "^1.0.0",
+        "section": "dependencies",
+        "line": 3,
+        "nameStart": 4,
+        "end": 20,
+        "versionStart": 13,
+        "versionEnd": 19
+      },
+      "level": "info",
+      "message": "left: major update available 1.0.0 → 2.0.0 (check the changelog for breaking changes)",
+      "inline": "⇡ 2.0.0 major",
+      "fixes": [
+        {
+          "type": "setVersion",
+          "range": "^2.0.0",
+          "major": true,
+          "title": "Update left to ^2.0.0 (MAJOR)"
+        },
+        {
+          "type": "ignorePackage",
+          "name": "left",
+          "title": "Don't suggest updates for left"
+        }
+      ]
+    },
+    {
+      "kind": "outdated",
+      "entry": {
+        "name": "right",
+        "range": "2.0.0",
+        "section": "dependencies",
+        "line": 4,
+        "nameStart": 4,
+        "end": 20,
+        "versionStart": 14,
+        "versionEnd": 19
+      },
+      "level": "info",
+      "message": "right: major update available 2.0.0 → 3.0.0 (check the changelog for breaking changes)",
+      "inline": "⇡ 3.0.0 major",
+      "fixes": [
+        {
+          "type": "setVersion",
+          "range": "3.0.0",
+          "major": true,
+          "title": "Update right to 3.0.0 (MAJOR)"
+        },
+        {
+          "type": "ignorePackage",
+          "name": "right",
+          "title": "Don't suggest updates for right"
+        }
+      ]
+    }
+  ],
+  "info": {
+    "left": {
+      "latest": "2.0.0",
+      "versions": [
+        "2.0.0",
+        "1.2.0",
+        "1.1.0",
+        "1.0.0"
+      ],
+      "deprecated": {}
+    },
+    "right": {
+      "latest": "3.0.0",
+      "versions": [
+        "3.0.0",
+        "2.0.0"
+      ],
+      "deprecated": {}
+    }
+  },
+  "bumps": {
+    "left": {
+      "minor": "1.2.0",
+      "major": "2.0.0"
+    },
+    "right": {
+      "major": "3.0.0"
+    }
+  },
+  "newer": {
+    "left": [
+      "2.0.0",
+      "1.2.0",
+      "1.1.0"
+    ],
+    "right": [
+      "3.0.0"
+    ]
+  },
+  "lock": "npm",
+  "pm": {
+    "name": "npm",
+    "root": "<project>",
+    "installCmd": "npm install",
+    "overrideSection": "overrides"
+  },
+  "source": "osv",
+  "notes": []
+}

@@ -1,0 +1,21 @@
+{
+  "issues": [
+    {
+      "level": "error",
+      "text": "right@2.0.0 peers on left ^1.0.0 — update right to 3.0.0",
+      "dependent": {
+        "name": "right",
+        "range": "^1.0.0"
+      }
+    }
+  ],
+  "companions": [
+    {
+      "name": "right",
+      "from": "2.0.0",
+      "to": "3.0.0",
+      "reason": "peer left ^1.0.0"
+    }
+  ],
+  "text": "left 1.0.0 → 2.0.0\n\n✖ right@2.0.0 peers on left ^1.0.0 — update right to 3.0.0\n\nCompanion updates:\n  • right 2.0.0 → 3.0.0  (peer left ^1.0.0)"
+}
