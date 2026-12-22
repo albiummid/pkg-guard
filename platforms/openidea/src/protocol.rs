@@ -172,6 +172,9 @@ pub struct ScanResponse {
     pub lock: String,
     pub pm: Pm,
     pub source: String,
+    /// The image scanner that ran, when `source` is `scanner` (`trivy`, `grype`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scanner: Option<String>,
     pub notes: Vec<String>,
 }
 

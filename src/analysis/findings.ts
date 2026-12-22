@@ -204,8 +204,12 @@ function bundledFinding(e: DepEntry, version: string, hits: Hit[]): Finding {
   const packages = new Set(vs.map((v) => v.pkg)).size;
   const fixable = new Set(vs.filter((v) => v.fixedIn).map((v) => v.id)).size;
   const image = e.name.includes(version) ? e.name : `${e.name}${version.startsWith('sha256:') ? '@' : ':'}${version}`;
-  const lines = vs.slice(0, 6).map((v) => `• ${LABEL[v.severity]} ${v.id}: ${v.pkg}@${v.version || '?'}${v.fixedIn ? ` (fixed in ${v.fixedIn})` : ''}: ${v.summary}`);
-  if (vs.length > 6) lines.push(`• …and ${vs.length - 6} more`);
+  const lines = unique.slice(0, 6).map((v) => {
+    const others = vs.filter((x) => x.id === v.id).length - 1;
+    const where = `${v.pkg}@${v.version || '?'}${others ? ` and ${others} more ${others === 1 ? 'package' : 'packages'}` : ''}`;
+    return `• ${LABEL[v.severity]} ${v.id}: ${where}${v.fixedIn ? ` (fixed in ${v.fixedIn})` : ''}: ${v.summary}`;
+  });
+  if (unique.length > 6) lines.push(`• …and ${unique.length - 6} more`);
   const count = `${unique.length} known ${unique.length === 1 ? 'vulnerability' : 'vulnerabilities'}`;
   return {
     kind: 'vuln',

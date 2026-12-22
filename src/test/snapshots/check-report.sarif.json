@@ -15,8 +15,8 @@
               },
               "helpUri": "https://github.com/albiummid/pkg-guard/blob/master/README.md#check-in-ci",
               "help": {
-                "text": "A direct dependency has a known vulnerability (Advisory from OSV.dev). Update or pin it to a fixed version, or suppress the advisory.",
-                "markdown": "A direct dependency has a known vulnerability (Advisory from OSV.dev). Update or pin it to a fixed version, or suppress the advisory."
+                "text": "A direct dependency has a known vulnerability (Advisory from OSV.dev, or from an image scanner for a Dockerfile). Update or pin it to a fixed version, or suppress the advisory.",
+                "markdown": "A direct dependency has a known vulnerability (Advisory from OSV.dev, or from an image scanner for a Dockerfile). Update or pin it to a fixed version, or suppress the advisory."
               },
               "properties": {
                 "tags": [

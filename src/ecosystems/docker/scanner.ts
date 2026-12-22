@@ -73,12 +73,14 @@ function findScanner(d: DockerSettings): { kind: ScannerKind; file: string } | {
 export function scannerArguments(kind: ScannerKind, image: string, platform: string | undefined, ignoreUnfixed: boolean): string[] {
   const forPlatform = platform ? ['--platform', platform] : [];
   if (kind === 'trivy') return ['image', '--format', 'json', '--quiet', '--scanners', 'vuln', '--exit-code', '0', ...(ignoreUnfixed ? ['--ignore-unfixed'] : []), ...forPlatform, image];
-  return [image, '--output', 'json', '--quiet', ...(ignoreUnfixed ? ['--only-fixed'] : []), ...forPlatform];
+  // not --quiet: that also hides why a run failed
+  return [image, '--output', 'json', ...(ignoreUnfixed ? ['--only-fixed'] : []), ...forPlatform];
 }
 
 /** The last line a failed scanner printed, short and without credentials. */
 function lastLine(stderr: string): string {
-  const line = stderr.trim().split('\n').pop()?.trim() ?? '';
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: terminal colours start with the escape character
+  const line = stderr.replace(/\x1b\[[0-9;]*m/g, '').trim().split('\n').pop()?.trim() ?? '';
   return line.replace(/:\/\/[^/\s@]+@/g, '://').replace(/\b(bearer|basic)\s+\S+/gi, '$1 …').replace(/\.+$/, '').slice(-300);
 }
 
