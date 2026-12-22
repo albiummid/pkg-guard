@@ -19,7 +19,7 @@ async function pool<T>(items: T[], n: number, fn: (x: T) => Promise<void>): Prom
 /**
  * Scans one manifest. The ecosystem comes from the manifest's file name unless `ecosystem` names one. Its adapter reads the manifest,
  * the lockfile and the installed copies; this pipeline then asks the registry for updates and OSV.dev for Advisories, the same way
- * for every ecosystem.
+ * for every ecosystem, unless the adapter brings its own source of Advisories.
  */
 export async function scan(text: string, pkgFile: string, s: Settings, opts: ScanOptions = {}, ecosystem?: string): Promise<ScanResult> {
   const adapter = resolveAdapter({ ecosystem, pkgFile });
@@ -37,10 +37,18 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
       const info = await adapter.registry.fetchInfo(n, { registry: s.registry, pkgFile, trusted: !!s.trusted });
       if (info) result.info.set(n, info);
     });
+    await adapter.digests?.prepare(result, s, { registry: s.registry, pkgFile, trusted: !!s.trusted });
   }
 
   // 3. vulnerabilities
-  if (s.enableVulnerabilities) {
+  if (s.enableVulnerabilities && adapter.vulnerabilitySource) {
+    const found = await adapter.vulnerabilitySource.scan(resolved, s);
+    result.hits = found.hits;
+    result.source = found.source;
+    if (found.scanner) result.scanner = found.scanner;
+    notes.push(...found.notes);
+    if (found.vulnGaps.length) (result.vulnGaps ??= []).push(...found.vulnGaps);
+  } else if (s.enableVulnerabilities) {
     try {
       let nodes: Pkg[] = [...g.nodes.values()];
       if (!s.checkTransitive || g.kind === 'none') nodes = [...g.roots.values()].map((id) => g.nodes.get(id)!);

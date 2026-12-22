@@ -199,6 +199,11 @@ function describeFixes(r: ScanResult, findings: Finding[], groups: Map<string, V
       x.noFix = `no fixed version known for ${unfixed.join(', ')}`;
       continue;
     }
+    if (hits[0].bundled) {
+      x.fixes = [];
+      x.noFix = `${x.name} is inside the image: use a base image that has ${x.fixedIn}`;
+      continue;
+    }
     const fixes = new Set<string>();
     for (const f of findings) {
       for (const fx of f.fixes) {
@@ -251,7 +256,7 @@ export function buildUpgradeReport(r: ScanResult, findings: Finding[], s: Settin
   const adapter = resolveAdapter({ ecosystem: r.ecosystem });
   const v = adapter.versions;
   const groups = vulnGroups(r, s, v, now);
-  const ignoredPackages = activeSuppressions(s, now).packages;
+  const ignoredPackages = ignoredNames(r, s, now);
 
   if (!s.enableOutdated) notes.push('Update checks are disabled (pkgGuard.enableOutdated), so no upgrades were collected.');
 
@@ -335,10 +340,17 @@ export function buildUpgradeReport(r: ScanResult, findings: Finding[], s: Settin
   };
 }
 
+/** Whether the updates of a dependency are suppressed, by its name or by the package it stands for. */
+function ignoredNames(r: ScanResult, s: Settings, now?: Date): { has(name: string): boolean } {
+  const { packages } = activeSuppressions(s, now);
+  const packageName = resolveAdapter({ ecosystem: r.ecosystem }).packageName;
+  return { has: (name) => packages.has(name) || packages.has(packageName?.(name) ?? name) };
+}
+
 /** Every upgrade the report could show, before patch rows are folded into minor rows (which ones survive depends on the check). */
 function candidates(r: ScanResult, s: Settings, now?: Date): { name: string; kind: BumpKind; target: string }[] {
   if (!s.enableOutdated) return [];
-  const ignoredPackages = activeSuppressions(s, now).packages;
+  const ignoredPackages = ignoredNames(r, s, now);
   return r.entries.flatMap((e) => {
     const installed = r.installed.get(e.name);
     const info = r.info.get(e.name);

@@ -3,6 +3,20 @@ import type { RegistryInfo } from './registry';
 import type { Suppression } from './suppression';
 import type { DuplicateGroup, Hit, Graph } from './vulnerability';
 
+/** How the images of a Dockerfile are checked. Everything is optional; the defaults are in src/ecosystems/docker. */
+export interface DockerSettings {
+  /** The installed program that looks for vulnerabilities in an image. `auto` takes trivy, else grype, from PATH. */
+  scanner?: 'auto' | 'trivy' | 'grype' | 'none';
+  /** Absolute path of the scanner. It is run, so a host must not take it from an untrusted workspace. */
+  scannerPath?: string;
+  /** Report tags that move, and pinned digests that are out of date. On unless false. */
+  checkDigests?: boolean;
+  /** Longest a scan of one image may take. */
+  scanTimeoutMs?: number;
+  /** Leave out vulnerabilities with no fixed package version. */
+  ignoreUnfixed?: boolean;
+}
+
 export interface Settings {
   enableVulnerabilities: boolean;
   checkTransitive: boolean;
@@ -19,6 +33,7 @@ export interface Settings {
   ignoredPackages: string[];
   /** Suppressions with a reason and optional expiry, added from the Findings. The legacy lists above never expire. */
   suppressions?: Suppression[];
+  docker?: DockerSettings;
 }
 
 export interface ScanResult {
@@ -42,7 +57,9 @@ export interface ScanResult {
   info: Map<string, RegistryInfo>;
   lock: Graph['kind'];
   pm: PackageManager;
-  source: 'osv' | 'audit' | 'none';
+  source: 'osv' | 'audit' | 'scanner' | 'none';
+  /** The program that checked for vulnerabilities, when `source` is `scanner` (`trivy`, `grype`). */
+  scanner?: string;
   notes: string[];
   /** Why the vulnerability check is incomplete (an outage, or Advisories whose details did not load). Empty when every Advisory was checked. */
   vulnGaps?: string[];

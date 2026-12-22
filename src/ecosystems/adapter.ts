@@ -9,6 +9,7 @@ import type {
   CompatContext,
   CompatReport,
   DepEntry,
+  Finding,
   Fix,
   FixEffect,
   Graph,
@@ -138,6 +139,32 @@ export interface CompatCapability {
   check(ctx: CompatContext): Promise<CompatReport>;
 }
 
+/** What a vulnerability source found. Everything it could not check is in `vulnGaps`, so an incomplete check never reads as a clean one. */
+export interface VulnerabilityScanOutput {
+  hits: Hit[];
+  source: ScanResult['source'];
+  /** The program that did the check, if one did. */
+  scanner?: string;
+  notes: string[];
+  vulnGaps: string[];
+}
+
+/** Replaces the OSV.dev lookup, for an ecosystem whose dependencies OSV.dev does not know. See docs/adr/0007-docker-image-scanning.md. */
+export interface VulnerabilitySource {
+  scan(resolved: ResolvedProject, s: Settings): Promise<VulnerabilityScanOutput>;
+  clearCache(): void;
+}
+
+/** Declared ranges that can carry a digest next to the version, as image references do. */
+export interface DigestSupport {
+  /** Looks up the digests the Findings and Fixes of a scan need. Runs after the registry step. */
+  prepare(r: ScanResult, s: Settings, ctx: RegistryContext): Promise<void>;
+  /** What an Update to `version` writes. No `range` when the entry cannot be edited; `note` is added to the Finding's message. */
+  update(e: DepEntry, version: string, info: RegistryInfo): { range?: string; note?: string };
+  /** The Findings about the digest of one entry. */
+  findings(e: DepEntry, r: ScanResult, s: Settings): Finding[];
+}
+
 /** Import warnings and Usage tags: mapping source files back to the packages they import. */
 export interface ImportSupport {
   /** The package imports of one source file. */
@@ -171,6 +198,8 @@ export interface EcosystemAdapter {
   readonly id: string;
   /** The manifest file names this ecosystem handles. The first is the one a project is created with. */
   readonly manifestNames: readonly string[];
+  /** Further file names it handles, for manifests whose name follows a pattern (`Dockerfile.dev`). */
+  matchesManifest?(fileName: string): boolean;
   readonly versions: VersionScheme;
   readonly registry: RegistryClient;
 
@@ -178,6 +207,8 @@ export interface EcosystemAdapter {
   locateDeps(text: string): DepEntry[];
   /** A Declared range that names a registry version, as opposed to a workspace, file, git or alias source. */
   isRegistryRange(range: string): boolean;
+  /** The package a dependency name stands for, when an entry's name can say more than that. Suppressions of a package go by it. */
+  packageName?(name: string): string;
   /** Reads the manifest, its lockfile and the installed copies. Never touches the network. */
   resolve(text: string, pkgFile: string, s: Settings, opts: ScanOptions): Promise<ResolvedProject>;
   /** The Out-of-sync install problem of one dependency, if it has one. */
@@ -193,6 +224,8 @@ export interface EcosystemAdapter {
   readonly pin?: PinCapability;
   readonly compat?: CompatCapability;
   readonly imports?: ImportSupport;
+  readonly vulnerabilitySource?: VulnerabilitySource;
+  readonly digests?: DigestSupport;
   readonly auditFallback?: AuditFallback;
   readonly workspaces?: WorkspaceSupport;
   readonly report: UpgradeReportSupport;
