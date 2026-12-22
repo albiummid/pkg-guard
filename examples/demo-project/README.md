@@ -55,8 +55,8 @@ To test unreleased code instead, use `code --extensionDevelopmentPath=platforms/
 - Save with the exact names in [`docs/media/README.md`](../../docs/media/README.md) and push them to `master`, because the VS Code README links to `raw.githubusercontent.com`.
 
 ### `vscode-inline.gif`
-1. Open `packages/api/package.json` and wait for the hints (a vulnerability hint with the fixed version on `lodash`, `↑ …` on `typescript`).
-2. Hover `lodash` to show the advisory list.
+1. Open `packages/api/package.json` and wait for the hints (`⚠ … vulnerabilities, update to …` on `lodash`, `update available: …` on `typescript`).
+2. Hover `lodash` to show the vulnerable packages and their fixed versions.
 3. Press `Ctrl+.` on `lodash` and choose the update to the fixed version.
 4. Scroll to `express`, hover the transitive warning, and apply the `overrides` pin.
 
