@@ -4,6 +4,20 @@ Vulnerability warnings and update suggestions right inside your `package.json`, 
 
 ![Pkg Guard in VS Code](docs/media/vscode-package-json-with-sidebar.png)
 
+## Showcase
+
+| VS Code | JetBrains IDEs |
+| :---: | :---: |
+| ![Pkg Guard in VS Code](docs/media/vscode-example.gif) | ![Pkg Guard in JetBrains IDEs](docs/media/jetbrains-example.gif) |
+| Direct & transitive CVEs, hover & `Ctrl+.` fixes · [Still](docs/media/vscode-example.png) · [Guide](platforms/vscode/README.md) | `Alt+Enter` overrides pin & compat check · [Still](docs/media/jetbrains-example.png) · [Guide](platforms/jetbrains/README.md) |
+
+| OpenIDEA | CLI & CI |
+| :---: | :---: |
+| ![Pkg Guard in OpenIDEA](docs/media/openidea-example.gif) | ![Pkg Guard CLI & CI](docs/media/cli-example.gif) |
+| Inline findings, import warnings & `Alt+Enter` · [Still](docs/media/openidea-example.png) · [Guide](platforms/openidea/README.md) | `--fail-on` gates, Markdown & SARIF 2.1.0 · [Still](docs/media/cli-example.png) · [Docs](#check-in-ci) |
+
+*Rendered mockups built from real `examples/demo-project` scan data (the OpenIDEA import-warning pane is illustrative).*
+
 ## Features
 
 - **Inline warnings** next to each dependency: known vulnerabilities, newer patch / minor / major versions.

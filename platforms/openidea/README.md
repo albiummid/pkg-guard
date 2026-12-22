@@ -4,6 +4,10 @@ Vulnerability warnings and update suggestions in `package.json`, inside [OpenIDE
 
 ![Findings in OpenIDEA](../../docs/media/openidea-inline-findings.png)
 
+![Pkg Guard workflow in OpenIDEA](../../docs/media/openidea-example.gif)
+
+*Rendered workflow mockup (the JS/TS import-warning pane is illustrative) · [High-res still](../../docs/media/openidea-example.png)*
+
 ## Requirements
 
 - OpenIDEA 0.1.58 or newer (plugin API 1.21).
