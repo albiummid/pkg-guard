@@ -7,6 +7,7 @@ import { compare } from '@core/ecosystems/npm/semver';
 import { locateDeps, stripBom } from '@core/ecosystems/npm/packageJson';
 import { locateKeys } from '@core/ecosystems/npm/packageJsonEdit';
 import { baseVersion } from '@core/ecosystems/npm/semver';
+import { lineSummaries } from '@core/analysis/lineSummary';
 import { formatUsageHover } from '@core/ecosystems/npm/imports/usage';
 import { failures, findProjects, onDidChange, readText, scanUri, states } from '../services/store';
 import { listSuppressions } from '../services/suppressions';
@@ -260,8 +261,9 @@ export class PackagesTree implements vscode.TreeDataProvider<Node>, vscode.Dispo
     const shown = installed && installed !== baseVersion(n.range) ? `${n.range} (${installed})` : n.range;
     const usage = usageOf(n.uri, n.name);
     const meta = [shown, usage?.tag].filter(Boolean).join(' · ');
-    const hints = mine.map((f) => f.inline).join('  ');
-    it.description = hints ? `${meta}   ${hints}` : meta;
+    const hints = lineSummaries(mine).map((s) => s.short).join('  ');
+    // the hint first: a narrow sidebar cuts off the end of the row
+    it.description = hints ? `${hints}   ${meta}` : meta;
     const lvl = level(mine);
     // a row whose vulnerabilities all have no fix gets a slashed icon, so it does not read as something one click fixes
     const vulns = mine.filter((f) => f.kind === 'vuln' || f.kind === 'transitive');

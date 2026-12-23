@@ -1,7 +1,7 @@
 import type { DepEntry, PackageManager, Section } from './manifest';
 import type { BumpTargets } from './bump';
 import type { CompatReport } from './compat';
-import type { Finding } from './findings';
+import type { Finding, LineSummary } from './findings';
 import type { DepUsage } from './imports';
 import type { UpgradeReport } from './report';
 import type { ScanResult } from './scan';
@@ -24,6 +24,8 @@ export interface ScanResponse {
   entries: DepEntry[];
   installed: Record<string, string>;
   findings: Finding[];
+  /** what each dependency line shows at its end and on hover */
+  summaries: LineSummary[];
   info: Record<string, VersionInfo>;
   bumps: Record<string, BumpTargets>;
   /** stable versions newer than the installed one, newest first, as the core worked them out */

@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { adapterById, adapterForManifest, DEFAULT_ECOSYSTEM, listEcosystems, resolveAdapter } from '../ecosystems/registry';
 import { handle } from '../server';
 
-test('the registry lists npm as stable and docker as a preview, and the default is npm', () => {
+test('the registry lists npm as stable and docker as preview, with unique ids', () => {
   const all = listEcosystems();
   assert.deepEqual(all.map((e) => [e.adapter.id, e.status]), [['npm', 'stable'], ['docker', 'preview']]);
   assert.equal(new Set(all.map((e) => e.adapter.id)).size, all.length, 'ids are unique');

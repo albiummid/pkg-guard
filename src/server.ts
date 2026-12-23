@@ -7,6 +7,7 @@ import { formatReport } from './analysis/compat';
 import { generateUpgradeReport } from './analysis/report';
 import { compatFor, fixEffect, pinsEffect, rangeEdits } from './analysis/fixes';
 import { buildFindings } from './analysis/findings';
+import { lineSummaries } from './analysis/lineSummary';
 import { importFindings } from './imports/findings';
 import { clearOsvCache } from './sources/osv';
 import { scan } from './analysis/scan';
@@ -55,11 +56,13 @@ async function doScan(p: Params): Promise<ScanResponse> {
       newer[name] = v.newerVersions(installed, i.versions).slice(0, 80);
     }
   }
+  const findings = buildFindings(result, settings);
   return {
     ecosystem: adapter.id,
     entries: result.entries,
     installed: Object.fromEntries(result.installed),
-    findings: buildFindings(result, settings),
+    findings,
+    summaries: lineSummaries(findings),
     info,
     bumps,
     newer,

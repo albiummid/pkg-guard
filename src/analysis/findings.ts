@@ -222,6 +222,7 @@ function bundledFinding(e: DepEntry, version: string, hits: Hit[]): Finding {
     inline: `⚠ ${unique.length} vuln${unique.length === 1 ? '' : 's'} in the image${fixable ? '' : ' · no fix'}`,
     fixes: unique.slice(0, MAX_IGNORE_FIXES).map((v) => ({ type: 'ignoreAdvisory', id: v.id, title: `Ignore advisory ${v.id}` })),
     unfixed: !fixable,
+    vulnerable: { name: e.name, version, count: unique.length, url: worst.url },
   };
 }
 
@@ -274,6 +275,8 @@ export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[]
         inline: (target ? `⚠ ${direct.length} vuln${direct.length === 1 ? '' : 's'} → ${prefix + target}` : `⚠ ${direct.length} vuln${direct.length === 1 ? '' : 's'}${need ? '' : ' · no fix'}`) + (guessed ? ' (range floor)' : ''),
         fixes,
         unfixed: !need,
+        vulnerable: { name: e.name, version: installed ?? '?', count: direct.length, fixedIn: need, url: worst.url },
+        target,
       });
     }
 
@@ -322,6 +325,7 @@ export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[]
         inline: `⚠ ${worst.pkg} ${vs.length} vuln${vs.length === 1 ? '' : 's'}${pinnable ? ` → ^${need}` : need ? '' : ' · no fix'}`,
         fixes,
         unfixed: !need,
+        vulnerable: { name: worst.pkg, version: worst.version || '?', count: vs.length, fixedIn: need, url: worst.url },
       });
     }
 
@@ -387,6 +391,7 @@ export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[]
         level: 'info',
         message: `${e.name}: ${kind} update available ${installed} → ${sug.inMajor}${note}`,
         inline: `↑ ${sug.inMajor}`,
+        target: sug.inMajor,
         fixes: [
           ...(fix !== undefined ? [{ type: 'setVersion', range: fix, title: `Update ${e.name} to ${range} (${kind})` } as const] : []),
           ignore,
@@ -401,6 +406,7 @@ export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[]
         level: 'info',
         message: `${e.name}: major update available ${installed} → ${sug.nextMajor} (check the changelog for breaking changes)${note}`,
         inline: `⇡ ${sug.nextMajor} major`,
+        target: sug.nextMajor,
         fixes: [
           ...(fix !== undefined ? [{ type: 'setVersion', range: fix, major: true, title: `Update ${e.name} to ${range} (MAJOR)` } as const] : []),
           ignore,

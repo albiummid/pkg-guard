@@ -1132,18 +1132,19 @@ mod tests {
 
         let diagnostics = host.diagnostics();
         let published = &diagnostics[MANIFEST];
-        assert_eq!(published.len(), 3);
+        assert_eq!(
+            published.len(),
+            2,
+            "one for the dependency, one for the note"
+        );
         assert_eq!(published[0].severity, Severity::Error);
         assert_eq!(published[0].source.as_deref(), Some("pkg-guard"));
-        assert_eq!(published[2].severity, Severity::Info);
-        assert_eq!(published[2].range.start.line, 0);
+        assert_eq!(published[1].severity, Severity::Info);
+        assert_eq!(published[1].range.start.line, 0);
 
         let decorations = host.decorations();
         let decoration = &decorations[&("pkg-guard".to_owned(), MANIFEST.to_owned())][0];
-        assert_eq!(
-            decoration.after.as_deref(),
-            Some("   ⚠ 2 vulns → 1.5.0  1.4.2 → 1.5.0")
-        );
+        assert_eq!(decoration.after.as_deref(), Some("   ⚠ 2 vulns → 1.5.0"));
         assert_eq!(decoration.style, "error");
 
         let status = &host.status_items()[STATUS];
@@ -1768,7 +1769,9 @@ mod tests {
         reset_published(&host);
 
         let (mut second, log) = plugin(vec![]);
-        second.activate(&host.context("albiummid.pkg-guard")).unwrap();
+        second
+            .activate(&host.context("albiummid.pkg-guard"))
+            .unwrap();
         assert!(log.borrow().scans.is_empty());
         assert_eq!(host.diagnostics()[MANIFEST].len(), 1);
         assert_eq!(
@@ -1795,7 +1798,9 @@ mod tests {
         reset_published(&host);
         host.add_file(MANIFEST, "{\"changed\":true}");
         let (mut second, _) = plugin(vec![]);
-        second.activate(&host.context("albiummid.pkg-guard")).unwrap();
+        second
+            .activate(&host.context("albiummid.pkg-guard"))
+            .unwrap();
         assert!(host.diagnostics().get(MANIFEST).is_none_or(Vec::is_empty));
         assert!(!host.status_items().contains_key(STATUS));
     }
@@ -1899,7 +1904,9 @@ mod tests {
             response(vec![finding("vuln", "error", 2, "x")], vec![]),
         );
         let (mut plugin, log) = plugin(vec![ok()]);
-        plugin.activate(&host.context("albiummid.pkg-guard")).unwrap();
+        plugin
+            .activate(&host.context("albiummid.pkg-guard"))
+            .unwrap();
         assert_eq!(host.diagnostics()[MANIFEST].len(), 1, "published as stored");
         assert!(log.borrow().scans.is_empty(), "activation never scans");
         // the first call with a window reads that window's settings and rescans, since they differ
@@ -1923,7 +1930,9 @@ mod tests {
         // idle reclaim: a new instance is woken by the settings-changed event
         host.set_setting("pkgGuard.preset", "\"quiet\"");
         let (mut second, log) = plugin(vec![ok()]);
-        second.activate(&host.context("albiummid.pkg-guard")).unwrap();
+        second
+            .activate(&host.context("albiummid.pkg-guard"))
+            .unwrap();
         second.handle_events(&[settings_changed_event()], &host.invocation());
 
         assert_eq!(
@@ -2036,7 +2045,9 @@ mod tests {
             edit: None,
         };
         let mut second = PkgGuard::new(backend, ScanStore::open().with_clock(move || clock.get()));
-        second.activate(&host.context("albiummid.pkg-guard")).unwrap();
+        second
+            .activate(&host.context("albiummid.pkg-guard"))
+            .unwrap();
         assert_eq!(
             host.diagnostics()[MANIFEST].len(),
             1,

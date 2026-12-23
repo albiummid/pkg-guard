@@ -42,7 +42,10 @@ class PackageJsonAnnotator : ExternalAnnotator<PackageJsonAnnotator.Input, Packa
     override fun apply(file: PsiFile, result: Result?, holder: AnnotationHolder) {
         result ?: return
         val doc = file.viewProvider.document ?: return
-        for (f in result.scan.findings) {
+        val summaries = result.scan.summaries.associateBy { it.line to it.name }
+        // the hover shows one card for each line, on the worst Finding (the only one the IDE shows when Levels differ)
+        val carded = mutableSetOf<Pair<Int, String>>()
+        for (f in result.scan.findings.sortedByDescending { severityOf(it.level) }) {
             if (f.entry.line >= doc.lineCount) continue
             val lineStart = doc.getLineStartOffset(f.entry.line)
             val end = lineStart + f.entry.end
@@ -50,15 +53,16 @@ class PackageJsonAnnotator : ExternalAnnotator<PackageJsonAnnotator.Input, Packa
             var b = holder.newAnnotation(severityOf(f.level), f.message).range(TextRange(lineStart + f.entry.nameStart, end))
             if (f.kind == "outdated" || f.kind == "stale") b = b.textAttributes(com.intellij.openapi.editor.DefaultLanguageHighlighterColors.LINE_COMMENT)
             f.fixes.forEach { b = b.withFix(ApplyFixIntention(f, it)) }
+            val key = f.entry.line to f.entry.name
+            summaries[key]?.let { b = b.tooltip(if (carded.add(key)) summaryTooltip(it, f.entry.range, result.usages[f.entry.name]) else "") }
             if (f.kind == "vuln" || f.kind == "transitive") {
-                b = b.tooltip(advisoryTooltip(f.code, f.message))
                 advisoryLink(f.url)?.let { b = b.withFix(OpenAdvisoryIntention(f.code, it)) }
             }
             b.create()
         }
         for (entry in result.scan.entries) {
             val usage = result.usages[entry.name] ?: continue
-            if (entry.line >= doc.lineCount) continue
+            if (entry.line >= doc.lineCount || (entry.line to entry.name) in carded) continue
             val lineStart = doc.getLineStartOffset(entry.line)
             val end = lineStart + entry.end
             if (end > doc.textLength) continue

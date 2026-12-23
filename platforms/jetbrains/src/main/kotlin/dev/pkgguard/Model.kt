@@ -23,6 +23,23 @@ data class Fix(
     val id: String? = null,
 )
 
+/** One vulnerable copy of a package, as a dependency line's hover lists it. */
+data class VulnerablePackage(val name: String, val version: String, val count: Int, val fixedIn: String? = null, val url: String? = null)
+
+/** What one dependency line shows: a short text at its end, and the details for its hover. */
+data class LineSummary(
+    val line: Int,
+    val name: String,
+    val level: String, // error | warning | info
+    /** The end of the editor line, in words. */
+    val text: String,
+    /** The same for a narrow tool window row, in symbols. */
+    val short: String,
+    val headline: String? = null,
+    val packages: List<VulnerablePackage> = emptyList(),
+    val notes: List<String> = emptyList(),
+)
+
 data class Finding(
     val kind: String, // vuln | transitive | duplicate | outdated | deprecated | stale | unsynced
     val entry: Entry,
@@ -34,6 +51,10 @@ data class Finding(
     val fixes: List<Fix> = emptyList(),
     /** Set on a vulnerability or transitive Finding whose Advisories name no fixed version (an Unfixed Finding). */
     val unfixed: Boolean? = null,
+    /** Set on a vulnerability or transitive Finding: the package copy it is about. */
+    val vulnerable: VulnerablePackage? = null,
+    /** The version its Update moves to, without the range operator. */
+    val target: String? = null,
 )
 
 /** A bare package specifier in a JS/TS import / require; columns of the quoted string on its line. */
@@ -78,6 +99,8 @@ data class ScanResponse(
     /** The image scanner that ran, when [source] is `scanner` (`trivy`, `grype`). */
     val scanner: String? = null,
     val notes: List<String>,
+    /** What each dependency line shows at its end and on hover, worked out by the core. */
+    val summaries: List<LineSummary> = emptyList(),
 )
 
 data class TextEdit(val startLine: Int, val startChar: Int, val endLine: Int, val endChar: Int, val newText: String)

@@ -6,6 +6,11 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 
 ## [Unreleased]
 
+### Improved
+
+- Each dependency line now ends with one short message, such as `⚠ 24 vulnerabilities, update to 0.36.0`: the total of its direct and transitive vulnerabilities, then the version to move to, or `deprecated` or `no fix yet` when there is none. A dependency that is only outdated shows `update available: <version>`. The vulnerable packages (`qs`, `form-data`, …) with their installed and fixed versions, major updates and the other Findings moved to the hover. Sidebar rows show the same in short form, `⚠ 24 → 0.36.0` (VS Code, JetBrains and OpenIDEA).
+- VS Code and OpenIDEA list one Problems entry per dependency instead of one per Finding, so the hover shows the summary instead of a stack of messages. The VS Code sidebar tooltip still lists every Finding in full.
+
 ## [0.3.0] - 2026-12-22
 
 ### Improved
