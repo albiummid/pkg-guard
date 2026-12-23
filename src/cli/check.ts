@@ -3,10 +3,10 @@
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import { buildFindings, reportedHits } from '../analysis/findings';
+import { buildFindings, isOwnHit, reportedHits } from '../analysis/findings';
 import { applyPolicy, POLICY_FILE, readPolicy } from '../analysis/policy';
 import { scan } from '../analysis/scan';
-import { defaultAdapter } from '../ecosystems/registry';
+import { adapterForManifest, defaultAdapter } from '../ecosystems/registry';
 import { Finding, Hit, Policy, ScanResult, Settings, SEVERITY_RANK } from '../types';
 import { renderMarkdown } from './markdown';
 import { renderSarif } from './sarif';
@@ -31,12 +31,13 @@ export type FailOn = (typeof FAIL_ON)[number];
 export const FORMATS = ['text', 'markdown', 'sarif'] as const;
 export type Format = (typeof FORMATS)[number];
 
-const USAGE = `Usage: pnpm cli check [folder | package.json] [--fail-on ${FAIL_ON.join('|')}] [--format ${FORMATS.join('|')}] [--output <file>]
+const USAGE = `Usage: pnpm cli check [folder | package.json | Dockerfile] [--include-docker] [--fail-on ${FAIL_ON.join('|')}] [--format ${FORMATS.join('|')}] [--output <file>]
 
-Scans the project (or workspace) at the folder and prints its Findings. Without --fail-on the Findings never change the exit code.
+Scans the project (or workspace) at the folder and prints its Findings. A Dockerfile is scanned when it is named, or with --include-docker for
+every Dockerfile below the folder (preview); its images are checked for vulnerabilities with trivy or grype, whichever is installed. Without --fail-on the Findings never change the exit code.
 --format markdown suits a PR comment; sarif (SARIF 2.1.0) suits code scanning. --output writes the report to a file and leaves stdout empty.
 The exit code does not depend on the format.
-Exit codes: ${EXIT.ok} no Finding meets --fail-on, ${EXIT.findings} a Finding meets --fail-on, ${EXIT.usage} usage error, no package.json, or an internal failure,
+Exit codes: ${EXIT.ok} no Finding meets --fail-on, ${EXIT.findings} a Finding meets --fail-on, ${EXIT.usage} usage error, no manifest, or an internal failure,
 ${EXIT.policy} invalid ${POLICY_FILE} (nothing is checked), ${EXIT.unchecked} --fail-on given but some advisories could not be checked (no Finding met it).`;
 
 /** Host defaults for the CLI. A policy file overrides minSeverity and adds Suppressions; nothing else in a policy applies here. */
@@ -128,6 +129,8 @@ const consoleIo: CheckIo = {
 interface ParsedArgs {
   target: string;
   failOn?: FailOn;
+  /** Scan the Dockerfiles below the folder too. */
+  includeDocker?: boolean;
   format: Format;
   /** File the report is written to instead of stdout. */
   output?: string;
@@ -141,6 +144,7 @@ export function parseArgs(args: string[]): ParsedArgs | { error: string } {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === '--help' || arg === '-h') out.help = true;
+    else if (arg === '--include-docker') out.includeDocker = true;
     else if (arg === '--fail-on' || arg.startsWith('--fail-on=')) {
       const value = arg === '--fail-on' ? args[++i] : arg.slice('--fail-on='.length);
       if (!(FAIL_ON as readonly string[]).includes(value)) return { error: `--fail-on must be one of ${FAIL_ON.join(', ')}` };
@@ -154,7 +158,7 @@ export function parseArgs(args: string[]): ParsedArgs | { error: string } {
       if (!value) return { error: '--output needs a file path' };
       out.output = value;
     } else if (arg.startsWith('-')) return { error: `Unknown option ${arg}` };
-    else if (positional) return { error: 'Give one folder or package.json to check' };
+    else if (positional) return { error: 'Give one folder, package.json or Dockerfile to check' };
     else {
       out.target = arg;
       positional = true;
@@ -165,7 +169,7 @@ export function parseArgs(args: string[]): ParsedArgs | { error: string } {
 
 const MAX_WORKSPACE_DEPTH = 8;
 
-/** The check command reads the default ecosystem's manifests (and the workspaces it declares) until it learns to find the others. */
+/** A folder is checked for the default ecosystem's manifests (and the workspaces it declares); other manifests are named, or asked for. */
 const ADAPTER = defaultAdapter();
 const MANIFEST = ADAPTER.manifestNames[0];
 const workspaces = ADAPTER.workspaces ?? { declaredPatterns: () => [], matches: () => false };
@@ -214,8 +218,32 @@ function workspaceMembers(root: string, patterns: string[]): string[] {
   return out.sort();
 }
 
-/** The package.json files a target covers: the project's own, plus its workspace members when it declares any. */
-function locate(target: string): { error: string } | { root: string; manifests: string[] } {
+/** The Dockerfiles in a folder and below it. Hidden folders, node_modules and symlinks are not entered. */
+function dockerfilesBelow(root: string): string[] {
+  const out: string[] = [];
+  const walk = (dir: string, depth: number): void => {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (depth < MAX_WORKSPACE_DEPTH && entry.name !== 'node_modules' && !entry.name.startsWith('.')) walk(full, depth + 1);
+      } else if (entry.isFile() && adapterForManifest(full)?.id === 'docker') out.push(full);
+    }
+  };
+  walk(root, 0);
+  return out.sort();
+}
+
+/**
+ * The manifests a target covers: the project's package.json, plus those of its workspace members when it declares any, plus the
+ * Dockerfiles below the folder when asked for. A manifest of another ecosystem that is named itself is checked alone.
+ */
+function locate(target: string, includeDocker = false): { error: string } | { root: string; manifests: string[] } {
   const abs = path.resolve(target);
   let stat: fs.Stats;
   try {
@@ -223,15 +251,18 @@ function locate(target: string): { error: string } | { root: string; manifests: 
   } catch {
     return { error: `${target} does not exist` };
   }
+  if (stat.isFile() && path.basename(abs) !== MANIFEST && adapterForManifest(abs)) return { root: path.dirname(abs), manifests: [abs] };
   const root = stat.isDirectory() ? abs : path.basename(abs) === MANIFEST ? path.dirname(abs) : undefined;
-  if (!root) return { error: `${target} is not a folder or a package.json` };
+  if (!root) return { error: `${target} is not a folder, a package.json or a Dockerfile` };
   const manifest = path.join(root, MANIFEST);
+  const dockerfiles = includeDocker ? dockerfilesBelow(root) : [];
+  if (!fs.existsSync(manifest) && dockerfiles.length) return { root, manifests: dockerfiles };
   if (!fs.existsSync(manifest)) return { error: `No package.json in ${target}` };
   const patterns = workspaces.declaredPatterns(root);
   const members = patterns.length ? workspaceMembers(root, patterns) : [];
   // Declared workspaces that match nothing would otherwise be checked as the root alone, which looks like a complete check.
   if (patterns.length && !members.length) return { error: `${target} declares workspaces, but no package.json matches them (folders are searched to depth ${MAX_WORKSPACE_DEPTH}; symlinked folders are not followed)` };
-  return { root, manifests: [manifest, ...members] };
+  return { root, manifests: [manifest, ...members, ...dockerfiles] };
 }
 
 const displayPath = (file: string): string => {
@@ -248,8 +279,18 @@ export function meetsFailOn(finding: Finding, hits: Hit[], failOn: FailOn): bool
   if (finding.kind !== 'vuln' && finding.kind !== 'transitive') return false;
   const threshold = SEVERITY_RANK[failOn];
   const direct = finding.kind === 'vuln';
-  return hits.some((h) => h.root === finding.entry.name && (h.path.length === 1) === direct && h.vuln.id === finding.code
+  return hits.some((h) => h.root === finding.entry.name && isOwnHit(h) === direct && h.vuln.id === finding.code
     && (h.vuln.severity === 'unknown' || SEVERITY_RANK[h.vuln.severity] >= threshold));
+}
+
+/** "1 package.json", "3 package.json files", "2 package.json files and 1 Dockerfile". */
+export function scannedFiles(files: CheckFile[]): string {
+  const docker = files.filter((f) => f.result.ecosystem === 'docker').length;
+  const packages = files.length - docker;
+  const parts: string[] = [];
+  if (packages || !docker) parts.push(packages === 1 ? '1 package.json' : `${packages} package.json files`);
+  if (docker) parts.push(docker === 1 ? '1 Dockerfile' : `${docker} Dockerfiles`);
+  return parts.join(' and ');
 }
 
 /** Plain-text rendering: one block per Finding, `file:line: level kind: message`, then a summary line. */
@@ -267,7 +308,7 @@ export function formatText(report: CheckReport): string {
       lines.push(`${f.file}:${finding.entry.line + 1}: ${finding.level} ${finding.kind}: ${first}`, ...rest.map((r) => `    ${r}`));
     }
   }
-  const scanned = report.files.length === 1 ? '1 package.json' : `${report.files.length} package.json files`;
+  const scanned = scannedFiles(report.files);
   const incomplete = report.files.some((f) => f.result.vulnGaps?.length);
   if (total === 0) lines.push(incomplete ? 'No findings were reported, but the vulnerability check is incomplete (see stderr).' : `No findings in ${scanned}.`);
   else lines.push(`${total} ${total === 1 ? 'finding' : 'findings'} (${levels.error} error, ${levels.warning} warning, ${levels.info} info) in ${scanned}.`);
@@ -294,7 +335,7 @@ export async function runCheck(args: string[], io: CheckIo = consoleIo, options:
     io.out(USAGE);
     return EXIT.ok;
   }
-  const located = locate(parsed.target);
+  const located = locate(parsed.target, parsed.includeDocker);
   if ('error' in located) {
     io.err(`${located.error}\n${USAGE}`);
     return EXIT.usage;
@@ -361,13 +402,13 @@ export async function runCheck(args: string[], io: CheckIo = consoleIo, options:
   const gaps = files.flatMap((f) => (f.result.vulnGaps ?? []).map((gap) => ({ file: f.file, gap })));
   // The reasons go to stderr with the warning, so a pipeline reading stdout cannot mistake an incomplete check for a complete one.
   for (const { file, gap } of gaps) io.err(`${file}: vulnerability check incomplete: ${gap}.`);
-  const incompleteFiles = new Set(gaps.map((g) => g.file)).size;
-  if (incompleteFiles) io.err(`Vulnerabilities were not fully checked in ${incompleteFiles === 1 ? '1 package.json' : `${incompleteFiles} package.json files`}; the reasons are listed above.`);
+  const incompleteFiles = files.filter((f) => f.result.vulnGaps?.length);
+  if (incompleteFiles.length) io.err(`Vulnerabilities were not fully checked in ${scannedFiles(incompleteFiles)}; the reasons are listed above.`);
   if (!written) return EXIT.usage;
   const anyFailing = [...failing.values()].some((list) => list.length > 0);
   if (anyFailing) return EXIT.findings;
   if (gaps.length && parsed.failOn) {
-    io.err(`Cannot pass with --fail-on ${parsed.failOn}: some advisories were not checked. Re-run when the advisory service is reachable.`);
+    io.err(`Cannot pass with --fail-on ${parsed.failOn}: some advisories were not checked. ${files.some((f) => f.result.ecosystem === 'docker' && f.result.vulnGaps?.length) ? 'Resolve the reasons above and re-run.' : 'Re-run when the advisory service is reachable.'}`);
     return EXIT.unchecked;
   }
   return EXIT.ok;

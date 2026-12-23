@@ -26,10 +26,12 @@ const inside = (p: string, folder: string): boolean => p === folder || p.startsW
 
 // The seam of the engine: the core reaches an ecosystem only through the registry (src/ecosystems/registry.ts) and the adapter
 // interface (src/ecosystems/adapter.ts). Only the registry may name an adapter's modules.
-const CORE = sourceFiles(SRC).filter((f) => !inside(rel(f), 'test') && !inside(rel(f), 'ecosystems/npm') && rel(f) !== 'ecosystems/registry.ts');
+const ADAPTERS = fs.readdirSync(path.join(SRC, 'ecosystems'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => `ecosystems/${e.name}`);
+const inAdapter = (p: string): boolean => ADAPTERS.some((a) => inside(p, a));
+const CORE = sourceFiles(SRC).filter((f) => !inside(rel(f), 'test') && !inAdapter(rel(f)) && rel(f) !== 'ecosystems/registry.ts');
 
 /** What a set of files imports from inside an ecosystem adapter's folder. */
-const adapterImports = (files: string[]): string[] => files.flatMap((f) => importsOf(f).filter((target) => inside(target, 'ecosystems/npm')).map((target) => `${rel(f)} imports ${target}`));
+const adapterImports = (files: string[]): string[] => files.flatMap((f) => importsOf(f).filter(inAdapter).map((target) => `${rel(f)} imports ${target}`));
 
 test('core modules do not import the modules of an ecosystem adapter', () => {
   assert.ok(CORE.length > 20, 'the core sources were found');

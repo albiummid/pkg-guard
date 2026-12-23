@@ -40,7 +40,7 @@ const RULE_ID: Record<Finding['kind'], string> = {
 };
 
 const RULE_TEXT: Record<Finding['kind'], string> = {
-  vuln: 'A direct dependency has a known vulnerability (Advisory from OSV.dev). Update or pin it to a fixed version, or suppress the advisory.',
+  vuln: 'A direct dependency has a known vulnerability (Advisory from OSV.dev, or from an image scanner for a Dockerfile). Update or pin it to a fixed version, or suppress the advisory.',
   transitive: 'A package pulled in by a direct dependency has a known vulnerability. Upgrade the parent, or pin the package to a fixed version.',
   duplicate: 'The lockfile installs more than one version of a package through this dependency.',
   outdated: 'A newer version of this dependency is available within its declared range or on the registry.',

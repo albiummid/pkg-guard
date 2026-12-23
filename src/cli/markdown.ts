@@ -1,7 +1,7 @@
 // Markdown rendering of a check, for a PR comment. Vulnerabilities are tables grouped by Severity; the other Findings are a list.
 // GitHub rejects a comment over 65,536 characters, so the Findings are cut to fit and the cut is stated.
-import type { CheckReport } from './check';
-import { FindingRow, KIND_LABEL, SEVERITY_LABEL, findingRows, vulnerableCopy } from './findingRows';
+import { type CheckReport, scannedFiles } from './check';
+import { FindingRow, KIND_LABEL, SEVERITY_LABEL, rankOf, findingRows, isBundled, vulnerableCopy } from './findingRows';
 
 export const GITHUB_COMMENT_LIMIT = 65_536;
 
@@ -35,16 +35,24 @@ function linkTarget(url: string): string | undefined {
   return url.replace(/[ ()<>[\]\\]/g, (c) => encodeURIComponent(c));
 }
 
+/** Most advisories listed in one cell: an image can have hundreds, and one row must not use up the comment. */
+const MAX_ADVISORIES = 25;
+
 function advisoryCell(row: FindingRow): string {
-  return row.advisories
+  const more = row.advisories.length - MAX_ADVISORIES;
+  return [...row.advisories].sort((a, b) => rankOf(a.severity) - rankOf(b.severity)).slice(0, more > 0 ? MAX_ADVISORIES : undefined)
     .map((v) => {
       const target = linkTarget(v.url);
       return target ? `[${escapeMarkdown(v.id)}](${target})` : escapeMarkdown(v.id);
     })
-    .join(' ');
+    .join(' ') + (more > 0 ? ` and ${more} more` : '');
 }
 
 function fixedInCell(row: FindingRow): string {
+  if (isBundled(row.file, row.finding)) {
+    const n = row.advisories.filter((v) => v.fixedIn).length;
+    return n ? `${n} of ${row.advisories.length} in newer packages` : 'no fix known';
+  }
   const fixed = [...new Set(row.advisories.map((v) => v.fixedIn).filter((v): v is string => !!v))];
   return fixed.length ? escapeMarkdown(fixed.join(', ')) : 'no fix known';
 }
@@ -69,7 +77,7 @@ function otherLine(row: FindingRow): string {
 function summaryLines(report: CheckReport): string[] {
   const lines: string[] = [];
   const findings = report.files.flatMap((f) => f.findings);
-  const scanned = report.files.length === 1 ? '1 package.json' : `${report.files.length} package.json files`;
+  const scanned = scannedFiles(report.files);
   const count = (level: 'error' | 'warning' | 'info') => findings.filter((f) => f.level === level).length;
   const incomplete = report.files.some((f) => f.result.vulnGaps?.length);
   if (findings.length === 0) lines.push(incomplete ? 'No findings were reported, but the vulnerability check is incomplete.' : `No findings in ${scanned}.`);
