@@ -124,6 +124,7 @@ test('names are normalised, and carry the tag when a file uses several tags of o
 });
 
 test('build arguments are expanded; a tag that comes from one is not edited', async () => {
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: literal Dockerfile syntax
   const text = 'ARG V=20 BASE="alpine"\nARG NONE\nFROM node:${V}-alpine\nFROM $BASE:3.18\nFROM redis:${NONE:-7.0}\nFROM app:${NONE:+x}1\nFROM img:${NONE}\nFROM app-$TARGETOS:1';
   const result = await scan(text, '/work/Dockerfile', settings({ enableOutdated: false, enableVulnerabilities: true, docker: { scanner: 'none' } }));
   assert.deepEqual(result.entries.map((e) => `${e.name}|${e.range}`), ['node|20-alpine', 'alpine|3.18', 'redis|7.0', 'app|1', 'app-linux|1']);
