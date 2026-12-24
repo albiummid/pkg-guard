@@ -53,7 +53,7 @@ Download the plugin `.zip`, then *Settings | Plugins | ⚙ | Install Plugin from
 pnpm cli jetbrains build    # zip lands in output/jetbrains/
 pnpm cli jetbrains run      # sandbox IDE
 pnpm cli jetbrains verify   # plugin verifier
-# End-to-end UI tests in a sandbox IDE against the mock OSV / registry server (needs a display; xvfb-run -a on Linux CI).
+# End-to-end UI tests in a sandbox IDE against the mock OSV / registry server (needs a display; headless Linux needs only Xvfb installed, no xvfb-run wrapper).
 cd platforms/jetbrains && ./gradlew testUi
 ```
 

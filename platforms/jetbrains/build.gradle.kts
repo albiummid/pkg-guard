@@ -138,7 +138,8 @@ tasks.buildPlugin { finalizedBy(copyToOutput) }
 // End-to-end UI tests (src/testUi): `./gradlew testUi` builds the plugin, then IDE Starter downloads the base IDE
 // (pkgguard.ideaVersion, the oldest supported build), installs the plugin and drives the IDE with the Driver framework, while
 // scripts/mock-server.js answers OSV and registry requests from src/test/fixtures/mock. Needs Node.js 24 on the PATH (or
-// -Dpkgguard.node=<path>) and a display (xvfb-run on Linux CI). Not part of `test` or `check`.
+// -Dpkgguard.node=<path>) and a display; on Linux with
+// DISPLAY unset, IDE Starter starts the IDE under xvfb-run itself (don't wrap Gradle in it: the IDE can't use that display). Not part of `test` or `check`.
 tasks.named<Test>("testUi") {
     systemProperty("pkgguard.repoRoot", repoRoot.absolutePath)
     providers.systemProperty("pkgguard.node").orNull?.let { systemProperty("pkgguard.node", it) }

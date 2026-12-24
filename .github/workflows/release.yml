@@ -96,10 +96,12 @@ jobs:
         working-directory: platforms/jetbrains
       # End-to-end UI tests in a sandbox IDE against the mock OSV / registry server, on the zip built above.
       # Skipped for tags from before the UI tests existed.
+      # No xvfb-run here: IDE Starter starts the IDE under its own when DISPLAY is unset. It drops XAUTHORITY from the
+      # IDE's environment, so the IDE could not connect to a display started around Gradle.
       - name: JetBrains UI tests
         if: steps.reuse.outputs.reused != 'true' && hashFiles('platforms/jetbrains/src/testUi/**') != ''
         timeout-minutes: 30
-        run: xvfb-run -a bash ./gradlew testUi --no-daemon
+        run: bash ./gradlew testUi --no-daemon
         working-directory: platforms/jetbrains
       - name: Upload the UI test IDE logs
         if: failure() && steps.reuse.outputs.reused != 'true'
