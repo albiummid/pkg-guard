@@ -73,7 +73,7 @@ suite('findings against the mock server', () => {
       ['lodash', 'mkdirp', 'querystring'],
     );
     const lodash = api.tree.getTreeItem(deps[0]);
-    assert.match(String(lodash.description), /^⚠ 4 → 4\.18\.1 +4\.17\.20 /);
+    assert.match(String(lodash.description), /^⚠ 4 → 4\.18\.1 +4\.17\.20\b/);
   });
 
   test('the quick-fix Update of a Vulnerability rewrites package.json', async () => {
