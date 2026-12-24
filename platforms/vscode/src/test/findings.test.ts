@@ -42,7 +42,8 @@ suite('findings against the mock server', () => {
     assert.strictEqual(doc.getText(lodash.range), '"lodash": "4.17.20"');
 
     const mkdirp = onLine(uri, lineOf(doc, 'mkdirp'));
-    assert.ok(mkdirp.some((d) => d.severity === vscode.DiagnosticSeverity.Warning && /minimist/.test(d.message)), 'mkdirp shows the Transitive vulnerability in minimist');
+    // one summary message per dependency: its vulnerabilities (the Transitive one in minimist included) are counted, and listed in the hover
+    assert.ok(mkdirp.some((d) => d.severity === vscode.DiagnosticSeverity.Warning && /^mkdirp: 2 vulnerabilities/.test(d.message)), 'mkdirp shows its two vulnerabilities, the Transitive one in minimist included');
 
     const ms = onLine(uri, lineOf(doc, 'ms'));
     assert.ok(ms.length > 0 && ms.every((d) => d.severity === vscode.DiagnosticSeverity.Information), 'ms only has an available Update');
@@ -72,7 +73,7 @@ suite('findings against the mock server', () => {
       ['lodash', 'mkdirp', 'querystring'],
     );
     const lodash = api.tree.getTreeItem(deps[0]);
-    assert.match(String(lodash.description), /^4\.17\.20 /);
+    assert.match(String(lodash.description), /^⚠ 4 → 4\.18\.1 +4\.17\.20 /);
   });
 
   test('the quick-fix Update of a Vulnerability rewrites package.json', async () => {
