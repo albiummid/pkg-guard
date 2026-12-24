@@ -1,5 +1,10 @@
 // Types of scripts/mock-server.js for the TypeScript tests in src/test.
 
+export interface Upstream {
+  osv: string;
+  npm: string;
+}
+
 export interface MockServerOptions {
   /** fixture directories searched in order for each recording (a fixture's `recorded/` folder, or the recordings folder itself) */
   fixtureDirs?: string[];
@@ -10,6 +15,8 @@ export interface MockServerOptions {
   host?: string;
   /** forward to the real OSV.dev and registries and save their replies into the first fixture directory */
   record?: boolean;
+  /** the real endpoints a recording forwards to */
+  upstream?: Upstream;
 }
 
 export interface MockServer {
@@ -21,8 +28,16 @@ export interface MockServer {
   requests: string[];
   /** every request no recording answered */
   misses: string[];
+  /** upstream requests that failed while recording */
+  failures: string[];
   close(): Promise<void>;
 }
 
 export function startMockServer(options: MockServerOptions): Promise<MockServer>;
-export function recordFixture(fixtureDir: string): Promise<void>;
+export function recordFixture(
+  fixtureDir: string,
+  options?: {
+    engine?: { handle(line: string): Promise<string>; adapterForManifest(file: string): unknown };
+    upstream?: Upstream;
+  },
+): Promise<void>;

@@ -76,6 +76,8 @@ For tests and media capture the engine's endpoints can be pointed at a local ser
 | `PKG_GUARD_OSV_URL` | the OSV API base URL, `https://api.osv.dev/v1` |
 | `PKG_GUARD_REGISTRY_NPM` | the default npm registry: the host's registry setting and a `registry=` in `.npmrc` (scoped registries mapped in `.npmrc` still apply) |
 
+Only a loopback address (`localhost`, `127.0.0.1` or `[::1]`) is accepted; any other value is ignored and the public endpoint is used.
+
 Each new ecosystem adds its own `PKG_GUARD_REGISTRY_<ECOSYSTEM>`. `scripts/mock-server.js` is a dev-only server that answers these endpoints from recorded fixture files: `node scripts/mock-server.js src/test/fixtures/mock/npm` prints its URL and the variables to set. [src/test/fixtures/mock/README.md](src/test/fixtures/mock/README.md) describes the fixtures and how to re-record them.
 
 ### UI tests (JetBrains)
