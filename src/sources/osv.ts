@@ -1,3 +1,4 @@
+import { osvBase } from './endpoints';
 import type { VersionScheme } from '../ecosystems/adapter';
 import { defaultAdapter } from '../ecosystems/registry';
 import { Severity, Vuln } from '../types/index';
@@ -11,7 +12,6 @@ export interface OsvEcosystem {
   versions: Pick<VersionScheme, 'compare'>;
 }
 
-const OSV = 'https://api.osv.dev/v1';
 const TTL = 6 * 60 * 60 * 1000;
 const MAX_PAGES = 50;
 const idCache = new Map<string, { t: number; ids: string[]; truncated: boolean }>();
@@ -203,12 +203,12 @@ const queryOf = (p: Pkg) => (p.allowed ? `${p.name}@` : keyOf(p));
  */
 async function fetchIds(chunk: Pkg[], eco: OsvEcosystem, cacheKey: (p: Pkg) => string): Promise<void> {
   const query = (p: Pkg, page_token?: string) => ({ package: { name: p.name, ecosystem: eco.id }, ...(p.allowed ? {} : { version: p.version }), ...(page_token ? { page_token } : {}) });
-  const res = await post(`${OSV}/querybatch`, { queries: chunk.map((p) => query(p)) });
+  const res = await post(`${osvBase()}/querybatch`, { queries: chunk.map((p) => query(p)) });
   for (let k = 0; k < chunk.length; k++) {
     const ids: string[] = (res.results?.[k]?.vulns ?? []).map((v: any) => v.id as string);
     let token: string | undefined = res.results?.[k]?.next_page_token;
     for (let page = 0; token && page < MAX_PAGES; page++) {
-      const next = await post(`${OSV}/querybatch`, { queries: [query(chunk[k], token)] });
+      const next = await post(`${osvBase()}/querybatch`, { queries: [query(chunk[k], token)] });
       ids.push(...(next.results?.[0]?.vulns ?? []).map((v: any) => v.id as string));
       token = next.results?.[0]?.next_page_token;
     }
@@ -229,7 +229,7 @@ function fetchDetail(id: string): Promise<void> {
   if (running) return running;
   const p = (async () => {
     try {
-      const r = await fetch(`${OSV}/vulns/${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(20000) });
+      const r = await fetch(`${osvBase()}/vulns/${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(20000) });
       if (r.ok) detailCache.set(id, { at: Date.now(), value: await r.json() });
     } catch {
       /* left uncached on purpose */
