@@ -23,7 +23,7 @@ pnpm cli core compile
 node scripts/mock-server.js record src/test/fixtures/mock/npm
 ```
 
-This deletes `recorded/`, starts the mock server in record mode (it forwards to the real OSV.dev and registry and saves each reply), and scans every manifest under `project/` with the compiled engine, all checks on. Only what the scan asked for is recorded. Then run `pnpm cli core test`: new advisories or versions can change the Fix titles the tests expect, so update the assertions to match and review the diff of `recorded/`.
+This starts the mock server in record mode (it forwards to the real OSV.dev and registry and saves each reply) and scans every manifest under `project/` with the compiled engine, all checks on. Only what the scan asked for is recorded, and `recorded/` is replaced only if every request succeeded. Then run `pnpm cli core test`: new advisories or versions can change the Fix titles the tests expect, so update the assertions to match and review the diff of `recorded/`.
 
 ## Using the mock server
 
@@ -31,4 +31,4 @@ This deletes `recorded/`, starts the mock server in record mode (it forwards to 
 node scripts/mock-server.js src/test/fixtures/mock/npm [more fixture dirs] [--port N] [--host H]
 ```
 
-It prints one JSON line, `{"url":"http://127.0.0.1:<port>","env":{"PKG_GUARD_OSV_URL":...,"PKG_GUARD_REGISTRY_NPM":...}}`, and serves until it is stopped. Set those variables in the environment of the process that runs the engine (the sidecar, or the VS Code extension host). From node, `startMockServer({ fixtureDir })` in the same script resolves to the same `url` and `env`, plus `requests`, `misses` (requests no recording answered) and `close()`.
+It prints one JSON line, `{"url":"http://127.0.0.1:<port>","env":{"PKG_GUARD_OSV_URL":...,"PKG_GUARD_REGISTRY_NPM":...}}`, and serves until it is stopped. The engine only accepts a loopback address in them, so keep `--host` on loopback. Set those variables in the environment of the process that runs the engine (the sidecar, or the VS Code extension host). From node, `startMockServer({ fixtureDir })` in the same script resolves to the same `url` and `env`, plus `requests`, `misses` (requests no recording answered) and `close()`.
