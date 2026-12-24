@@ -25,12 +25,13 @@ async function run() {
     await attention.waitFor();
     assert.match(await attention.innerText(), /1 vulnerable · 1 transitive · 1 deprecated/);
 
-    // the hover of the lodash line's inline hint: the advisories and the Fixes as links
+    // the hover of the lodash line's inline hint: the vulnerability summary table and the Fix as a link
     const hover = await h.hoverInlineHint(page, '"lodash"', 'Update lodash to 4.18.1');
     const text = await hover.innerText();
-    assert.match(text, /lodash@4\.17\.20 has 4 known vulnerabilities/);
+    assert.match(text, /lodash 4\.17\.20/);
+    assert.match(text, /4 vulnerabilities \(4 direct\)/);
+    assert.match(text, /lodash\s+4\s+4\.17\.20 → 4\.18\.0/);
     assert.match(text, /GHSA-35jh-r3h4-6jhm/);
-    assert.match(text, /Ignore advisory GHSA-35jh-r3h4-6jhm/);
 
     // applying the Update from the hover link edits the document (installAfterFix is "never", so nothing installs)
     await hover.locator('a', { hasText: 'Update lodash to 4.18.1 (fixes 4 advisories)' }).click();
