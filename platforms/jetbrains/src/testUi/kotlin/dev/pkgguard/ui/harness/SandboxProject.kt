@@ -13,7 +13,12 @@ import kotlin.io.path.writeText
  * `node_modules`. The `.idea` folder is written up front: one module whose content root is the project, so the plugin's file index
  * search finds the manifests, and the plugin's project settings (`pkgGuard.xml`), so the first scan already uses them.
  */
-class SandboxProject private constructor(val dir: Path) {
+class SandboxProject private constructor(val dir: Path) : AutoCloseable {
+    /** Deletes the temporary folder. Call it after the IDE has closed. A file still held open (Windows) is left behind. */
+    override fun close() {
+        dir.parent.toFile().deleteRecursively()
+    }
+
     /** The text of a project file, read from disk. */
     fun read(relative: String): String = Files.readString(dir.resolve(relative))
 

@@ -35,16 +35,19 @@ class HarnessTest {
 
     @Test
     fun `a sandbox project is a copy outside the repository with the module and the plugin settings`() {
-        val project = SandboxProject.fromFixture(fixture)
-        assertFalse(project.dir.toAbsolutePath().startsWith(Repo.root), "${project.dir} is inside the repository")
-        assertEquals(Files.readString(fixture.resolve("project/package.json")), project.read("package.json"))
-        assertTrue(Files.exists(project.dir.resolve("package-lock.json")))
-        assertTrue(project.read("e2e.iml").contains("<content url=\"file://\$MODULE_DIR\$\" />"))
-        assertTrue(project.read(".idea/modules.xml").contains("\$PROJECT_DIR\$/e2e.iml"))
-        val settings = project.read(".idea/pkgGuard.xml")
-        assertTrue(settings.contains("<component name=\"PkgGuardSettings\">"))
-        assertTrue(settings.contains("<option name=\"checkSync\" value=\"false\" />"))
-        assertTrue(settings.contains("<option name=\"installAfterFix\" value=\"never\" />"))
-        assertFalse(project.ideaPath("package.json").contains('\\'))
+        val dir = SandboxProject.fromFixture(fixture).use { project ->
+            assertFalse(project.dir.toAbsolutePath().startsWith(Repo.root), "${project.dir} is inside the repository")
+            assertEquals(Files.readString(fixture.resolve("project/package.json")), project.read("package.json"))
+            assertTrue(Files.exists(project.dir.resolve("package-lock.json")))
+            assertTrue(project.read("e2e.iml").contains("<content url=\"file://\$MODULE_DIR\$\" />"))
+            assertTrue(project.read(".idea/modules.xml").contains("\$PROJECT_DIR\$/e2e.iml"))
+            val settings = project.read(".idea/pkgGuard.xml")
+            assertTrue(settings.contains("<component name=\"PkgGuardSettings\">"))
+            assertTrue(settings.contains("<option name=\"checkSync\" value=\"false\" />"))
+            assertTrue(settings.contains("<option name=\"installAfterFix\" value=\"never\" />"))
+            assertFalse(project.ideaPath("package.json").contains('\\'))
+            project.dir
+        }
+        assertFalse(Files.exists(dir), "$dir was not deleted")
     }
 }

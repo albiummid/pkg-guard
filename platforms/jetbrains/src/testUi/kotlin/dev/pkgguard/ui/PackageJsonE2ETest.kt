@@ -39,55 +39,57 @@ class PackageJsonE2ETest {
     @Test
     fun `annotations, the tool window and an Alt+Enter Update against the mock server`() {
         MockServer.start(fixture).use { mock ->
-            val project = SandboxProject.fromFixture(fixture)
-            val manifest = project.ideaPath("package.json")
-            PkgGuardIde.run("packageJsonE2E", project, mock) { driver ->
-                driver.openProjectFile("package.json")
+            SandboxProject.fromFixture(fixture).use { project ->
+                val manifest = project.ideaPath("package.json")
+                PkgGuardIde.run("packageJsonE2E", project, mock) { driver ->
+                    driver.openProjectFile("package.json")
 
-                // annotations on the dependency lines
-                val all = driver.waitForHighlights(manifest, what = "the lodash vulnerability and the ms update") {
-                    it.on(lodash, "ERROR", "lodash@4.17.20 has 4 known vulnerabilities") && it.on(ms, "WEAK WARNING", "ms: minor update available 2.0.0 → 2.1.3")
-                }
-                fun check(line: Int, severity: String, text: String) =
-                    assertTrue(all.on(line, severity, text), "no $severity \"$text\" on line $line; highlights:\n${all.joinToString("\n")}")
-                check(lodash, "ERROR", "GHSA-35jh-r3h4-6jhm")
-                check(mkdirp, "WARNING", "Transitive: minimist@0.0.8 (via mkdirp › minimist) has 2 known vulnerabilities")
-                check(mkdirp, "WARNING", "mkdirp@0.5.1 is deprecated")
-                check(mkdirp, "WEAK WARNING", "mkdirp: patch update available 0.5.1 → 0.5.6")
-                check(mkdirp, "WEAK WARNING", "mkdirp: major update available 0.5.1 → 3.0.1")
-                check(querystring, "WARNING", "querystring@0.2.0 is deprecated")
-                check(querystring, "WEAK WARNING", "querystring: patch update available 0.2.0 → 0.2.1")
-                // the sandbox project's settings are in effect: no sync check, so no "not installed" Findings
-                assertTrue(all.none { it.description.contains("is not installed") }, all.joinToString("\n"))
+                    // annotations on the dependency lines
+                    val all = driver.waitForHighlights(manifest, what = "the lodash vulnerability and the ms update") {
+                        it.on(lodash, "ERROR", "lodash@4.17.20 has 4 known vulnerabilities") && it.on(ms, "WEAK WARNING", "ms: minor update available 2.0.0 → 2.1.3")
+                    }
+                    fun check(line: Int, severity: String, text: String) =
+                        assertTrue(all.on(line, severity, text), "no $severity \"$text\" on line $line; highlights:\n${all.joinToString("\n")}")
+                    check(lodash, "ERROR", "GHSA-35jh-r3h4-6jhm")
+                    check(mkdirp, "WARNING", "Transitive: minimist@0.0.8 (via mkdirp › minimist) has 2 known vulnerabilities")
+                    check(mkdirp, "WARNING", "mkdirp@0.5.1 is deprecated")
+                    check(mkdirp, "WEAK WARNING", "mkdirp: patch update available 0.5.1 → 0.5.6")
+                    check(mkdirp, "WEAK WARNING", "mkdirp: major update available 0.5.1 → 3.0.1")
+                    check(querystring, "WARNING", "querystring@0.2.0 is deprecated")
+                    check(querystring, "WEAK WARNING", "querystring: patch update available 0.2.0 → 0.2.1")
+                    // the sandbox project's settings are in effect: no sync check, so no "not installed" Findings
+                    assertTrue(all.none { it.description.contains("is not installed") }, all.joinToString("\n"))
 
-                // the Pkg Guard tool window
-                val rows = driver.pkgGuardToolWindowRows(ready = { rows -> rows.any { r -> r.any { it.startsWith("dependencies (4)") } } })
-                val text = rows.map { it.last() }
-                fun row(vararg parts: String) =
-                    assertTrue(text.any { r -> parts.all { r.contains(it) } }, "no tool window row with ${parts.toList()}; rows:\n${text.joinToString("\n")}")
-                row("package.json", "2 vulnerable")
-                row("Needs attention 3 · 1 vulnerable · 1 transitive · 1 deprecated")
-                row("dependencies (4)")
-                // a row ends with the dependency's one-line summary (`⚠ 4 → 4.18.1`), not the separate markers it used to show
-                row("lodash", "4.17.20", "⚠ 4 → 4.18.1")
-                row("mkdirp", "0.5.1", "⚠ 2")
-                row("ms", "2.0.0", "2.1.3")
-                row("querystring", "0.2.0", "deprecated")
+                    // the Pkg Guard tool window
+                    val rows = driver.pkgGuardToolWindowRows(ready = { rows -> rows.any { r -> r.any { it.startsWith("dependencies (4)") } } })
+                    val text = rows.map { it.last() }
+                    fun row(vararg parts: String) =
+                        assertTrue(text.any { r -> parts.all { r.contains(it) } }, "no tool window row with ${parts.toList()}; rows:\n${text.joinToString("\n")}")
+                    row("package.json", "2 vulnerable")
+                    row("Needs attention 3 · 1 vulnerable · 1 transitive · 1 deprecated")
+                    row("dependencies (4)")
+                    // a row ends with the dependency's one-line summary (`⚠ 4 → 4.18.1`), not the separate markers it used to show
+                    row("lodash", "4.17.20", "⚠ 4 → 4.18.1")
+                    row("mkdirp", "0.5.1", "⚠ 2")
+                    row("ms", "2.0.0", "2.1.3")
+                    row("querystring", "0.2.0", "deprecated")
 
-                // Alt+Enter on lodash, then its Update Fix
-                val before = project.read("package.json").lf()
-                val expected = before.replace("\"lodash\": \"4.17.20\"", "\"lodash\": \"4.18.1\"")
-                assertNotEquals(before, expected)
-                driver.openProjectFile("package.json")
-                driver.applyIntention(lodash, 6, "Update lodash to 4.18.1 (fixes 4 advisories)")
-                waitFor(30.seconds, 1.seconds, "the lodash Update in the editor") { driver.documentText(manifest).lf() == expected }
-                // the Fix also saves package.json, since an install would read it from disk
-                waitFor(30.seconds, 1.seconds, "package.json saved") { project.read("package.json").lf() == expected }
-                assertEquals(expected, project.read("package.json").lf())
-                driver.waitForHighlights(manifest, what = "no vulnerability on lodash after the Update") { hs ->
-                    hs.none { it.line == lodash && it.severity == "ERROR" } && hs.on(mkdirp, "WARNING", "Transitive: minimist")
+                    // Alt+Enter on lodash, then its Update Fix
+                    val before = project.read("package.json").lf()
+                    val expected = before.replace("\"lodash\": \"4.17.20\"", "\"lodash\": \"4.18.1\"")
+                    assertNotEquals(before, expected)
+                    driver.openProjectFile("package.json")
+                    driver.applyIntention(lodash, 6, "Update lodash to 4.18.1 (fixes 4 advisories)")
+                    waitFor(30.seconds, 1.seconds, "the lodash Update in the editor") { driver.documentText(manifest).lf() == expected }
+                    // the Fix also saves package.json, since an install would read it from disk
+                    waitFor(30.seconds, 1.seconds, "package.json saved") { project.read("package.json").lf() == expected }
+                    assertEquals(expected, project.read("package.json").lf())
+                    // No "vulnerability gone" check: Findings are about the installed version, and package-lock.json still has lodash
+                    // 4.17.20 because nothing is installed here.
                 }
             }
+            // every request the run made was answered from the recordings
+            assertEquals(emptyList<String>(), mock.misses)
         }
     }
 }

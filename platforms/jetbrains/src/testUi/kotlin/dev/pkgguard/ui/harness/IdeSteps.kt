@@ -75,10 +75,18 @@ fun Driver.applyIntention(line: Int, column: Int, title: String) {
 /** Waits for a list item or label whose text contains [text] anywhere in the IDE's windows (popups included) and returns it. */
 fun Driver.waitForPopupItem(text: String, timeout: Duration = 30.seconds): UiText {
     var found: UiText? = null
-    waitFor(timeout, 500.milliseconds, "\"$text\" on screen") {
-        found = ui.xx("//div[@class='JBList' or @class='MyList' or @class='HeavyWeightWindow']").list()
-            .firstNotNullOfOrNull { c: UiComponent -> c.findAllText().firstOrNull { it.text.contains(text) } }
-        found != null
+    var seen: List<String> = emptyList()
+    try {
+        waitFor(timeout, 500.milliseconds, "\"$text\" on screen") {
+            val texts = ui.xx("//div[@class='JBList' or @class='MyList' or @class='HeavyWeightWindow']").list()
+                .flatMap { c: UiComponent -> c.findAllText() }
+            seen = texts.map { it.text }
+            found = texts.firstOrNull { it.text.contains(text) }
+            found != null
+        }
+    } catch (e: Exception) {
+        // An empty list means no popup opened at all: the key press never arrived (no focus, or no rendered desktop).
+        throw AssertionError("timed out waiting for \"$text\". List and popup texts on screen:\n" + seen.joinToString("\n"), e)
     }
     return found!!
 }

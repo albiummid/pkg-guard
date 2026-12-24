@@ -102,6 +102,7 @@ jobs:
       # master pushes and releases only, not on pull requests.
       - name: JetBrains UI tests
         if: github.event_name == 'push'
+        timeout-minutes: 30
         run: xvfb-run -a bash ./gradlew testUi --no-daemon
         working-directory: platforms/jetbrains
       - name: Upload the UI test IDE logs
