@@ -23,3 +23,4 @@ platforms/openidea/settings.schema.json
 
 # IDE Starter (JetBrains UI tests): downloaded IDEs and test runs
 out/
+allure-results/
