@@ -68,10 +68,11 @@ class PackageJsonE2ETest {
                 row("package.json", "2 vulnerable")
                 row("Needs attention 3 · 1 vulnerable · 1 transitive · 1 deprecated")
                 row("dependencies (4)")
-                row("lodash", "4.17.20", "⚠ vulnerable")
-                row("mkdirp", "0.5.1", "patch 0.5.6", "major 3.0.1", "⚠ vulnerable", "deprecated")
-                row("ms", "2.0.0", "minor 2.1.3")
-                row("querystring", "0.2.0", "patch 0.2.1", "deprecated")
+                // a row ends with the dependency's one-line summary (`⚠ 4 → 4.18.1`), not the separate markers it used to show
+                row("lodash", "4.17.20", "⚠ 4 → 4.18.1")
+                row("mkdirp", "0.5.1", "⚠ 2")
+                row("ms", "2.0.0", "2.1.3")
+                row("querystring", "0.2.0", "deprecated")
 
                 // Alt+Enter on lodash, then its Update Fix
                 val before = project.read("package.json").lf()
