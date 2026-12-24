@@ -15,3 +15,8 @@ updates:
       interval: weekly
     commit-message:
       prefix: build
+    # Kotlin 2.4+ rejects API version 1.9, which the oldest supported IDE (2024.2, stdlib 1.9.24) needs.
+    # Remove this when the minimum supported IDE moves to 2024.3 or later.
+    ignore:
+      - dependency-name: org.jetbrains.kotlin.jvm
+        versions: [">=2.4.0"]
