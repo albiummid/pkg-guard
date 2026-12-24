@@ -3,9 +3,13 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
+import * as http from 'node:http';
+import { AddressInfo } from 'node:net';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { MockServer, startMockServer } from '../../scripts/mock-server';
+import { MockServer, recordFixture, startMockServer } from '../../scripts/mock-server';
+import { adapterForManifest } from '../ecosystems/registry';
 import { handle } from '../server';
 import { Finding, ScanResponse, Settings } from '../types';
 
@@ -140,6 +144,50 @@ test('mock: an override that is not an http(s) URL is ignored', async () => {
   await withEnvAndFetch({ PKG_GUARD_OSV_URL: 'file:///etc', PKG_GUARD_REGISTRY_NPM: ' ' }, refuse, scanFixture);
   assert.ok(urls.length > 0);
   assert.ok(urls.every((u) => u.startsWith('https://registry.npmjs.org/') || u.startsWith('https://api.osv.dev/v1/')), urls.join('\n'));
+});
+
+test('mock: an override that is not on a loopback address is ignored', async () => {
+  for (const url of ['https://mock.example.com/osv/v1', 'http://localhost.example.com', 'http://127.0.0.1@mock.example.com', 'http://10.0.0.5:4873']) {
+    const urls: string[] = [];
+    const refuse = (): typeof fetch => async (input) => {
+      urls.push(input instanceof Request ? input.url : String(input));
+      throw new Error('offline');
+    };
+    await withEnvAndFetch({ PKG_GUARD_OSV_URL: url, PKG_GUARD_REGISTRY_NPM: url }, refuse, scanFixture);
+    assert.ok(urls.length > 0);
+    assert.ok(urls.every((u) => u.startsWith('https://registry.npmjs.org/') || u.startsWith('https://api.osv.dev/v1/')), urls.join('\n'));
+  }
+});
+
+test('mock: an OSV query with no recording is an error, not "no advisories"', async () => {
+  const mock = await startMockServer({ fixtureDir: fixture });
+  try {
+    const body = JSON.stringify({ queries: [{ package: { name: 'not-recorded', ecosystem: 'npm' }, version: '1.0.0' }] });
+    const res = await fetch(`${mock.env.PKG_GUARD_OSV_URL}/querybatch`, { method: 'POST', body });
+    assert.equal(res.status, 404);
+    assert.deepEqual(mock.misses, ['osv query npm:not-recorded@1.0.0']);
+  } finally {
+    await mock.close();
+  }
+});
+
+test('mock: a failed re-recording leaves the old recordings as they were', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pkg-guard-record-'));
+  const down = http.createServer((_, res) => res.writeHead(503).end());
+  await new Promise<void>((resolve) => down.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${(down.address() as AddressInfo).port}`;
+  try {
+    fs.cpSync(fixture, dir, { recursive: true });
+    const queries = path.join(dir, 'recorded/osv/queries.json');
+    const before = fs.readFileSync(queries, 'utf8');
+    await assert.rejects(recordFixture(dir, { engine: { handle, adapterForManifest }, upstream: { osv: url, npm: url } }), /recording failed/);
+    assert.equal(fs.readFileSync(queries, 'utf8'), before);
+    assert.deepEqual(fs.readdirSync(dir).sort(), ['project', 'recorded']);
+  } finally {
+    down.closeAllConnections();
+    down.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('mock: the server starts from a node script given a fixture directory and prints its URL and environment', async () => {
