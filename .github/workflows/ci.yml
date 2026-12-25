@@ -46,6 +46,14 @@ jobs:
       # Runs inside VS Code at the minimum version in engines.vscode, one window per scenario (see platforms/vscode/scripts/test.js).
       - name: VS Code in-editor tests
         run: xvfb-run -a pnpm cli vscode test
+      # the screenshot of a failed UI check (.vscode-test is a hidden folder)
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: vscode-test-failures
+          path: platforms/vscode/.vscode-test/failures
+          include-hidden-files: true
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         with:
           name: vscode-vsix

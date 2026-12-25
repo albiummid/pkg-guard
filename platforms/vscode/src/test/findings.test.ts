@@ -17,7 +17,11 @@ const onLine = (uri: vscode.Uri, line: number) => findingsOf(uri).filter((d) => 
 const codeOf = (d: vscode.Diagnostic) => (typeof d.code === 'object' ? d.code.value : d.code);
 
 suite('findings against the mock server', () => {
-  teardown(() => vscode.commands.executeCommand('workbench.action.closeAllEditors'));
+  teardown(async () => {
+    // closing a dirty editor would ask whether to save it, so put the file back first (also after a failed test)
+    if (vscode.window.activeTextEditor?.document.isDirty) await vscode.commands.executeCommand('workbench.action.files.revert');
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  });
 
   test('the scan used the mock server, with vulnerability and update checks on', async () => {
     const api = await activateExtension();
@@ -94,7 +98,5 @@ suite('findings against the mock server', () => {
     await vscode.commands.executeCommand(update.command.command, ...(update.command.arguments ?? []));
     await until('the edit', () => doc.getText() !== before);
     assert.strictEqual(doc.getText(), before.replace('"lodash": "4.17.20"', '"lodash": "4.18.1"'));
-    // closing a dirty editor would ask whether to save it
-    await vscode.commands.executeCommand('workbench.action.files.revert');
   });
 });

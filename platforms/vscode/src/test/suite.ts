@@ -1,3 +1,4 @@
+import * as fs from 'fs';
 import * as path from 'path';
 import Mocha from 'mocha';
 
@@ -8,6 +9,11 @@ export function run(): Promise<void> {
   const mocha = new Mocha({ ui: 'tdd', color: true, timeout: 30_000 });
   mocha.addFile(path.join(__dirname, `${scenario}.test.js`));
   return new Promise((resolve, reject) => {
-    mocha.run((failures) => (failures ? reject(new Error(`${failures} test(s) failed in "${scenario}".`)) : resolve()));
+    mocha.run((failures) => {
+      if (failures) return reject(new Error(`${failures} test(s) failed in "${scenario}".`));
+      // tells scripts/test.js that the tests ran to the end
+      if (process.env.PKG_GUARD_PASSED_FILE) fs.writeFileSync(process.env.PKG_GUARD_PASSED_FILE, scenario);
+      resolve();
+    });
   });
 }

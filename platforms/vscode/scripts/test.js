@@ -55,9 +55,21 @@ async function launch(executable, scenario, work) {
   const mock = scenario.mock ? await h.startMock(scenario.mock) : undefined;
   try {
     const args = h.vscodeArgs({ target: scenario.target(), work, name: scenario.name, testsPath: path.join(dist, 'test', 'suite.js') });
-    const ok = await runVSCode(executable, args, h.vscodeEnv({ ...mock?.env, PKG_GUARD_SCENARIO: scenario.name }));
+    const passed = path.join(work, `${scenario.name}.passed`);
+    let ok = await runVSCode(executable, args, h.vscodeEnv({ ...mock?.env, PKG_GUARD_SCENARIO: scenario.name, PKG_GUARD_PASSED_FILE: passed }));
+    // an exit code of 0 alone does not show that the tests ran to the end (the window can close first)
+    if (ok && !fs.existsSync(passed)) {
+      console.error('VS Code exited before the tests finished.');
+      ok = false;
+    }
     if (mock?.misses.length) {
       console.error(`The mock server had no recording for: ${mock.misses.join(', ')}`);
+      return false;
+    }
+    // a scan that ignored the endpoint overrides would pass against the real services, and not be offline or deterministic
+    const unused = ok && mock && ['POST /osv/v1/querybatch', 'GET /registry/npm/'].filter((r) => !mock.requests.some((q) => q.startsWith(r)));
+    if (unused?.length) {
+      console.error(`The mock server was never asked for: ${unused.join(', ')}`);
       return false;
     }
     if (!ok || !scenario.ui) return ok;
@@ -84,6 +96,7 @@ async function main() {
   esbuild.buildSync({ entryPoints: tests, outdir: path.join(dist, 'test'), platform: 'node', format: 'cjs', target: 'node24' });
 
   const executable = await h.vscodeExecutable();
+  fs.rmSync(h.failuresDir, { recursive: true, force: true });
   const work = h.workDir();
   const failed = [];
   for (const s of scenarios.filter((s) => !only || s.name === only)) if (!(await launch(executable, s, work))) failed.push(s.name);
