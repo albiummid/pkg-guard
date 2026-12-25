@@ -79,7 +79,8 @@ fun Driver.waitForPopupItem(text: String, timeout: Duration = 30.seconds): UiTex
     try {
         waitFor(timeout, 500.milliseconds, "\"$text\" on screen") {
             val texts = ui.xx("//div[@class='JBList' or @class='MyList' or @class='HeavyWeightWindow']").list()
-                .flatMap { c: UiComponent -> c.findAllText() }
+                // a window that is hidden or closing cannot be read (it has no screen location); the others still can
+                .flatMap { c: UiComponent -> runCatching { c.findAllText() }.getOrDefault(emptyList()) }
             seen = texts.map { it.text }
             found = texts.firstOrNull { it.text.contains(text) }
             found != null
@@ -109,6 +110,18 @@ fun Driver.pkgGuardToolWindowRows(ready: (List<List<String>>) -> Boolean = { it.
         throw AssertionError("timed out waiting for the Pkg Guard tool window. Last rows:\n" + rows.joinToString("\n") { it.joinToString(" / ") }, e)
     }
     return rows
+}
+
+/** Shows the Pkg Guard tool window of a single-project workspace and, once [manifest]'s scan is in, opens its [sections]. */
+fun Driver.expandPkgGuardSections(manifest: String, vararg sections: String, timeout: Duration = 60.seconds) {
+    withContext(OnDispatcher.EDT) { getToolWindow("Pkg Guard").show() }
+    var tree: JTreeUiComponent? = null
+    waitFor(timeout, 1.seconds, "Pkg Guard tool window sections ${sections.toList()}") {
+        tree = pkgGuardTree()
+        val texts = tree?.collectExpandedPaths().orEmpty().map { it.path.last() }
+        sections.all { s -> texts.any { it.startsWith(s) } }
+    }
+    for (section in sections) tree!!.expandPath(manifest, section, fullMatch = false)
 }
 
 /** The tool window's tree: a plain platform `Tree` (the project view uses a subclass) whose rows include a dependency section. */
