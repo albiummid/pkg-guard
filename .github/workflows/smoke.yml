@@ -56,7 +56,7 @@ jobs:
             echo
             if [ -n "$LOG" ]; then
               # indented, so nothing in the log is rendered or mentions anyone
-              sed 's/^/    /' <<< "$LOG"
+              while IFS= read -r line; do printf '    %s\n' "$line"; done <<< "$LOG"
             else
               echo "It failed before the scans ran; see the run's log."
             fi
