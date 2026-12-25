@@ -36,6 +36,9 @@ jobs:
         with:
           distribution: zulu
           java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: false
       - name: Capture
         run: |
           # shellcheck disable=SC2086 # ECOSYSTEMS is split into one argument per ecosystem on purpose
