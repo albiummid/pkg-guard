@@ -1,0 +1,1309 @@
+{
+  "name": "axios",
+  "dist-tags": {
+    "next": "1.7.0-beta.2",
+    "old-version": "0.30.0",
+    "v0x": "0.36.0",
+    "latest": "1.22.0"
+  },
+  "modified": "2026-12-02T19:09:30.880Z",
+  "versions": {
+    "0.1.0": {
+      "name": "axios",
+      "version": "0.1.0",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "es6-promise": "^1.0.0"
+      }
+    },
+    "0.2.0": {
+      "name": "axios",
+      "version": "0.2.0",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "es6-promise": "^1.0.0"
+      }
+    },
+    "0.2.1": {
+      "name": "axios",
+      "version": "0.2.1",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "es6-promise": "^1.0.0"
+      }
+    },
+    "0.2.2": {
+      "name": "axios",
+      "version": "0.2.2",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "es6-promise": "^1.0.0"
+      }
+    },
+    "0.3.0": {
+      "name": "axios",
+      "version": "0.3.0",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "es6-promise": "^1.0.0"
+      }
+    },
+    "0.3.1": {
+      "name": "axios",
+      "version": "0.3.1",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "es6-promise": "^1.0.0"
+      }
+    },
+    "0.4.0": {
+      "name": "axios",
+      "version": "0.4.0",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "es6-promise": "^1.0.0"
+      }
+    },
+    "0.4.1": {
+      "name": "axios",
+      "version": "0.4.1",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "es6-promise": "^1.0.0"
+      }
+    },
+    "0.4.2": {
+      "name": "axios",
+      "version": "0.4.2",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "es6-promise": "^1.0.0"
+      }
+    },
+    "0.5.0": {
+      "name": "axios",
+      "version": "0.5.0",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "es6-promise": "^2.0.1"
+      }
+    },
+    "0.5.1": {
+      "name": "axios",
+      "version": "0.5.1",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "es6-promise": "^2.0.1"
+      }
+    },
+    "0.5.2": {
+      "name": "axios",
+      "version": "0.5.2",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "es6-promise": "^2.0.1"
+      }
+    },
+    "0.5.3": {
+      "name": "axios",
+      "version": "0.5.3",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "es6-promise": "^2.0.1"
+      }
+    },
+    "0.5.4": {
+      "name": "axios",
+      "version": "0.5.4",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "es6-promise": "^2.0.1"
+      }
+    },
+    "0.6.0": {
+      "name": "axios",
+      "version": "0.6.0",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410"
+    },
+    "0.7.0": {
+      "name": "axios",
+      "version": "0.7.0",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410"
+    },
+    "0.8.0": {
+      "name": "axios",
+      "version": "0.8.0",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "follow-redirects": "0.0.7"
+      }
+    },
+    "0.8.1": {
+      "name": "axios",
+      "version": "0.8.1",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "follow-redirects": "0.0.7"
+      }
+    },
+    "0.9.0": {
+      "name": "axios",
+      "version": "0.9.0",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "follow-redirects": "0.0.7"
+      }
+    },
+    "0.9.1": {
+      "name": "axios",
+      "version": "0.9.1",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "follow-redirects": "0.0.7"
+      }
+    },
+    "0.10.0": {
+      "name": "axios",
+      "version": "0.10.0",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "follow-redirects": "0.0.7"
+      }
+    },
+    "0.11.0": {
+      "name": "axios",
+      "version": "0.11.0",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "follow-redirects": "0.0.7"
+      }
+    },
+    "0.11.1": {
+      "name": "axios",
+      "version": "0.11.1",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "follow-redirects": "0.0.7"
+      }
+    },
+    "0.12.0": {
+      "name": "axios",
+      "version": "0.12.0",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "follow-redirects": "0.0.7"
+      }
+    },
+    "0.13.0": {
+      "name": "axios",
+      "version": "0.13.0",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "follow-redirects": "0.0.7"
+      }
+    },
+    "0.13.1": {
+      "name": "axios",
+      "version": "0.13.1",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "follow-redirects": "0.0.7"
+      }
+    },
+    "0.14.0": {
+      "name": "axios",
+      "version": "0.14.0",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "follow-redirects": "0.0.7"
+      }
+    },
+    "0.15.0": {
+      "name": "axios",
+      "version": "0.15.0",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "follow-redirects": "0.0.7"
+      }
+    },
+    "0.15.1": {
+      "name": "axios",
+      "version": "0.15.1",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "follow-redirects": "0.0.7"
+      }
+    },
+    "0.15.2": {
+      "name": "axios",
+      "version": "0.15.2",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "follow-redirects": "0.0.7"
+      }
+    },
+    "0.15.3": {
+      "name": "axios",
+      "version": "0.15.3",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "follow-redirects": "1.0.0"
+      }
+    },
+    "0.16.0": {
+      "name": "axios",
+      "version": "0.16.0",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "follow-redirects": "1.0.0"
+      }
+    },
+    "0.16.1": {
+      "name": "axios",
+      "version": "0.16.1",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "follow-redirects": "^1.2.3"
+      }
+    },
+    "0.16.2": {
+      "name": "axios",
+      "version": "0.16.2",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "is-buffer": "^1.1.5",
+        "follow-redirects": "^1.2.3"
+      }
+    },
+    "0.17.0": {
+      "name": "axios",
+      "version": "0.17.0",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "is-buffer": "^1.1.5",
+        "follow-redirects": "^1.2.3"
+      }
+    },
+    "0.17.1": {
+      "name": "axios",
+      "version": "0.17.1",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "is-buffer": "^1.1.5",
+        "follow-redirects": "^1.2.5"
+      }
+    },
+    "0.18.0": {
+      "name": "axios",
+      "version": "0.18.0",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "is-buffer": "^1.1.5",
+        "follow-redirects": "^1.3.0"
+      }
+    },
+    "0.19.0-beta.1": {
+      "name": "axios",
+      "version": "0.19.0-beta.1",
+      "deprecated": "Beta version should not be used anymore",
+      "dependencies": {
+        "is-buffer": "^2.0.2",
+        "follow-redirects": "^1.4.1"
+      }
+    },
+    "0.19.0": {
+      "name": "axios",
+      "version": "0.19.0",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "is-buffer": "^2.0.2",
+        "follow-redirects": "1.5.10"
+      }
+    },
+    "0.18.1": {
+      "name": "axios",
+      "version": "0.18.1",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "is-buffer": "^2.0.2",
+        "follow-redirects": "1.5.10"
+      }
+    },
+    "0.19.1": {
+      "name": "axios",
+      "version": "0.19.1",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "follow-redirects": "1.5.10"
+      }
+    },
+    "0.19.2": {
+      "name": "axios",
+      "version": "0.19.2",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "follow-redirects": "1.5.10"
+      }
+    },
+    "0.20.0-0": {
+      "name": "axios",
+      "version": "0.20.0-0",
+      "deprecated": "Pre-release version should not be used anymore",
+      "dependencies": {
+        "follow-redirects": "^1.10.0"
+      }
+    },
+    "0.20.0": {
+      "name": "axios",
+      "version": "0.20.0",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "follow-redirects": "^1.10.0"
+      }
+    },
+    "0.21.0": {
+      "name": "axios",
+      "version": "0.21.0",
+      "deprecated": "Critical security vulnerability fixed in v0.21.1. For more information, see https://github.com/axios/axios/pull/3410",
+      "dependencies": {
+        "follow-redirects": "^1.10.0"
+      }
+    },
+    "0.21.1": {
+      "name": "axios",
+      "version": "0.21.1",
+      "dependencies": {
+        "follow-redirects": "^1.10.0"
+      }
+    },
+    "0.21.2": {
+      "name": "axios",
+      "version": "0.21.2",
+      "dependencies": {
+        "follow-redirects": "^1.14.0"
+      }
+    },
+    "0.21.3": {
+      "name": "axios",
+      "version": "0.21.3",
+      "dependencies": {
+        "follow-redirects": "^1.14.0"
+      }
+    },
+    "0.21.4": {
+      "name": "axios",
+      "version": "0.21.4",
+      "dependencies": {
+        "follow-redirects": "^1.14.0"
+      }
+    },
+    "0.22.0": {
+      "name": "axios",
+      "version": "0.22.0",
+      "dependencies": {
+        "follow-redirects": "^1.14.4"
+      }
+    },
+    "0.23.0": {
+      "name": "axios",
+      "version": "0.23.0",
+      "dependencies": {
+        "follow-redirects": "^1.14.4"
+      }
+    },
+    "0.24.0": {
+      "name": "axios",
+      "version": "0.24.0",
+      "dependencies": {
+        "follow-redirects": "^1.14.4"
+      }
+    },
+    "0.25.0": {
+      "name": "axios",
+      "version": "0.25.0",
+      "dependencies": {
+        "follow-redirects": "^1.14.7"
+      }
+    },
+    "0.26.0": {
+      "name": "axios",
+      "version": "0.26.0",
+      "dependencies": {
+        "follow-redirects": "^1.14.8"
+      }
+    },
+    "0.26.1": {
+      "name": "axios",
+      "version": "0.26.1",
+      "dependencies": {
+        "follow-redirects": "^1.14.8"
+      }
+    },
+    "0.27.0": {
+      "name": "axios",
+      "version": "0.27.0",
+      "deprecated": "Formdata complete broken, incorrect build size",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "follow-redirects": "^1.14.9"
+      }
+    },
+    "0.27.1": {
+      "name": "axios",
+      "version": "0.27.1",
+      "deprecated": "Formdata complete broken, incorrect build size",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "follow-redirects": "^1.14.9"
+      }
+    },
+    "0.27.2": {
+      "name": "axios",
+      "version": "0.27.2",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "follow-redirects": "^1.14.9"
+      }
+    },
+    "1.0.0-alpha.1": {
+      "name": "axios",
+      "version": "1.0.0-alpha.1",
+      "deprecated": "This version is deprecated. Please upgrade to > 1.0.0",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.0.0": {
+      "name": "axios",
+      "version": "1.0.0",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.1.0": {
+      "name": "axios",
+      "version": "1.1.0",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.1.1": {
+      "name": "axios",
+      "version": "1.1.1",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.1.2": {
+      "name": "axios",
+      "version": "1.1.2",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.1.3": {
+      "name": "axios",
+      "version": "1.1.3",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.2.0-alpha.1": {
+      "name": "axios",
+      "version": "1.2.0-alpha.1",
+      "deprecated": "This version is deprecated. Please upgrade to > 1.2.0",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.2.0": {
+      "name": "axios",
+      "version": "1.2.0",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.2.1": {
+      "name": "axios",
+      "version": "1.2.1",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.2.2": {
+      "name": "axios",
+      "version": "1.2.2",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.2.3": {
+      "name": "axios",
+      "version": "1.2.3",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.2.4": {
+      "name": "axios",
+      "version": "1.2.4",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.2.5": {
+      "name": "axios",
+      "version": "1.2.5",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.2.6": {
+      "name": "axios",
+      "version": "1.2.6",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.3.0": {
+      "name": "axios",
+      "version": "1.3.0",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.3.1": {
+      "name": "axios",
+      "version": "1.3.1",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.3.2": {
+      "name": "axios",
+      "version": "1.3.2",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.3.3": {
+      "name": "axios",
+      "version": "1.3.3",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.3.4": {
+      "name": "axios",
+      "version": "1.3.4",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.3.5": {
+      "name": "axios",
+      "version": "1.3.5",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.3.6": {
+      "name": "axios",
+      "version": "1.3.6",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.4.0": {
+      "name": "axios",
+      "version": "1.4.0",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.5.0": {
+      "name": "axios",
+      "version": "1.5.0",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.5.1": {
+      "name": "axios",
+      "version": "1.5.1",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.6.0": {
+      "name": "axios",
+      "version": "1.6.0",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.6.1": {
+      "name": "axios",
+      "version": "1.6.1",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.6.2": {
+      "name": "axios",
+      "version": "1.6.2",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.6.3": {
+      "name": "axios",
+      "version": "1.6.3",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.6.4": {
+      "name": "axios",
+      "version": "1.6.4",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.4"
+      }
+    },
+    "1.6.5": {
+      "name": "axios",
+      "version": "1.6.5",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.4"
+      }
+    },
+    "1.6.6": {
+      "name": "axios",
+      "version": "1.6.6",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.4"
+      }
+    },
+    "1.6.7": {
+      "name": "axios",
+      "version": "1.6.7",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.4"
+      }
+    },
+    "0.28.0": {
+      "name": "axios",
+      "version": "0.28.0",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.6.8": {
+      "name": "axios",
+      "version": "1.6.8",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "0.28.1": {
+      "name": "axios",
+      "version": "0.28.1",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.0"
+      }
+    },
+    "1.7.0-beta.0": {
+      "name": "axios",
+      "version": "1.7.0-beta.0",
+      "deprecated": "This version is deprecated. Please upgrade to > 1.7.0",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "1.7.0-beta.1": {
+      "name": "axios",
+      "version": "1.7.0-beta.1",
+      "deprecated": "This version is deprecated. Please upgrade to > 1.7.0",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "1.7.0-beta.2": {
+      "name": "axios",
+      "version": "1.7.0-beta.2",
+      "deprecated": "This version is deprecated. Please upgrade to > 1.7.0",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "1.7.0": {
+      "name": "axios",
+      "version": "1.7.0",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "1.7.1": {
+      "name": "axios",
+      "version": "1.7.1",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "1.7.2": {
+      "name": "axios",
+      "version": "1.7.2",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "1.7.3": {
+      "name": "axios",
+      "version": "1.7.3",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "1.7.4": {
+      "name": "axios",
+      "version": "1.7.4",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "1.7.5": {
+      "name": "axios",
+      "version": "1.7.5",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "1.7.6": {
+      "name": "axios",
+      "version": "1.7.6",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "1.7.7": {
+      "name": "axios",
+      "version": "1.7.7",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "0.29.0": {
+      "name": "axios",
+      "version": "0.29.0",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.4"
+      }
+    },
+    "1.7.8": {
+      "name": "axios",
+      "version": "1.7.8",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "1.7.9": {
+      "name": "axios",
+      "version": "1.7.9",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "1.8.0": {
+      "name": "axios",
+      "version": "1.8.0",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "1.8.1": {
+      "name": "axios",
+      "version": "1.8.1",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "1.8.2": {
+      "name": "axios",
+      "version": "1.8.2",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "1.8.3": {
+      "name": "axios",
+      "version": "1.8.3",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "1.8.4": {
+      "name": "axios",
+      "version": "1.8.4",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "0.30.0": {
+      "name": "axios",
+      "version": "0.30.0",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.4"
+      }
+    },
+    "1.9.0": {
+      "name": "axios",
+      "version": "1.9.0",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "1.10.0": {
+      "name": "axios",
+      "version": "1.10.0",
+      "dependencies": {
+        "form-data": "^4.0.0",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "1.11.0": {
+      "name": "axios",
+      "version": "1.11.0",
+      "dependencies": {
+        "form-data": "^4.0.4",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "0.30.1": {
+      "name": "axios",
+      "version": "0.30.1",
+      "dependencies": {
+        "form-data": "^4.0.4",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.4"
+      }
+    },
+    "1.12.0": {
+      "name": "axios",
+      "version": "1.12.0",
+      "dependencies": {
+        "form-data": "^4.0.4",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "1.12.1": {
+      "name": "axios",
+      "version": "1.12.1",
+      "dependencies": {
+        "form-data": "^4.0.4",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "1.12.2": {
+      "name": "axios",
+      "version": "1.12.2",
+      "dependencies": {
+        "form-data": "^4.0.4",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "0.30.2": {
+      "name": "axios",
+      "version": "0.30.2",
+      "dependencies": {
+        "form-data": "^4.0.4",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.4"
+      }
+    },
+    "1.13.0": {
+      "name": "axios",
+      "version": "1.13.0",
+      "dependencies": {
+        "form-data": "^4.0.4",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "1.13.1": {
+      "name": "axios",
+      "version": "1.13.1",
+      "dependencies": {
+        "form-data": "^4.0.4",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "1.13.2": {
+      "name": "axios",
+      "version": "1.13.2",
+      "dependencies": {
+        "form-data": "^4.0.4",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "1.13.3": {
+      "name": "axios",
+      "version": "1.13.3",
+      "dependencies": {
+        "form-data": "^4.0.4",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "1.13.4": {
+      "name": "axios",
+      "version": "1.13.4",
+      "dependencies": {
+        "form-data": "^4.0.4",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.6"
+      }
+    },
+    "1.13.5": {
+      "name": "axios",
+      "version": "1.13.5",
+      "dependencies": {
+        "form-data": "^4.0.5",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.11"
+      }
+    },
+    "0.30.3": {
+      "name": "axios",
+      "version": "0.30.3",
+      "dependencies": {
+        "form-data": "^4.0.4",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.4"
+      }
+    },
+    "1.13.6": {
+      "name": "axios",
+      "version": "1.13.6",
+      "dependencies": {
+        "form-data": "^4.0.5",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.11"
+      }
+    },
+    "1.14.0": {
+      "name": "axios",
+      "version": "1.14.0",
+      "dependencies": {
+        "form-data": "^4.0.5",
+        "proxy-from-env": "^2.1.0",
+        "follow-redirects": "^1.15.11"
+      }
+    },
+    "1.15.0": {
+      "name": "axios",
+      "version": "1.15.0",
+      "dependencies": {
+        "form-data": "^4.0.5",
+        "proxy-from-env": "^2.1.0",
+        "follow-redirects": "^1.15.11"
+      }
+    },
+    "0.31.0": {
+      "name": "axios",
+      "version": "0.31.0",
+      "dependencies": {
+        "form-data": "^4.0.4",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.4"
+      }
+    },
+    "1.15.1": {
+      "name": "axios",
+      "version": "1.15.1",
+      "dependencies": {
+        "form-data": "^4.0.5",
+        "proxy-from-env": "^2.1.0",
+        "follow-redirects": "^1.15.11"
+      }
+    },
+    "0.31.1": {
+      "name": "axios",
+      "version": "0.31.1",
+      "dependencies": {
+        "form-data": "^4.0.4",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.4"
+      }
+    },
+    "1.15.2": {
+      "name": "axios",
+      "version": "1.15.2",
+      "dependencies": {
+        "form-data": "^4.0.5",
+        "proxy-from-env": "^2.1.0",
+        "follow-redirects": "^1.15.11"
+      }
+    },
+    "1.16.0": {
+      "name": "axios",
+      "version": "1.16.0",
+      "dependencies": {
+        "form-data": "^4.0.5",
+        "proxy-from-env": "^2.1.0",
+        "follow-redirects": "^1.16.0"
+      }
+    },
+    "0.32.0": {
+      "name": "axios",
+      "version": "0.32.0",
+      "dependencies": {
+        "form-data": "^4.0.4",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.4"
+      }
+    },
+    "1.16.1": {
+      "name": "axios",
+      "version": "1.16.1",
+      "dependencies": {
+        "form-data": "^4.0.5",
+        "proxy-from-env": "^2.1.0",
+        "follow-redirects": "^1.16.0",
+        "https-proxy-agent": "^5.0.1"
+      }
+    },
+    "1.17.0": {
+      "name": "axios",
+      "version": "1.17.0",
+      "dependencies": {
+        "form-data": "^4.0.5",
+        "proxy-from-env": "^2.1.0",
+        "follow-redirects": "^1.16.0",
+        "https-proxy-agent": "^5.0.1"
+      }
+    },
+    "0.33.0": {
+      "name": "axios",
+      "version": "0.33.0",
+      "dependencies": {
+        "form-data": "^4.0.4",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.4"
+      }
+    },
+    "1.18.0": {
+      "name": "axios",
+      "version": "1.18.0",
+      "dependencies": {
+        "form-data": "^4.0.5",
+        "proxy-from-env": "^2.1.0",
+        "follow-redirects": "^1.16.0",
+        "https-proxy-agent": "^5.0.1"
+      }
+    },
+    "1.18.1": {
+      "name": "axios",
+      "version": "1.18.1",
+      "dependencies": {
+        "form-data": "^4.0.5",
+        "proxy-from-env": "^2.1.0",
+        "follow-redirects": "^1.16.0",
+        "https-proxy-agent": "^5.0.1"
+      }
+    },
+    "1.19.0": {
+      "name": "axios",
+      "version": "1.19.0",
+      "dependencies": {
+        "form-data": "^4.0.6",
+        "proxy-from-env": "^2.1.0",
+        "follow-redirects": "^1.16.0",
+        "https-proxy-agent": "^5.0.1"
+      }
+    },
+    "1.20.0": {
+      "name": "axios",
+      "version": "1.20.0",
+      "dependencies": {
+        "form-data": "^4.0.6",
+        "proxy-from-env": "^2.1.0",
+        "follow-redirects": "^1.16.0",
+        "https-proxy-agent": "^5.0.1"
+      }
+    },
+    "0.34.0": {
+      "name": "axios",
+      "version": "0.34.0",
+      "dependencies": {
+        "form-data": "^4.0.4",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.4"
+      }
+    },
+    "1.21.0": {
+      "name": "axios",
+      "version": "1.21.0",
+      "dependencies": {
+        "form-data": "^4.0.6",
+        "proxy-from-env": "^2.1.0",
+        "follow-redirects": "^1.16.0",
+        "https-proxy-agent": "^5.0.1"
+      }
+    },
+    "0.35.0": {
+      "name": "axios",
+      "version": "0.35.0",
+      "dependencies": {
+        "form-data": "^4.0.4",
+        "proxy-from-env": "^1.1.0",
+        "follow-redirects": "^1.15.4"
+      }
+    },
+    "1.21.1": {
+      "name": "axios",
+      "version": "1.21.1",
+      "dependencies": {
+        "form-data": "^4.0.6",
+        "proxy-from-env": "^2.1.0",
+        "follow-redirects": "^1.16.2",
+        "https-proxy-agent": "^5.0.1"
+      }
+    },
+    "1.22.0": {
+      "name": "axios",
+      "version": "1.22.0",
+      "dependencies": {
+        "form-data": "^4.0.6",
+        "follow-redirects": "^1.16.2",
+        "https-proxy-agent": "^5.0.1"
+      }
+    },
+    "0.36.0": {
+      "name": "axios",
+      "version": "0.36.0",
+      "dependencies": {
+        "form-data": "^4.0.6",
+        "follow-redirects": "^1.16.2"
+      }
+    }
+  }
+}

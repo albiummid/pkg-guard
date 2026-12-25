@@ -43,3 +43,4 @@ export function recordFixture(
     upstream?: Upstream;
   },
 ): Promise<void>;
+export function trimAdvisory<T extends object>(advisory: T): Partial<T>;

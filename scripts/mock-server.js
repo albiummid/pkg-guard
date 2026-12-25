@@ -12,7 +12,7 @@
 // A fixture directory holds the project and its recordings:
 //   project/...                          the manifests and lockfiles that are scanned
 //   recorded/osv/queries.json            {"<ecosystem>": {"<name>@<version>": ["<advisory id>", ...]}}; "<name>@" is the query with no version
-//   recorded/osv/vulns/<id>.json         an advisory, as GET /v1/vulns/<id> returns it
+//   recorded/osv/vulns/<id>.json         an advisory, as GET /v1/vulns/<id> returns it, without its `details` prose
 //   recorded/registry/npm/<name>.json    an abbreviated npm packument (only the fields the engine reads); scoped names nest: @scope/name.json
 // Anything not recorded is answered with a 404 and listed in `misses`, so a test can fail on it. That includes an OSV query:
 // it is never answered as "no advisories", which would read as a safe package.
@@ -47,6 +47,15 @@ function trimPackument(j) {
     versions[v] = Object.fromEntries(NPM_VERSION_FIELDS.filter((k) => m?.[k] !== undefined).map((k) => [k, m[k]]));
   }
   return { name: j.name, 'dist-tags': j['dist-tags'], modified: j.modified, versions };
+}
+
+/**
+ * An advisory as it is recorded: without its `details` prose, which can quote example credentials that secret scanners flag.
+ * The engine reads only its first line, and only for an advisory with no `summary`, so that line is all that is ever kept.
+ */
+function trimAdvisory(advisory) {
+  const { details, ...rest } = advisory;
+  return rest.summary || !details ? rest : { ...rest, details: details.split('\n')[0] };
 }
 
 async function readBody(req) {
@@ -131,7 +140,7 @@ async function startMockServer({ fixtureDirs, fixtureDir, port = 0, host = '127.
   async function vuln(id) {
     if (!/^[\w.:-]+$/.test(id)) return undefined;
     if (record) {
-      const up = await upstreamJson(`${upstream.osv}/vulns/${encodeURIComponent(id)}`);
+      const up = trimAdvisory(await upstreamJson(`${upstream.osv}/vulns/${encodeURIComponent(id)}`));
       writeJson(path.join(dirs[0], 'osv', 'vulns', `${id}.json`), up);
       return up;
     }
@@ -259,7 +268,7 @@ function compiledEngine() {
   return { handle: require(path.join(dist, 'server.js')).handle, adapterForManifest: require(path.join(dist, 'ecosystems', 'registry')).adapterForManifest };
 }
 
-module.exports = { startMockServer, recordFixture };
+module.exports = { startMockServer, recordFixture, trimAdvisory };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

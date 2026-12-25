@@ -1,0 +1,137 @@
+{
+  "id": "GHSA-hmw2-7cc7-3qxx",
+  "summary": "form-data: CRLF injection in form-data via unescaped multipart field names and filenames",
+  "aliases": [
+    "CVE-2026-12143"
+  ],
+  "modified": "2026-12-08T21:11:13.364139253Z",
+  "published": "2026-06-15T17:26:26Z",
+  "related": [
+    "CVE-2026-145492"
+  ],
+  "database_specific": {
+    "github_reviewed": true,
+    "github_reviewed_at": "2026-06-15T17:26:26Z",
+    "nvd_published_at": "2026-06-12T19:16:26Z",
+    "cwe_ids": [
+      "CWE-93"
+    ],
+    "severity": "HIGH"
+  },
+  "references": [
+    {
+      "type": "WEB",
+      "url": "https://github.com/form-data/form-data/security/advisories/GHSA-hmw2-7cc7-3qxx"
+    },
+    {
+      "type": "ADVISORY",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-12143"
+    },
+    {
+      "type": "WEB",
+      "url": "https://github.com/form-data/form-data/commit/64190db548c0179e37206858e39f27cf513e9435"
+    },
+    {
+      "type": "WEB",
+      "url": "https://github.com/form-data/form-data/commit/be3f3cf553978bac15a5182f1f3c3d2d38ccf229"
+    },
+    {
+      "type": "WEB",
+      "url": "https://github.com/form-data/form-data/commit/c7133499c2ee1b80c678e411244f4442bf902045"
+    },
+    {
+      "type": "PACKAGE",
+      "url": "https://github.com/form-data/form-data"
+    },
+    {
+      "type": "WEB",
+      "url": "https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#multipart-form-data"
+    },
+    {
+      "type": "WEB",
+      "url": "https://www.npmjs.com/package/form-data"
+    }
+  ],
+  "affected": [
+    {
+      "package": {
+        "name": "form-data",
+        "ecosystem": "npm",
+        "purl": "pkg:npm/form-data"
+      },
+      "ranges": [
+        {
+          "type": "SEMVER",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "2.5.6"
+            }
+          ]
+        }
+      ],
+      "database_specific": {
+        "source": "https://github.com/github/advisory-database/blob/main/advisories/github-reviewed/2026/06/GHSA-hmw2-7cc7-3qxx/GHSA-hmw2-7cc7-3qxx.json"
+      }
+    },
+    {
+      "package": {
+        "name": "form-data",
+        "ecosystem": "npm",
+        "purl": "pkg:npm/form-data"
+      },
+      "ranges": [
+        {
+          "type": "SEMVER",
+          "events": [
+            {
+              "introduced": "3.0.0"
+            },
+            {
+              "fixed": "3.0.5"
+            }
+          ]
+        }
+      ],
+      "database_specific": {
+        "source": "https://github.com/github/advisory-database/blob/main/advisories/github-reviewed/2026/06/GHSA-hmw2-7cc7-3qxx/GHSA-hmw2-7cc7-3qxx.json"
+      }
+    },
+    {
+      "package": {
+        "name": "form-data",
+        "ecosystem": "npm",
+        "purl": "pkg:npm/form-data"
+      },
+      "ranges": [
+        {
+          "type": "SEMVER",
+          "events": [
+            {
+              "introduced": "4.0.0"
+            },
+            {
+              "fixed": "4.0.6"
+            }
+          ]
+        }
+      ],
+      "database_specific": {
+        "source": "https://github.com/github/advisory-database/blob/main/advisories/github-reviewed/2026/06/GHSA-hmw2-7cc7-3qxx/GHSA-hmw2-7cc7-3qxx.json"
+      }
+    }
+  ],
+  "schema_version": "1.9.0",
+  "severity": [
+    {
+      "type": "CVSS_V3",
+      "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:N"
+    },
+    {
+      "type": "CVSS_V4",
+      "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N"
+    }
+  ]
+}
