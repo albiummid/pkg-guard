@@ -80,6 +80,10 @@ Only a loopback address (`localhost`, `127.0.0.1` or `[::1]`) is accepted; any o
 
 Each new ecosystem adds its own `PKG_GUARD_REGISTRY_<ECOSYSTEM>`. `scripts/mock-server.js` is a dev-only server that answers these endpoints from recorded fixture files: `node scripts/mock-server.js src/test/fixtures/mock/npm` prints its URL and the variables to set. [src/test/fixtures/mock/README.md](src/test/fixtures/mock/README.md) describes the fixtures and how to re-record them.
 
+### UI tests (JetBrains)
+
+`./gradlew testUi` (in `platforms/jetbrains`, JDK 21, Node 24 on the `PATH`) builds the plugin, then [IDE Starter](https://github.com/JetBrains/intellij-ide-starter) downloads the oldest supported IDE (`pkgguard.ideaVersion`) into `out/` at the repository root, installs the plugin and drives it with the Driver framework. The suites in `platforms/jetbrains/src/testUi/` open a copy of a mock-server fixture project in that IDE, with the mock server's endpoint overrides in the IDE's environment, and check the annotations, an Alt+Enter Fix and the tool window. The IDE needs a display: on Linux without one (`DISPLAY` unset), IDE Starter runs it under `xvfb-run` itself, so install Xvfb but don't wrap the Gradle command in `xvfb-run`. On a desktop it takes over the keyboard while it runs, and Alt+Enter only arrives when the desktop is rendered: a locked screen or a minimised remote desktop session fails that step. `./gradlew testUi --tests 'dev.pkgguard.ui.harness.*'` runs only the harness checks, which start no IDE. CI runs the UI tests on `master` pushes and in the release workflow, not on pull requests.
+
 ### Versions
 
 Never edit versions by hand in `package.json` or `gradle.properties`. Change [`version.yml`](version.yml) and run `pnpm cli version`. Check with `pnpm cli version --check`. Version bumps are done by maintainers at release time, so don't include one in a feature PR.

@@ -20,3 +20,7 @@ platforms/openidea/assets/server.js
 platforms/openidea/target/
 platforms/openidea/dist/
 platforms/openidea/settings.schema.json
+
+# IDE Starter (JetBrains UI tests): downloaded IDEs and test runs
+out/
+allure-results/

@@ -94,6 +94,27 @@ jobs:
       - if: steps.reuse.outputs.reused != 'true'
         run: bash ./gradlew test buildPlugin verifyPlugin --no-daemon
         working-directory: platforms/jetbrains
+      # End-to-end UI tests in a sandbox IDE against the mock OSV / registry server, on the zip built above.
+      # Skipped for tags from before the UI tests existed.
+      # No xvfb-run here: IDE Starter starts the IDE under its own when DISPLAY is unset. It drops XAUTHORITY from the
+      # IDE's environment, so the IDE could not connect to a display started around Gradle.
+      - name: JetBrains UI tests
+        # the downloaded IDE needs no GitHub access
+        env:
+          GH_TOKEN: ''
+        if: steps.reuse.outputs.reused != 'true' && hashFiles('platforms/jetbrains/src/testUi/**') != ''
+        timeout-minutes: 30
+        run: bash ./gradlew testUi --no-daemon
+        working-directory: platforms/jetbrains
+      - name: Upload the UI test IDE logs
+        if: failure() && steps.reuse.outputs.reused != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: jetbrains-ui-test-logs
+          path: |
+            out/perf-startup/tests/**/log/
+            platforms/jetbrains/build/reports/tests/testUi/
+          if-no-files-found: ignore
       # OpenIDEA: the same pinned toolchain and packaging tool as CI. Skipped for tags from before the plugin existed.
       - name: Install the pinned Rust toolchain and openidea-plugin
         if: steps.reuse.outputs.reused != 'true' && hashFiles('platforms/openidea/Cargo.toml') != ''

@@ -104,14 +104,32 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       # test: the scanner client and scan coordinator; verifyPlugin: fails on compatibility problems and deprecated API use
       # across the oldest supported IDE, 2025.2 and the newest release.
-      - run: bash ./gradlew test buildPlugin verifyPlugin --no-daemon
+      # compileTestUiKotlin: pull requests do not run the UI tests below, but must not break their compilation
+      - run: bash ./gradlew test buildPlugin verifyPlugin compileTestUiKotlin --no-daemon
         working-directory: platforms/jetbrains
       - uses: actions/upload-artifact@v7
         with:
           name: jetbrains-zip
           path: output/jetbrains/*.zip
           if-no-files-found: error
-
+      # End-to-end UI tests in a sandbox IDE against the mock OSV / registry server. They download a full IDE, so they run on
+      # master pushes and releases only, not on pull requests.
+      # No xvfb-run here: IDE Starter starts the IDE under its own when DISPLAY is unset. It drops XAUTHORITY from the
+      # IDE's environment, so the IDE could not connect to a display started around Gradle.
+      - name: JetBrains UI tests
+        if: github.event_name == 'push'
+        timeout-minutes: 30
+        run: bash ./gradlew testUi --no-daemon
+        working-directory: platforms/jetbrains
+      - name: Upload the UI test IDE logs
+        if: failure() && github.event_name == 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          name: jetbrains-ui-test-logs
+          path: |
+            out/perf-startup/tests/**/log/
+            platforms/jetbrains/build/reports/tests/testUi/
+          if-no-files-found: ignore
   # Same filter idea as the JetBrains job: pull requests build the OpenIDEA plugin only when they touch what it is built from
   # (it embeds the core sidecar, builds from version.yml and reads the VS Code settings). Master always builds it.
   changes-openidea:
