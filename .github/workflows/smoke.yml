@@ -1,0 +1,69 @@
+name: Live smoke test
+
+# Scans each showcase project through the sidecar against the real OSV.dev and registries (pnpm cli smoke, scripts/smoke.js),
+# every night, and reports a failure in an issue. It depends on services outside the repository, so it never runs on pull
+# requests or releases and nothing waits for it.
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: smoke
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Scan against the live services
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      log: ${{ steps.scan.outputs.log }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-node-deps
+      - run: pnpm cli core build:server
+      - id: scan
+        run: |
+          status=0
+          node scripts/cli.js smoke 2>&1 | tee "$RUNNER_TEMP/smoke.log" || status=$?
+          delimiter="smoke-$(openssl rand -hex 16)"
+          { echo "log<<$delimiter"; tail -c 20000 "$RUNNER_TEMP/smoke.log"; echo; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
+          exit "$status"
+
+  # A job of its own, so only it holds a token that can write issues, and it installs and runs nothing from the repository.
+  report:
+    name: Report the failure in an issue
+    needs: smoke
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: Nightly live smoke test failed
+          LOG: ${{ needs.smoke.outputs.log }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "The nightly live smoke test failed: $RUN_URL"
+            echo
+            if [ -n "$LOG" ]; then
+              # indented, so nothing in the log is rendered or mentions anyone
+              while IFS= read -r line; do printf '    %s\n' "$line"; done <<< "$LOG"
+            else
+              echo "It failed before the scans ran; see the run's log."
+            fi
+          } > body.md
+          number="$(gh issue list --state open --author 'app/github-actions' --limit 500 --json number,title --jq 'map(select(.title == env.TITLE))[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body-file body.md
+          else
+            gh issue create --title "$TITLE" --label bug --body-file body.md
+          fi
