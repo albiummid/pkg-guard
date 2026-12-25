@@ -11,14 +11,15 @@ import dev.pkgguard.ui.harness.Repo
 import dev.pkgguard.ui.harness.SandboxProject
 import dev.pkgguard.ui.harness.applyIntention
 import dev.pkgguard.ui.harness.documentText
+import dev.pkgguard.ui.harness.expandPkgGuardSections
 import dev.pkgguard.ui.harness.openProjectFile
-import dev.pkgguard.ui.harness.pkgGuardToolWindowRows
 import dev.pkgguard.ui.harness.showIntentions
 import dev.pkgguard.ui.harness.waitForHighlights
 import dev.pkgguard.ui.harness.waitForPopupItem
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import java.awt.Point
+import java.nio.file.Path
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -28,7 +29,7 @@ import kotlin.time.Duration.Companion.seconds
  *
  * 1. `editor`: the manifest with its annotations;
  * 2. `quickfix`: the Alt+Enter popup on the direct Vulnerability, with its Update Fix;
- * 3. `toolwindow`: the manifest and the Pkg Guard tool window, expanded;
+ * 3. `toolwindow`: the manifest and the Pkg Guard tool window, with Needs attention and the dependencies open;
  *
  * then applies the Update. The GIF `tour` (in the GIF theme only) shows the three shots and the applied Fix.
  *
@@ -47,8 +48,10 @@ class MediaCapture {
         for (theme in o.themes) {
             println("\n== jetbrains ${o.eco}, ${theme.id} theme (IDE ${PkgGuardIde.ideVersion}) ==")
             MockServer.start(fixture).use { mock ->
-                // a fresh copy per theme: the story applies a Fix to it
-                SandboxProject.fromFixture(fixture, name = o.projectName).use { project ->
+                // a fresh copy per theme, as the story applies a Fix to it, at the same path on every run
+                val parent = Path.of(System.getProperty("java.io.tmpdir"), "pkg-guard-media")
+                parent.toFile().deleteRecursively()
+                SandboxProject.fromFixture(fixture, name = o.projectName, parent = parent).use { project ->
                     val framesDir = if (theme == o.gifTheme) o.framesDir else null
                     PkgGuardIde.run("media-${o.eco}-${theme.id}", project, mock, configure = { MediaIdeConfig.configure(this, theme) }) { driver ->
                         val cam = Camera(driver, o.outDir, framesDir, o.prefix, theme)
@@ -89,7 +92,7 @@ class MediaCapture {
         cam.shot("quickfix", "tour", 2500)
         driver.ideFrame { keyboard { escape() } }
 
-        driver.pkgGuardToolWindowRows(ready = { rows -> rows.any { r -> r.any { it.startsWith("Needs attention") } } })
+        driver.expandPkgGuardSections(o.manifest, "Needs attention", "dependencies (")
         calm(driver)
         settle(1500)
         cam.shot("toolwindow", "tour", 3000)

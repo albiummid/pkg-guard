@@ -111,6 +111,18 @@ fun Driver.pkgGuardToolWindowRows(ready: (List<List<String>>) -> Boolean = { it.
     return rows
 }
 
+/** Shows the Pkg Guard tool window of a single-project workspace and, once [manifest]'s scan is in, opens its [sections]. */
+fun Driver.expandPkgGuardSections(manifest: String, vararg sections: String, timeout: Duration = 60.seconds) {
+    withContext(OnDispatcher.EDT) { getToolWindow("Pkg Guard").show() }
+    var tree: JTreeUiComponent? = null
+    waitFor(timeout, 1.seconds, "Pkg Guard tool window sections ${sections.toList()}") {
+        tree = pkgGuardTree()
+        val texts = tree?.collectExpandedPaths().orEmpty().map { it.path.last() }
+        sections.all { s -> texts.any { it.startsWith(s) } }
+    }
+    for (section in sections) tree!!.expandPath(manifest, section, fullMatch = false)
+}
+
 /** The tool window's tree: a plain platform `Tree` (the project view uses a subclass) whose rows include a dependency section. */
 private fun Driver.pkgGuardTree(): JTreeUiComponent? =
     ui.xx("//div[@javaclass='com.intellij.ui.treeStructure.Tree']", JTreeUiComponent::class.java).list()
