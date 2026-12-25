@@ -48,10 +48,13 @@ jobs:
           ffmpeg -version | head -n 1
       - uses: ./.github/actions/setup-node-deps
       - name: Capture
-        run: xvfb-run -a -s "-screen 0 1920x1080x24" pnpm cli media capture "$IDE" $ECOSYSTEMS --out media-out/first
+        run: |
+          # shellcheck disable=SC2086 # ECOSYSTEMS is split into one argument per ecosystem on purpose
+          xvfb-run -a -s "-screen 0 1920x1080x24" pnpm cli media capture "$IDE" $ECOSYSTEMS --out media-out/first
       - name: Capture again and compare the two runs
         if: inputs.check_stable
         run: |
+          # shellcheck disable=SC2086 # ECOSYSTEMS is split into one argument per ecosystem on purpose
           xvfb-run -a -s "-screen 0 1920x1080x24" pnpm cli media capture "$IDE" $ECOSYSTEMS --out media-out/second --no-gifs
           pnpm cli media compare media-out/first media-out/second --strict
       - uses: actions/upload-artifact@v7
