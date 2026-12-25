@@ -79,7 +79,8 @@ fun Driver.waitForPopupItem(text: String, timeout: Duration = 30.seconds): UiTex
     try {
         waitFor(timeout, 500.milliseconds, "\"$text\" on screen") {
             val texts = ui.xx("//div[@class='JBList' or @class='MyList' or @class='HeavyWeightWindow']").list()
-                .flatMap { c: UiComponent -> c.findAllText() }
+                // a window that is hidden or closing cannot be read (it has no screen location); the others still can
+                .flatMap { c: UiComponent -> runCatching { c.findAllText() }.getOrDefault(emptyList()) }
             seen = texts.map { it.text }
             found = texts.firstOrNull { it.text.contains(text) }
             found != null
