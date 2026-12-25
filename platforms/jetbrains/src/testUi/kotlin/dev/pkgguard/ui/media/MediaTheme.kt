@@ -22,7 +22,8 @@ enum class MediaTheme(val id: String, val lafThemeId: String, val colorScheme: S
 
 /**
  * The IDE settings that keep screenshots the same from run to run: theme, editor font, no caret blinking, a scale of 1, and
- * nothing that comes and goes on its own (notification balloons, the memory indicator).
+ * nothing that comes and goes on its own (notification balloons, the memory indicator, the JSON schema widget,
+ * which names the schema only once it has been downloaded).
  */
 object MediaIdeConfig {
     /** The window's size, in pixels, as the VS Code media. */
@@ -63,13 +64,14 @@ object MediaIdeConfig {
               <component name="NotificationConfiguration" showBalloons="false" />
             </application>
         """.trimIndent(),
-        // the memory indicator shows a different number every time
+        // the memory indicator shows a different number every time, and the schema widget changes as schemas load
         "ide.general.xml" to """
             <application>
               <component name="StatusBar">
                 <option name="widgets">
                   <map>
                     <entry key="Memory" value="false" />
+                    <entry key="JSONSchemaSelector" value="false" />
                   </map>
                 </option>
               </component>
@@ -95,6 +97,16 @@ object MediaIdeConfig {
             file.writeText(text)
         }
     }
+
+    /** The `.idea/workspace.xml` of a media project: the header colour, which the IDE otherwise picks anew for every copy. */
+    val WORKSPACE_XML = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <project version="4">
+          <component name="ProjectColorInfo">{
+          &quot;associatedIndex&quot;: 0
+        }</component>
+        </project>
+    """.trimIndent()
 
     /** Applies the media settings for [theme] to a Starter context, before the IDE starts. */
     fun configure(ctx: IDETestContext, theme: MediaTheme) {
