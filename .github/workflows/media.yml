@@ -77,6 +77,9 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@v7
+        # the token is handed over only at the push step, so installed dependencies never see it on disk
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup-node-deps
       - uses: actions/download-artifact@v8
         with:
@@ -96,12 +99,13 @@ jobs:
             echo "The images match the committed ones; nothing to propose."
             exit 0
           fi
-          branch="media/${IDE}-${GITHUB_RUN_ID}"
+          branch="media/${IDE}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
           git add docs/media
           git commit -m "docs(media): regenerate the ${IDE} screenshots and GIFs"
+          gh auth setup-git
           git push origin "$branch"
           gh pr create --base "$BASE" --head "$branch" \
             --title "docs(media): regenerate the ${IDE} screenshots and GIFs" \

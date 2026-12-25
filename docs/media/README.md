@@ -39,7 +39,7 @@ The showcase projects are mock fixtures: `src/test/fixtures/mock/<ecosystem>-sho
 
 ### The Media workflow
 
-**Actions > Media > Run workflow** (`.github/workflows/media.yml`) captures in a pinned Linux container (the Playwright image by digest, with fixed versions of ffmpeg and the DejaVu fonts), compares each PNG with the committed one, and opens a pull request with the PNGs that differ by more than the tolerance (0.2 % of the pixels, each by more than a small colour threshold), together with the GIFs of the same IDE and ecosystem. **check_stable** (on by default) captures twice and fails, before any pull request is opened, when the two runs differ by more than the tolerance.
+**Actions > Media > Run workflow** (`.github/workflows/media.yml`) captures in a pinned Linux container (the Playwright image by digest, with fixed versions of ffmpeg and the DejaVu fonts), compares each PNG with the committed one, and opens a pull request with the PNGs that differ by more than the tolerance (0.01 % of the pixels, each by more than a small colour threshold), together with the GIFs of the same IDE and ecosystem. **check_stable** (on by default) captures twice and fails, before any pull request is opened, when the two runs differ by more than the tolerance.
 
 Captures made on another OS or with other fonts differ from the container's, so commit the workflow's images rather than local ones. To compare locally:
 

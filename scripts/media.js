@@ -20,7 +20,8 @@ const GIF_THEME = 'dark';
 const GIF_WIDTH = 960;
 /** Defaults for `compare`: a pixel differs when a channel moves by more than THRESHOLD, an image when more than TOLERANCE of its pixels do. */
 const THRESHOLD = 32;
-const TOLERANCE = 0.002;
+// about 100 pixels of a 1280x800 shot: above the run-to-run noise (at most 42 seen), below a vanished status bar item (848)
+const TOLERANCE = 0.0001;
 
 /**
  * The capturers, one per IDE. `ecosystems` lists the ecosystems with a showcase project, `build` prepares what the capture runs
@@ -113,23 +114,29 @@ function pngDifference(a, b, threshold = THRESHOLD) {
 /**
  * Compares the PNGs in `fresh` with those of the same name in `base`. A PNG is changed when it is new or more than `tolerance`
  * of its pixels differ. With `apply`, the changed PNGs are copied into `base`, with the GIFs of every <ide>-<eco> that has a
- * changed PNG (GIFs are not compared: they come from the same story). Returns { changed, same, gifs }.
+ * changed PNG (GIFs are not compared: they come from the same story). A committed PNG of a captured <ide>-<eco> that the new
+ * folder lacks is `missing`. Returns { changed, same, missing, gifs }.
  */
 function compare(base, fresh, { tolerance = TOLERANCE, threshold = THRESHOLD, apply = false } = {}) {
   const changed = [];
   const same = [];
-  for (const name of fs.readdirSync(fresh).filter((f) => f.endsWith('.png')).sort()) {
+  const shots = fs.readdirSync(fresh).filter((f) => f.endsWith('.png')).sort();
+  if (!shots.length) throw new Error(`No PNGs in ${fresh}.`);
+  for (const name of shots) {
     const old = path.join(base, name);
     const diff = fs.existsSync(old) ? pngDifference(old, path.join(fresh, name), threshold) : 1;
     (diff > tolerance ? changed : same).push({ name, diff });
   }
-  const prefixes = new Set(changed.map((c) => c.name.split('-').slice(0, 2).join('-')));
-  const gifs = fs.readdirSync(fresh).filter((f) => f.endsWith('.gif') && prefixes.has(f.split('-').slice(0, 2).join('-')));
+  const prefixOf = (f) => f.split('-').slice(0, 2).join('-');
+  const captured = new Set(shots.map(prefixOf));
+  const missing = (fs.existsSync(base) ? fs.readdirSync(base) : []).filter((f) => f.endsWith('.png') && captured.has(prefixOf(f)) && !shots.includes(f)).sort();
+  const prefixes = new Set(changed.map((c) => prefixOf(c.name)));
+  const gifs = fs.readdirSync(fresh).filter((f) => f.endsWith('.gif') && prefixes.has(prefixOf(f)));
   if (apply) {
     fs.mkdirSync(base, { recursive: true });
     for (const name of [...changed.map((c) => c.name), ...gifs]) fs.copyFileSync(path.join(fresh, name), path.join(base, name));
   }
-  return { changed, same, gifs };
+  return { changed, same, missing, gifs };
 }
 
 const USAGE = `Usage: pnpm cli media capture <ide> [eco...] [--out <dir>] [--no-gifs]
@@ -140,7 +147,7 @@ capture  drives the IDE through the media story on each ecosystem's showcase pro
          (or --out). IDEs: ${Object.keys(IDES).join(', ')}.
 compare  lists the PNGs of <new dir> that are new or differ from <committed dir> by more than the tolerance (default ${TOLERANCE}
          of the pixels). --apply copies them, and the GIFs of the same IDE and ecosystem, into <committed dir>. --strict
-         exits with 1 when any PNG changed.`;
+         exits with 1 when any PNG changed or is missing.`;
 
 async function main(args) {
   const [task, ...rest] = args;
@@ -164,13 +171,16 @@ async function main(args) {
     const [base, fresh] = values;
     if (!base || !fresh) throw new Error(USAGE);
     const tolerance = option('--tolerance');
-    const r = compare(path.resolve(base), path.resolve(fresh), { tolerance: tolerance === undefined ? TOLERANCE : Number(tolerance), apply: flags.has('--apply') });
+    const share = tolerance === undefined ? TOLERANCE : Number(tolerance);
+    if (!(share >= 0 && share <= 1)) throw new Error(`--tolerance is a share of the pixels from 0 to 1, not "${tolerance}".`);
+    const r = compare(path.resolve(base), path.resolve(fresh), { tolerance: share, apply: flags.has('--apply') });
     const pct = (d) => `${(d * 100).toFixed(2)}%`;
     for (const s of r.same) console.log(`  same     ${s.name} (${pct(s.diff)} of pixels differ)`);
     for (const c of r.changed) console.log(`  changed  ${c.name} (${c.diff === 1 ? 'new or resized' : `${pct(c.diff)} of pixels differ`})`);
+    for (const name of r.missing) console.log(`  missing  ${name} (committed, but not captured)`);
     if (flags.has('--apply') && r.gifs.length) console.log(`  copied   ${r.gifs.join(', ')}`);
     console.log(`${r.changed.length} of ${r.changed.length + r.same.length} PNGs changed.`);
-    return flags.has('--strict') && r.changed.length ? 1 : 0;
+    return flags.has('--strict') && (r.changed.length || r.missing.length) ? 1 : 0;
   }
   console.log(USAGE);
   return task === '--help' || task === undefined ? 0 : 1;
