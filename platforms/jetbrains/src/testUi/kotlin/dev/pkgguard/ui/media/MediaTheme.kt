@@ -3,6 +3,8 @@ package dev.pkgguard.ui.media
 import com.intellij.ide.starter.ide.IDETestContext
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
+import kotlin.io.path.exists
+import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 /**
@@ -18,7 +20,10 @@ enum class MediaTheme(val id: String, val lafThemeId: String, val colorScheme: S
     }
 }
 
-/** The IDE settings that keep screenshots the same from run to run: theme, editor font, no caret blinking, a scale of 1. */
+/**
+ * The IDE settings that keep screenshots the same from run to run: theme, editor font, no caret blinking, a scale of 1, and
+ * nothing that comes and goes on its own (notification balloons, the memory indicator).
+ */
 object MediaIdeConfig {
     /** The window's size, in pixels, as the VS Code media. */
     const val WIDTH = 1280
@@ -52,6 +57,24 @@ object MediaIdeConfig {
               </component>
             </application>
         """.trimIndent(),
+        // balloons such as "launched with a script launcher" would cover the shot
+        "notifications.xml" to """
+            <application>
+              <component name="NotificationConfiguration" showBalloons="false" />
+            </application>
+        """.trimIndent(),
+        // the memory indicator shows a different number every time
+        "ide.general.xml" to """
+            <application>
+              <component name="StatusBar">
+                <option name="widgets">
+                  <map>
+                    <entry key="Memory" value="false" />
+                  </map>
+                </option>
+              </component>
+            </application>
+        """.trimIndent(),
         "editor.xml" to """
             <application>
               <component name="EditorSettings">
@@ -64,7 +87,13 @@ object MediaIdeConfig {
     /** Writes [files] into `<configDir>/options`. */
     fun write(configDir: Path, theme: MediaTheme) {
         val options = configDir.resolve("options").createDirectories()
-        for ((name, xml) in files(theme)) options.resolve(name).writeText(xml + "\n")
+        for ((name, xml) in files(theme)) {
+            val file = options.resolve(name)
+            // IDE Starter may already have written settings of its own into the file: add ours to them
+            val old = if (file.exists()) file.readText() else ""
+            val text = if ("</application>" in old) old.replace("</application>", xml.substringAfter("<application>").substringBeforeLast("</application>").trim('\n') + "\n</application>") else xml + "\n"
+            file.writeText(text)
+        }
     }
 
     /** Applies the media settings for [theme] to a Starter context, before the IDE starts. */

@@ -41,17 +41,19 @@ class SandboxProject private constructor(val dir: Path) : AutoCloseable {
          * Copies `fixture/project` (for example [Repo.mockFixture]`("npm")`) into a new temporary folder and writes its `.idea`.
          * [settings] are `PkgGuardSettings.State` fields, written to `.idea/pkgGuard.xml`. [moduleType] fits IntelliJ IDEA; use
          * `WEB_MODULE` for WebStorm and the other IDEs without Java. [name] is the project folder's name, which the IDE shows as the
-         * project's.
+         * project's. [parent] is the folder the project goes into, which [close] deletes: pass a fixed one when the project's
+         * path must be the same from run to run (the IDE derives the project's header colour from it).
          */
         fun fromFixture(
             fixture: Path,
             settings: Map<String, String> = HERMETIC_SETTINGS,
             moduleType: String = "JAVA_MODULE",
             name: String = fixture.fileName.toString(),
+            parent: Path = Files.createTempDirectory("pkg-guard-e2e-"),
         ): SandboxProject {
             val source = fixture.resolve("project")
             require(Files.isDirectory(source)) { "no project/ folder in $fixture" }
-            val dir = Files.createTempDirectory("pkg-guard-e2e-").resolve(name)
+            val dir = parent.resolve(name)
             Files.walk(source).use { paths ->
                 paths.forEach { p ->
                     val target = dir.resolve(source.relativize(p).toString())
