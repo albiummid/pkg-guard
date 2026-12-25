@@ -34,7 +34,7 @@ jobs:
       - if: true
         uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: zulu
           java-version: 21
       - name: Capture
         run: |
