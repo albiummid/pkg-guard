@@ -1,0 +1,10 @@
+{
+  "npm": {
+    "fixture": "npm-showcase",
+    "projectName": "acme-storefront",
+    "manifest": "package.json",
+    "vulnerable": "lodash",
+    "compat": "react",
+    "compatSection": "dependencies"
+  }
+}
