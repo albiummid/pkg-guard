@@ -3,7 +3,7 @@
 // end-to-end runs and media capture: point the sidecar at it through the environment variables in `env` (PKG_GUARD_OSV_URL,
 // PKG_GUARD_REGISTRY_<ECOSYSTEM>), which a sidecar spawned by either IDE inherits from the IDE's process.
 //
-//   node scripts/mock-server.js <fixtureDir>... [--port N] [--host H]
+//   node scripts/mock-server.js <fixtureDir>... [--port N] [--host H] [--log-requests]
 //       Serves the recordings and prints one JSON line, {"url":...,"env":{...}}, then runs until it is stopped.
 //   node scripts/mock-server.js record <fixtureDir>
 //       Re-records a fixture from the real OSV.dev and registries by scanning every manifest under <fixtureDir>/project with the
@@ -61,7 +61,7 @@ async function readBody(req) {
  * upstream request that fails is listed in `failures`.
  * Resolves to { url, env, requests, misses, failures, close }.
  */
-async function startMockServer({ fixtureDirs, fixtureDir, port = 0, host = '127.0.0.1', record = false, upstream = UPSTREAM } = {}) {
+async function startMockServer({ fixtureDirs, fixtureDir, port = 0, host = '127.0.0.1', record = false, upstream = UPSTREAM, logRequests = false } = {}) {
   const dirs = (fixtureDirs ?? [fixtureDir]).filter(Boolean).map((d) => recordedDir(path.resolve(d)));
   if (!dirs.length) throw new Error('startMockServer needs a fixture directory');
   const requests = [];
@@ -163,6 +163,7 @@ async function startMockServer({ fixtureDirs, fixtureDir, port = 0, host = '127.
     const url = new URL(req.url ?? '/', 'http://mock');
     requests.push(`${req.method} ${url.pathname}`);
     active++;
+    if (logRequests) process.stderr.write(`[mock-server] request: ${req.method} ${url.pathname}\n`);
     res.once('close', () => active--);
     try {
       let m;
@@ -273,10 +274,12 @@ if (require.main === module) {
       await recordFixture(args[1]);
       return;
     }
+    const flag = args.indexOf('--log-requests');
+    if (flag >= 0) args.splice(flag, 1);
     const port = Number(opt('--port') ?? 0);
     const host = opt('--host') ?? '127.0.0.1';
     if (!args.length || args.some((a) => a.startsWith('--'))) throw new Error(usage);
-    const mock = await startMockServer({ fixtureDirs: args, port, host });
+    const mock = await startMockServer({ fixtureDirs: args, port, host, logRequests: flag >= 0 });
     process.stdout.write(`${JSON.stringify({ url: mock.url, env: mock.env })}\n`);
     const stop = () => void mock.close().then(() => process.exit(0));
     process.on('SIGINT', stop);

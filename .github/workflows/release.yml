@@ -99,6 +99,9 @@ jobs:
       # No xvfb-run here: IDE Starter starts the IDE under its own when DISPLAY is unset. It drops XAUTHORITY from the
       # IDE's environment, so the IDE could not connect to a display started around Gradle.
       - name: JetBrains UI tests
+        # the downloaded IDE needs no GitHub access
+        env:
+          GH_TOKEN: ''
         if: steps.reuse.outputs.reused != 'true' && hashFiles('platforms/jetbrains/src/testUi/**') != ''
         timeout-minutes: 30
         run: bash ./gradlew testUi --no-daemon

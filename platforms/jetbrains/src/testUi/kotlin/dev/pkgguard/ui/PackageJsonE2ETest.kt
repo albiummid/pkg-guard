@@ -90,6 +90,9 @@ class PackageJsonE2ETest {
             }
             // every request the run made was answered from the recordings
             assertEquals(emptyList<String>(), mock.misses)
+            // a scan that ignored the endpoint overrides would leave the mock unused and still find the same things live
+            assertTrue("POST /osv/v1/querybatch" in mock.requests, "the scan never asked the mock OSV: ${mock.requests}")
+            assertTrue(mock.requests.any { it.startsWith("GET /registry/npm/") }, "the scan never asked the mock registry: ${mock.requests}")
         }
     }
 }
