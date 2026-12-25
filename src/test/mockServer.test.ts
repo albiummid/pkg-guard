@@ -190,6 +190,18 @@ test('mock: a failed re-recording leaves the old recordings as they were', async
   }
 });
 
+test('mock: re-recording a project with no manifest keeps the old recordings', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pkg-guard-record-'));
+  try {
+    fs.cpSync(path.join(fixture, 'recorded'), path.join(dir, 'recorded'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'project'));
+    await assert.rejects(recordFixture(dir, { engine: { handle, adapterForManifest } }), /no manifest found/);
+    assert.ok(fs.existsSync(path.join(dir, 'recorded/osv/queries.json')));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('mock: the server starts from a node script given a fixture directory and prints its URL and environment', async () => {
   const child = spawn(process.execPath, [path.join(repo, 'scripts/mock-server.js'), fixture], { stdio: ['ignore', 'pipe', 'inherit'] });
   try {

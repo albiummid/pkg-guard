@@ -30,6 +30,8 @@ export interface MockServer {
   misses: string[];
   /** upstream requests that failed while recording */
   failures: string[];
+  /** requests still being answered */
+  pending(): number;
   close(): Promise<void>;
 }
 

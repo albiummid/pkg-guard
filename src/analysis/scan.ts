@@ -1,3 +1,4 @@
+import { OSV_DEFAULT, osvBase } from '../sources/endpoints';
 import { attribute } from './attribute';
 import { duplicateGroups } from './duplicates';
 import { resolveAdapter } from '../ecosystems/registry';
@@ -83,7 +84,8 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
       }
     } catch (e) {
       const audit = adapter.auditFallback;
-      if (s.auditFallback && audit?.kinds.includes(g.kind) && lockDir) {
+      // an audit tool ignores the endpoint overrides, so it never runs while OSV is pointed elsewhere (tests, media capture)
+      if (s.auditFallback && osvBase() === OSV_DEFAULT && audit?.kinds.includes(g.kind) && lockDir) {
         try {
           // the audit only returns a complete report; anything else throws, so a failed audit is never taken for "no vulnerabilities"
           result.hits = await audit.run(g.kind, lockDir);

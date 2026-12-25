@@ -67,6 +67,7 @@ async function startMockServer({ fixtureDirs, fixtureDir, port = 0, host = '127.
   const requests = [];
   const misses = [];
   const failures = [];
+  let active = 0;
   /** recorded OSV query results per ecosystem, merged over the fixture directories (the first one wins) */
   const queries = {};
   for (const d of [...dirs].reverse()) {
@@ -84,7 +85,7 @@ async function startMockServer({ fixtureDirs, fixtureDir, port = 0, host = '127.
 
   async function upstreamJson(url, init) {
     try {
-      const r = await fetch(url, { ...init, signal: AbortSignal.timeout(60000) });
+      const r = await fetch(url, { ...init, signal: AbortSignal.timeout(15000) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       return await r.json();
     } catch (e) {
@@ -161,6 +162,8 @@ async function startMockServer({ fixtureDirs, fixtureDir, port = 0, host = '127.
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://mock');
     requests.push(`${req.method} ${url.pathname}`);
+    active++;
+    res.once('close', () => active--);
     try {
       let m;
       if (req.method === 'POST' && url.pathname === '/osv/v1/querybatch') {
@@ -193,6 +196,7 @@ async function startMockServer({ fixtureDirs, fixtureDir, port = 0, host = '127.
     requests,
     misses,
     failures,
+    pending: () => active,
     close: () => new Promise((resolve) => {
       server.closeAllConnections?.();
       server.close(() => resolve());
@@ -216,6 +220,7 @@ async function recordFixture(fixtureDir, { engine = compiledEngine(), upstream =
   const root = path.resolve(fixtureDir);
   const project = path.join(root, 'project');
   const manifests = fs.readdirSync(project, { recursive: true }).map(String).filter((f) => !f.includes('node_modules') && adapterForManifest(f));
+  if (!manifests.length) throw new Error(`recording failed, no manifest found under ${project}`);
   const staging = fs.mkdtempSync(path.join(root, '.recording-'));
   let mock;
   let saved;
@@ -229,6 +234,7 @@ async function recordFixture(fixtureDir, { engine = compiledEngine(), upstream =
       await handle(JSON.stringify({ id: 0, method: 'clearCache' }));
       const r = JSON.parse(await handle(JSON.stringify({ id: 1, method: 'scan', params: { text: fs.readFileSync(pkgFile, 'utf8'), pkgFile, settings } })));
       if (r.error) throw new Error(`${rel}: ${r.error}`);
+      if (mock.pending()) throw new Error('recording failed, the scan gave up on a request that was still running');
       if (mock.failures.length) throw new Error(`recording failed, the old recordings are unchanged:\n${mock.failures.join('\n')}`);
       process.stdout.write(`recorded ${rel}: ${r.result.findings.length} findings, notes: ${JSON.stringify(r.result.notes)}\n`);
     }
