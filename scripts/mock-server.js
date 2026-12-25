@@ -1,0 +1,288 @@
+#!/usr/bin/env node
+// Dev-only mock of OSV.dev and the package registries, serving recorded fixture files. Used by the sidecar tests, the IDE
+// end-to-end runs and media capture: point the sidecar at it through the environment variables in `env` (PKG_GUARD_OSV_URL,
+// PKG_GUARD_REGISTRY_<ECOSYSTEM>), which a sidecar spawned by either IDE inherits from the IDE's process.
+//
+//   node scripts/mock-server.js <fixtureDir>... [--port N] [--host H]
+//       Serves the recordings and prints one JSON line, {"url":...,"env":{...}}, then runs until it is stopped.
+//   node scripts/mock-server.js record <fixtureDir>
+//       Re-records a fixture from the real OSV.dev and registries by scanning every manifest under <fixtureDir>/project with the
+//       compiled engine (run `pnpm cli core compile` first). See src/test/fixtures/mock/README.md.
+//
+// A fixture directory holds the project and its recordings:
+//   project/...                          the manifests and lockfiles that are scanned
+//   recorded/osv/queries.json            {"<ecosystem>": {"<name>@<version>": ["<advisory id>", ...]}}; "<name>@" is the query with no version
+//   recorded/osv/vulns/<id>.json         an advisory, as GET /v1/vulns/<id> returns it
+//   recorded/registry/npm/<name>.json    an abbreviated npm packument (only the fields the engine reads); scoped names nest: @scope/name.json
+// Anything not recorded is answered with a 404 and listed in `misses`, so a test can fail on it. That includes an OSV query:
+// it is never answered as "no advisories", which would read as a safe package.
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+
+const UPSTREAM = { osv: 'https://api.osv.dev/v1', npm: 'https://registry.npmjs.org' };
+/** Fields of an npm version manifest the engine reads; the rest (tarballs, integrity, scripts) is dropped when recording. */
+const NPM_VERSION_FIELDS = ['name', 'version', 'deprecated', 'dependencies', 'optionalDependencies', 'peerDependencies', 'peerDependenciesMeta', 'engines'];
+
+const readJson = (file) => {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return undefined;
+  }
+};
+const writeJson = (file, value) => {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
+};
+/** The recordings folder of a fixture directory (its `recorded/` folder, or the directory itself). */
+const recordedDir = (dir) => (fs.existsSync(path.join(dir, 'recorded')) ? path.join(dir, 'recorded') : dir);
+/** A package name as a relative path under a recordings folder, or undefined when it could escape it. */
+const safeName = (name) => (/^(@[\w.-]+\/)?[\w.-]+$/.test(name) && !name.split('/').some((p) => p === '..' || p === '.') ? name : undefined);
+const queryKey = (q) => `${q?.package?.name}@${q?.version ?? ''}`;
+
+function trimPackument(j) {
+  const versions = {};
+  for (const [v, m] of Object.entries(j.versions ?? {})) {
+    versions[v] = Object.fromEntries(NPM_VERSION_FIELDS.filter((k) => m?.[k] !== undefined).map((k) => [k, m[k]]));
+  }
+  return { name: j.name, 'dist-tags': j['dist-tags'], modified: j.modified, versions };
+}
+
+async function readBody(req) {
+  const chunks = [];
+  for await (const c of req) chunks.push(c);
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+/**
+ * Starts the mock server. `fixtureDirs` are searched in order for each recording. With `record`, requests are forwarded to the
+ * real endpoints (`upstream`) instead and their replies saved into the first fixture directory's recordings folder; every
+ * upstream request that fails is listed in `failures`.
+ * Resolves to { url, env, requests, misses, failures, close }.
+ */
+async function startMockServer({ fixtureDirs, fixtureDir, port = 0, host = '127.0.0.1', record = false, upstream = UPSTREAM } = {}) {
+  const dirs = (fixtureDirs ?? [fixtureDir]).filter(Boolean).map((d) => recordedDir(path.resolve(d)));
+  if (!dirs.length) throw new Error('startMockServer needs a fixture directory');
+  const requests = [];
+  const misses = [];
+  const failures = [];
+  let active = 0;
+  /** recorded OSV query results per ecosystem, merged over the fixture directories (the first one wins) */
+  const queries = {};
+  for (const d of [...dirs].reverse()) {
+    for (const [eco, byKey] of Object.entries(readJson(path.join(d, 'osv', 'queries.json')) ?? {})) queries[eco] = { ...queries[eco], ...byKey };
+  }
+  const find = (...rel) => dirs.map((d) => path.join(d, ...rel)).find((f) => fs.existsSync(f));
+  const miss = (what) => {
+    misses.push(what);
+    process.stderr.write(`[mock-server] not recorded: ${what}\n`);
+  };
+  const send = (res, status, body) => {
+    res.writeHead(status, { 'content-type': 'application/json' });
+    res.end(typeof body === 'string' ? body : JSON.stringify(body));
+  };
+
+  async function upstreamJson(url, init) {
+    try {
+      const r = await fetch(url, { ...init, signal: AbortSignal.timeout(15000) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return await r.json();
+    } catch (e) {
+      failures.push(`${url}: ${e.message}`);
+      throw e;
+    }
+  }
+
+  async function querybatch(body) {
+    const batch = JSON.parse(body).queries ?? [];
+    if (!record) {
+      let unrecorded = false;
+      const results = batch.map((q) => {
+        const eco = q?.package?.ecosystem;
+        const ids = queries[eco]?.[queryKey(q)];
+        if (!ids) {
+          miss(`osv query ${eco}:${queryKey(q)}`);
+          unrecorded = true;
+        }
+        return ids?.length ? { vulns: ids.map((id) => ({ id })) } : {};
+      });
+      return unrecorded ? undefined : { results };
+    }
+    // one upstream batch, then every further result page per query, so a recording never holds a page token
+    const up = await upstreamJson(`${upstream.osv}/querybatch`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ queries: batch }) });
+    const results = [];
+    for (const [k, q] of batch.entries()) {
+      const ids = (up.results?.[k]?.vulns ?? []).map((v) => v.id);
+      let token = up.results?.[k]?.next_page_token;
+      while (token) {
+        const next = await upstreamJson(`${upstream.osv}/querybatch`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ queries: [{ ...q, page_token: token }] }) });
+        ids.push(...(next.results?.[0]?.vulns ?? []).map((v) => v.id));
+        token = next.results?.[0]?.next_page_token;
+      }
+      const eco = q?.package?.ecosystem;
+      queries[eco] = { ...queries[eco], [queryKey(q)]: ids };
+      results.push(ids.length ? { vulns: ids.map((id) => ({ id })) } : {});
+    }
+    writeJson(path.join(dirs[0], 'osv', 'queries.json'), Object.fromEntries(Object.entries(queries).map(([e, byKey]) => [e, Object.fromEntries(Object.entries(byKey).sort(([a], [b]) => a.localeCompare(b)))])));
+    return { results };
+  }
+
+  async function vuln(id) {
+    if (!/^[\w.:-]+$/.test(id)) return undefined;
+    if (record) {
+      const up = await upstreamJson(`${upstream.osv}/vulns/${encodeURIComponent(id)}`);
+      writeJson(path.join(dirs[0], 'osv', 'vulns', `${id}.json`), up);
+      return up;
+    }
+    const file = find('osv', 'vulns', `${id}.json`);
+    if (!file) miss(`osv advisory ${id}`);
+    return file ? readJson(file) : undefined;
+  }
+
+  /** npm: GET /<name> (the packument) and GET /<name>/latest, with a scoped name's slash sent as %2f. */
+  async function npmRegistry(rest) {
+    const m = /^(.+?)(\/latest)?$/.exec(decodeURIComponent(rest));
+    const name = m && safeName(m[1]);
+    if (!name) return undefined;
+    const latest = !!m[2];
+    const rel = latest ? ['registry', 'npm', name, 'latest.json'] : ['registry', 'npm', `${name}.json`];
+    if (record) {
+      const url = `${upstream.npm}/${name.replace('/', '%2f')}${latest ? '/latest' : ''}`;
+      const up = await upstreamJson(url, latest ? {} : { headers: { accept: 'application/vnd.npm.install-v1+json' } });
+      const body = latest ? up : trimPackument(up);
+      writeJson(path.join(dirs[0], ...rel), body);
+      return body;
+    }
+    const file = find(...rel);
+    if (!file) miss(`npm ${latest ? 'latest manifest' : 'packument'} ${name}`);
+    return file ? readJson(file) : undefined;
+  }
+
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url ?? '/', 'http://mock');
+    requests.push(`${req.method} ${url.pathname}`);
+    active++;
+    res.once('close', () => active--);
+    try {
+      let m;
+      if (req.method === 'POST' && url.pathname === '/osv/v1/querybatch') {
+        const d = await querybatch(await readBody(req));
+        return d ? send(res, 200, d) : send(res, 404, { error: 'query not recorded' });
+      }
+      if (req.method === 'GET' && (m = /^\/osv\/v1\/vulns\/([^/]+)$/.exec(url.pathname))) {
+        const d = await vuln(decodeURIComponent(m[1]));
+        return d ? send(res, 200, d) : send(res, 404, { code: 5, message: 'Bug not found.' });
+      }
+      if (req.method === 'GET' && (m = /^\/registry\/npm\/(.+)$/.exec(url.pathname))) {
+        const d = await npmRegistry(m[1]);
+        return d ? send(res, 200, d) : send(res, 404, { error: 'Not found' });
+      }
+      miss(`${req.method} ${url.pathname}`);
+      send(res, 404, { error: 'not a mock endpoint' });
+    } catch (e) {
+      send(res, 502, { error: String(e) });
+    }
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, host, resolve);
+  });
+  const address = server.address();
+  const base = `http://${host.includes(':') ? `[${host}]` : host}:${address.port}`;
+  return {
+    url: base,
+    env: { PKG_GUARD_OSV_URL: `${base}/osv/v1`, PKG_GUARD_REGISTRY_NPM: `${base}/registry/npm` },
+    requests,
+    misses,
+    failures,
+    pending: () => active,
+    close: () => new Promise((resolve) => {
+      server.closeAllConnections?.();
+      server.close(() => resolve());
+    }),
+  };
+}
+
+/** Settings a recording scans with: every check on, so every lookup a test can make gets recorded. */
+const RECORD_SETTINGS = {
+  enableVulnerabilities: true, checkTransitive: true, enableOutdated: true, showMajorUpdates: true, checkSync: false,
+  minSeverity: 'low', auditFallback: false, registry: UPSTREAM.npm, ignoredAdvisories: [], ignoredPackages: [], trusted: false,
+};
+
+/**
+ * Re-records `fixtureDir`: scans every manifest under its project folder through the mock in record mode, into a temporary
+ * folder that replaces `recorded/` only when every upstream request succeeded. A failed run leaves the old recordings as they
+ * were. `engine` and `upstream` default to the compiled engine and the real endpoints.
+ */
+async function recordFixture(fixtureDir, { engine = compiledEngine(), upstream = UPSTREAM } = {}) {
+  const { handle, adapterForManifest } = engine;
+  const root = path.resolve(fixtureDir);
+  const project = path.join(root, 'project');
+  const manifests = fs.readdirSync(project, { recursive: true }).map(String).filter((f) => !f.includes('node_modules') && adapterForManifest(f));
+  if (!manifests.length) throw new Error(`recording failed, no manifest found under ${project}`);
+  const staging = fs.mkdtempSync(path.join(root, '.recording-'));
+  let mock;
+  let saved;
+  try {
+    mock = await startMockServer({ fixtureDir: staging, record: true, upstream });
+    saved = Object.fromEntries(Object.keys(mock.env).map((k) => [k, process.env[k]]));
+    Object.assign(process.env, mock.env);
+    const settings = { ...RECORD_SETTINGS, registry: upstream.npm };
+    for (const rel of manifests) {
+      const pkgFile = path.join(project, rel);
+      await handle(JSON.stringify({ id: 0, method: 'clearCache' }));
+      const r = JSON.parse(await handle(JSON.stringify({ id: 1, method: 'scan', params: { text: fs.readFileSync(pkgFile, 'utf8'), pkgFile, settings } })));
+      if (r.error) throw new Error(`${rel}: ${r.error}`);
+      if (mock.pending()) throw new Error('recording failed, the scan gave up on a request that was still running');
+      if (mock.failures.length) throw new Error(`recording failed, the old recordings are unchanged:\n${mock.failures.join('\n')}`);
+      process.stdout.write(`recorded ${rel}: ${r.result.findings.length} findings, notes: ${JSON.stringify(r.result.notes)}\n`);
+    }
+    const recorded = path.join(root, 'recorded');
+    fs.rmSync(recorded, { recursive: true, force: true });
+    fs.renameSync(staging, recorded);
+  } finally {
+    for (const [k, v] of Object.entries(saved ?? {})) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    await mock?.close();
+    fs.rmSync(staging, { recursive: true, force: true });
+  }
+}
+
+/** The engine as built into dist/, which a recording scans with. */
+function compiledEngine() {
+  const dist = path.resolve(__dirname, '..', 'dist');
+  if (!fs.existsSync(path.join(dist, 'server.js'))) throw new Error('dist/server.js is missing: run `pnpm cli core compile` first');
+  return { handle: require(path.join(dist, 'server.js')).handle, adapterForManifest: require(path.join(dist, 'ecosystems', 'registry')).adapterForManifest };
+}
+
+module.exports = { startMockServer, recordFixture };
+
+if (require.main === module) {
+  const args = process.argv.slice(2);
+  const opt = (name) => {
+    const i = args.indexOf(name);
+    return i < 0 ? undefined : args.splice(i, 2)[1];
+  };
+  const usage = 'Usage: node scripts/mock-server.js <fixtureDir>... [--port N] [--host H]\n       node scripts/mock-server.js record <fixtureDir>';
+  (async () => {
+    if (args[0] === 'record') {
+      if (!args[1]) throw new Error(usage);
+      await recordFixture(args[1]);
+      return;
+    }
+    const port = Number(opt('--port') ?? 0);
+    const host = opt('--host') ?? '127.0.0.1';
+    if (!args.length || args.some((a) => a.startsWith('--'))) throw new Error(usage);
+    const mock = await startMockServer({ fixtureDirs: args, port, host });
+    process.stdout.write(`${JSON.stringify({ url: mock.url, env: mock.env })}\n`);
+    const stop = () => void mock.close().then(() => process.exit(0));
+    process.on('SIGINT', stop);
+    process.on('SIGTERM', stop);
+  })().catch((e) => {
+    process.stderr.write(`${e instanceof Error ? e.message : e}\n`);
+    process.exit(1);
+  });
+}
