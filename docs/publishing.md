@@ -90,6 +90,9 @@ Setup: the publish job requests `contents: write` for its own `GITHUB_TOKEN` in 
 
 A tester on a release candidate (`-rc.N`) is not offered newer next builds: a next build is numbered from the last final release (`0.1.4-next.N` for `v0.1.3`), which sorts below `0.2.0-rc.1`.
 
+### Screenshots and GIFs
+The listings show images from `docs/media/`, and the VS Code listing reads them from `master`. Before a release that changes the UI, run Actions > Media > **Run workflow** (`.github/workflows/media.yml`) on `master`: it captures the VS Code media again in a pinned Linux container with `pnpm cli media capture`, and opens a pull request when an image changed beyond the tolerance. Merge it before tagging. Never delete or rename an image a published listing links to. See [docs/media/README.md](media/README.md).
+
 ## Re-publishing one registry
 If one registry failed, open Actions > Release > **Run workflow**, enter the existing tag (for example `v0.1.3`) and choose the target `marketplace`, `openvsx`, `jetbrains` or `all`. This publishes the files already attached to that tag's GitHub release (after checking them against its `SHA256SUMS.txt`) without building them again or creating another release; a tag without release files is built from scratch. Every registry rejects a version it already has, so this only helps for a registry the version never reached.
 
