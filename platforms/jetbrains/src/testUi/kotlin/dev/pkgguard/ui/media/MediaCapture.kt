@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import java.awt.Point
 import java.nio.file.Path
+import kotlin.io.path.writeText
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -48,10 +49,11 @@ class MediaCapture {
         for (theme in o.themes) {
             println("\n== jetbrains ${o.eco}, ${theme.id} theme (IDE ${PkgGuardIde.ideVersion}) ==")
             MockServer.start(fixture).use { mock ->
-                // a fresh copy per theme, as the story applies a Fix to it, at the same path on every run
+                // a fresh copy per theme, as the story applies a Fix to it; at the same path on every run, which the IDE shows
                 val parent = Path.of(System.getProperty("java.io.tmpdir"), "pkg-guard-media")
                 parent.toFile().deleteRecursively()
                 SandboxProject.fromFixture(fixture, name = o.projectName, parent = parent).use { project ->
+                    project.dir.resolve(".idea/workspace.xml").writeText(MediaIdeConfig.WORKSPACE_XML)
                     val framesDir = if (theme == o.gifTheme) o.framesDir else null
                     PkgGuardIde.run("media-${o.eco}-${theme.id}", project, mock, configure = { MediaIdeConfig.configure(this, theme) }) { driver ->
                         val cam = Camera(driver, o.outDir, framesDir, o.prefix, theme)
@@ -80,6 +82,8 @@ class MediaCapture {
 
         driver.ideFrame { resize(MediaIdeConfig.WIDTH, MediaIdeConfig.HEIGHT) }
         driver.withContext(OnDispatcher.EDT) { driver.getToolWindow("Project").hide() }
+        // the editor must have its final size when the file opens, or the error stripe marks land a pixel off
+        settle(2000)
         driver.openProjectFile(o.manifest)
         driver.waitForHighlights(manifest, what = "the ${o.vulnerable} vulnerability") { hs -> hs.any { it.line == line && it.severity == "ERROR" } }
         calm(driver)
