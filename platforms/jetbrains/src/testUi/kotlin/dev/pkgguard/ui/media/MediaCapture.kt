@@ -82,10 +82,13 @@ class MediaCapture {
 
         driver.ideFrame { resize(MediaIdeConfig.WIDTH, MediaIdeConfig.HEIGHT) }
         driver.withContext(OnDispatcher.EDT) { driver.getToolWindow("Project").hide() }
-        // the editor must have its final size when the file opens, or the error stripe marks land a pixel off
-        settle(2000)
         driver.openProjectFile(o.manifest)
         driver.waitForHighlights(manifest, what = "the ${o.vulnerable} vulnerability") { hs -> hs.any { it.line == line && it.severity == "ERROR" } }
+        // The error stripe can keep marks it placed while the window was still settling, a pixel off from run to run;
+        // a change of size makes it place them again.
+        driver.ideFrame { resize(MediaIdeConfig.WIDTH, MediaIdeConfig.HEIGHT - 40) }
+        settle(1000)
+        driver.ideFrame { resize(MediaIdeConfig.WIDTH, MediaIdeConfig.HEIGHT) }
         calm(driver)
         settle(1500)
         cam.shot("editor", "tour", 2500)
