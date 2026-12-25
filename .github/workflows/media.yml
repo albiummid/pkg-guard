@@ -55,6 +55,8 @@ jobs:
           # the container has no cached JDK, so it is downloaded on every run
           distribution: zulu
           java-version: 21
+      - if: inputs.ide == 'jetbrains'
+        uses: gradle/actions/setup-gradle@v6
       - name: Capture
         run: |
           # shellcheck disable=SC2086 # ECOSYSTEMS is split into one argument per ecosystem on purpose
