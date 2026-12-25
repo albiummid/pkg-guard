@@ -1,0 +1,148 @@
+{
+  "id": "GHSA-w5hq-g745-h8pq",
+  "summary": "uuid: Missing buffer bounds check in v3/v5/v6 when buf is provided",
+  "aliases": [
+    "CVE-2026-41907",
+    "CVE-2026-41988"
+  ],
+  "modified": "2026-09-10T03:51:03.663336650Z",
+  "published": "2026-04-22T20:53:24Z",
+  "database_specific": {
+    "github_reviewed": true,
+    "github_reviewed_at": "2026-04-22T20:53:24Z",
+    "nvd_published_at": "2026-04-24T19:17:14Z",
+    "cwe_ids": [
+      "CWE-1285",
+      "CWE-787"
+    ],
+    "severity": "MODERATE"
+  },
+  "references": [
+    {
+      "type": "WEB",
+      "url": "https://github.com/uuidjs/uuid/security/advisories/GHSA-w5hq-g745-h8pq"
+    },
+    {
+      "type": "ADVISORY",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-41907"
+    },
+    {
+      "type": "WEB",
+      "url": "https://github.com/uuidjs/uuid/commit/32389c887c9e75f90442ee4cc95bbab0c4e8346e"
+    },
+    {
+      "type": "WEB",
+      "url": "https://github.com/uuidjs/uuid/commit/3d2c5b0342f0fcb52a5ac681c3d47c13e7444b34"
+    },
+    {
+      "type": "WEB",
+      "url": "https://github.com/uuidjs/uuid/commit/3d61d6ac1f782cf6b1dd8661c60f11722cd49a0d"
+    },
+    {
+      "type": "WEB",
+      "url": "https://github.com/uuidjs/uuid/commit/9d27ddf7046ce496ef39569ff84d948eeff9cb2a"
+    },
+    {
+      "type": "PACKAGE",
+      "url": "https://github.com/uuidjs/uuid"
+    },
+    {
+      "type": "WEB",
+      "url": "https://github.com/uuidjs/uuid/releases/tag/v11.1.1"
+    },
+    {
+      "type": "WEB",
+      "url": "https://github.com/uuidjs/uuid/releases/tag/v12.0.1"
+    },
+    {
+      "type": "WEB",
+      "url": "https://github.com/uuidjs/uuid/releases/tag/v13.0.1"
+    },
+    {
+      "type": "WEB",
+      "url": "https://github.com/uuidjs/uuid/releases/tag/v14.0.0"
+    }
+  ],
+  "affected": [
+    {
+      "package": {
+        "name": "uuid",
+        "ecosystem": "npm",
+        "purl": "pkg:npm/uuid"
+      },
+      "ranges": [
+        {
+          "type": "SEMVER",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "11.1.1"
+            }
+          ]
+        }
+      ],
+      "database_specific": {
+        "source": "https://github.com/github/advisory-database/blob/main/advisories/github-reviewed/2026/04/GHSA-w5hq-g745-h8pq/GHSA-w5hq-g745-h8pq.json"
+      }
+    },
+    {
+      "package": {
+        "name": "uuid",
+        "ecosystem": "npm",
+        "purl": "pkg:npm/uuid"
+      },
+      "ranges": [
+        {
+          "type": "SEMVER",
+          "events": [
+            {
+              "introduced": "12.0.0"
+            },
+            {
+              "fixed": "12.0.1"
+            }
+          ]
+        }
+      ],
+      "database_specific": {
+        "source": "https://github.com/github/advisory-database/blob/main/advisories/github-reviewed/2026/04/GHSA-w5hq-g745-h8pq/GHSA-w5hq-g745-h8pq.json"
+      }
+    },
+    {
+      "package": {
+        "name": "uuid",
+        "ecosystem": "npm",
+        "purl": "pkg:npm/uuid"
+      },
+      "ranges": [
+        {
+          "type": "SEMVER",
+          "events": [
+            {
+              "introduced": "13.0.0"
+            },
+            {
+              "fixed": "13.0.1"
+            }
+          ]
+        }
+      ],
+      "database_specific": {
+        "source": "https://github.com/github/advisory-database/blob/main/advisories/github-reviewed/2026/04/GHSA-w5hq-g745-h8pq/GHSA-w5hq-g745-h8pq.json"
+      }
+    }
+  ],
+  "schema_version": "1.9.0",
+  "severity": [
+    {
+      "type": "CVSS_V3",
+      "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:N"
+    },
+    {
+      "type": "CVSS_V4",
+      "score": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N"
+    }
+  ]
+}

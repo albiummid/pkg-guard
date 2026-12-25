@@ -8,7 +8,7 @@ import { AddressInfo } from 'node:net';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { MockServer, recordFixture, startMockServer } from '../../scripts/mock-server';
+import { MockServer, recordFixture, startMockServer, trimAdvisory } from '../../scripts/mock-server';
 import { adapterForManifest } from '../ecosystems/registry';
 import { handle } from '../server';
 import { Finding, ScanResponse, Settings } from '../types';
@@ -224,4 +224,11 @@ test('mock: the server starts from a node script given a fixture directory and p
   } finally {
     child.kill();
   }
+});
+
+test('mock: a recorded advisory keeps no `details` prose, only its first line when it has no summary', () => {
+  const details = 'First line.\nhttp://user:example@host is quoted here.';
+  assert.deepEqual(trimAdvisory({ id: 'A', summary: 'S', details }), { id: 'A', summary: 'S' });
+  assert.deepEqual(trimAdvisory({ id: 'B', details }), { id: 'B', details: 'First line.' });
+  assert.deepEqual(trimAdvisory({ id: 'C' }), { id: 'C' });
 });

@@ -8,11 +8,15 @@ Each folder here is one fixture:
 npm/
   project/                      the project that is scanned (manifest and lockfile)
   recorded/osv/queries.json     advisory ids per OSV query: {"npm": {"<name>@<version>": [ids]}}; "<name>@" is a query with no version
-  recorded/osv/vulns/<id>.json  each advisory, as https://api.osv.dev/v1/vulns/<id> returns it
+  recorded/osv/vulns/<id>.json  each advisory, as https://api.osv.dev/v1/vulns/<id> returns it, without its `details` prose
   recorded/registry/npm/        npm packuments (abbreviated, trimmed to the fields the engine reads); a scoped name nests as @scope/name.json
 ```
 
 The `npm` fixture has a direct Vulnerability (`lodash` 4.17.20), a Transitive vulnerability through the lockfile (`minimist` 0.0.8 under `mkdirp`), an available Update (`ms` 2.0.0) and a deprecation (`querystring`). `src/test/mockServer.test.ts` asserts the Findings a user sees for it.
+
+The `npm-showcase` fixture is the project the screenshots and GIFs are captured from ([docs/media/README.md](../../../../docs/media/README.md)); `src/test/showcase.test.ts` checks that its recordings answer a whole scan and still show what the media story uses.
+
+Recording drops each advisory's `details` prose: it can quote example credentials, which secret scanners flag, and the engine reads no more than its first line, only for an advisory without a `summary` (that line is kept then).
 
 ## Re-recording
 

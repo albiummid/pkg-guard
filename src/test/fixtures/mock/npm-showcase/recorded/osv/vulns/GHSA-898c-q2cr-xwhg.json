@@ -1,0 +1,92 @@
+{
+  "id": "GHSA-898c-q2cr-xwhg",
+  "summary": "axios has DoS & Header Injection via Prototype Pollution Read-Side Gadgets in axios merge functions",
+  "aliases": [
+    "CVE-2026-44490"
+  ],
+  "modified": "2026-09-10T03:51:04.811379218Z",
+  "published": "2026-05-29T15:54:57Z",
+  "database_specific": {
+    "github_reviewed": true,
+    "github_reviewed_at": "2026-05-29T15:54:57Z",
+    "nvd_published_at": "2026-06-11T17:16:33Z",
+    "cwe_ids": [
+      "CWE-1321"
+    ],
+    "severity": "MODERATE"
+  },
+  "references": [
+    {
+      "type": "WEB",
+      "url": "https://github.com/axios/axios/security/advisories/GHSA-898c-q2cr-xwhg"
+    },
+    {
+      "type": "ADVISORY",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2018-16487"
+    },
+    {
+      "type": "ADVISORY",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-44490"
+    },
+    {
+      "type": "PACKAGE",
+      "url": "https://github.com/axios/axios"
+    }
+  ],
+  "affected": [
+    {
+      "package": {
+        "name": "axios",
+        "ecosystem": "npm",
+        "purl": "pkg:npm/axios"
+      },
+      "ranges": [
+        {
+          "type": "SEMVER",
+          "events": [
+            {
+              "introduced": "1.0.0"
+            },
+            {
+              "fixed": "1.16.0"
+            }
+          ]
+        }
+      ],
+      "database_specific": {
+        "source": "https://github.com/github/advisory-database/blob/main/advisories/github-reviewed/2026/05/GHSA-898c-q2cr-xwhg/GHSA-898c-q2cr-xwhg.json"
+      }
+    },
+    {
+      "package": {
+        "name": "axios",
+        "ecosystem": "npm",
+        "purl": "pkg:npm/axios"
+      },
+      "ranges": [
+        {
+          "type": "SEMVER",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "0.32.0"
+            }
+          ]
+        }
+      ],
+      "database_specific": {
+        "last_known_affected_version_range": "<= 0.31.1",
+        "source": "https://github.com/github/advisory-database/blob/main/advisories/github-reviewed/2026/05/GHSA-898c-q2cr-xwhg/GHSA-898c-q2cr-xwhg.json"
+      }
+    }
+  ],
+  "schema_version": "1.9.0",
+  "severity": [
+    {
+      "type": "CVSS_V3",
+      "score": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:L/A:L"
+    }
+  ]
+}

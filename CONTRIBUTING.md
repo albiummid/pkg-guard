@@ -42,6 +42,7 @@ pnpm cli core lint                                   # lint the shared core and 
 pnpm cli vscode typecheck                           # VS Code extension
 pnpm cli vscode test                                # in-editor tests (downloads VS Code, see below)
 pnpm cli jetbrains run                              # sandbox IDE with the plugin
+pnpm cli media capture vscode                       # VS Code screenshots and GIFs (docs/media/README.md)
 ```
 
 Build artifacts land in `output/` (git-ignored):

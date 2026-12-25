@@ -1,0 +1,96 @@
+{
+  "id": "GHSA-p92q-9vqr-4j8v",
+  "summary": "Axios: Proxy-Authorization Credential Leak to Origin Server Across HTTP-to-HTTPS Redirect in Axios Node.js HTTP Adapter",
+  "aliases": [
+    "CVE-2026-44487"
+  ],
+  "modified": "2026-09-10T03:51:09.218790313Z",
+  "published": "2026-06-04T14:19:53Z",
+  "database_specific": {
+    "github_reviewed": true,
+    "github_reviewed_at": "2026-06-04T14:19:53Z",
+    "nvd_published_at": "2026-06-11T17:16:32Z",
+    "cwe_ids": [
+      "CWE-201"
+    ],
+    "severity": "HIGH"
+  },
+  "references": [
+    {
+      "type": "WEB",
+      "url": "https://github.com/axios/axios/security/advisories/GHSA-p92q-9vqr-4j8v"
+    },
+    {
+      "type": "ADVISORY",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-44487"
+    },
+    {
+      "type": "PACKAGE",
+      "url": "https://github.com/axios/axios"
+    },
+    {
+      "type": "WEB",
+      "url": "https://github.com/axios/axios/releases/tag/v0.32.0"
+    },
+    {
+      "type": "WEB",
+      "url": "https://github.com/axios/axios/releases/tag/v1.16.0"
+    }
+  ],
+  "affected": [
+    {
+      "package": {
+        "name": "axios",
+        "ecosystem": "npm",
+        "purl": "pkg:npm/axios"
+      },
+      "ranges": [
+        {
+          "type": "SEMVER",
+          "events": [
+            {
+              "introduced": "1.0.0"
+            },
+            {
+              "fixed": "1.16.0"
+            }
+          ]
+        }
+      ],
+      "database_specific": {
+        "source": "https://github.com/github/advisory-database/blob/main/advisories/github-reviewed/2026/06/GHSA-p92q-9vqr-4j8v/GHSA-p92q-9vqr-4j8v.json"
+      }
+    },
+    {
+      "package": {
+        "name": "axios",
+        "ecosystem": "npm",
+        "purl": "pkg:npm/axios"
+      },
+      "ranges": [
+        {
+          "type": "SEMVER",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "0.32.0"
+            }
+          ]
+        }
+      ],
+      "database_specific": {
+        "last_known_affected_version_range": "<= 0.31.1",
+        "source": "https://github.com/github/advisory-database/blob/main/advisories/github-reviewed/2026/06/GHSA-p92q-9vqr-4j8v/GHSA-p92q-9vqr-4j8v.json"
+      }
+    }
+  ],
+  "schema_version": "1.9.0",
+  "severity": [
+    {
+      "type": "CVSS_V4",
+      "score": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N"
+    }
+  ]
+}

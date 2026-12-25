@@ -1,0 +1,72 @@
+{
+  "id": "GHSA-w7fw-mjwx-w883",
+  "summary": "qs's arrayLimit bypass in comma parsing allows denial of service",
+  "aliases": [
+    "CVE-2026-2391"
+  ],
+  "modified": "2026-09-10T03:50:35.973235487Z",
+  "published": "2026-02-12T17:04:39Z",
+  "related": [
+    "CVE-2026-82562"
+  ],
+  "database_specific": {
+    "github_reviewed_at": "2026-02-12T17:04:39Z",
+    "nvd_published_at": "2026-02-12T05:17:11Z",
+    "cwe_ids": [
+      "CWE-20"
+    ],
+    "severity": "LOW",
+    "github_reviewed": true
+  },
+  "references": [
+    {
+      "type": "WEB",
+      "url": "https://github.com/ljharb/qs/security/advisories/GHSA-w7fw-mjwx-w883"
+    },
+    {
+      "type": "ADVISORY",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-2391"
+    },
+    {
+      "type": "WEB",
+      "url": "https://github.com/ljharb/qs/commit/f6a7abff1f13d644db9b05fe4f2c98ada6bf8482"
+    },
+    {
+      "type": "PACKAGE",
+      "url": "https://github.com/ljharb/qs"
+    }
+  ],
+  "affected": [
+    {
+      "package": {
+        "name": "qs",
+        "ecosystem": "npm",
+        "purl": "pkg:npm/qs"
+      },
+      "ranges": [
+        {
+          "type": "SEMVER",
+          "events": [
+            {
+              "introduced": "6.7.0"
+            },
+            {
+              "fixed": "6.14.2"
+            }
+          ]
+        }
+      ],
+      "database_specific": {
+        "last_known_affected_version_range": "<= 6.14.1",
+        "source": "https://github.com/github/advisory-database/blob/main/advisories/github-reviewed/2026/02/GHSA-w7fw-mjwx-w883/GHSA-w7fw-mjwx-w883.json"
+      }
+    }
+  ],
+  "schema_version": "1.9.0",
+  "severity": [
+    {
+      "type": "CVSS_V3",
+      "score": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:L"
+    }
+  ]
+}

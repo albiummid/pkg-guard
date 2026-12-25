@@ -1,0 +1,104 @@
+{
+  "id": "GHSA-j5f8-grm9-p9fc",
+  "summary": "Axios: Proxy-Authorization header leaks to redirect target when proxy is re-evaluated to direct connection",
+  "aliases": [
+    "CVE-2026-44486"
+  ],
+  "modified": "2026-09-10T03:50:50.017253448Z",
+  "published": "2026-06-04T14:15:01Z",
+  "database_specific": {
+    "severity": "HIGH",
+    "github_reviewed": true,
+    "github_reviewed_at": "2026-06-04T14:15:01Z",
+    "nvd_published_at": "2026-06-11T17:16:32Z",
+    "cwe_ids": [
+      "CWE-200"
+    ]
+  },
+  "references": [
+    {
+      "type": "WEB",
+      "url": "https://github.com/axios/axios/security/advisories/GHSA-j5f8-grm9-p9fc"
+    },
+    {
+      "type": "ADVISORY",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-44486"
+    },
+    {
+      "type": "WEB",
+      "url": "https://github.com/axios/axios/pull/10794"
+    },
+    {
+      "type": "WEB",
+      "url": "https://github.com/axios/axios/commit/afca61a070728e717203c2bc21e7b589b59b858b"
+    },
+    {
+      "type": "PACKAGE",
+      "url": "https://github.com/axios/axios"
+    },
+    {
+      "type": "WEB",
+      "url": "https://github.com/axios/axios/releases/tag/v0.32.0"
+    },
+    {
+      "type": "WEB",
+      "url": "https://github.com/axios/axios/releases/tag/v1.16.0"
+    }
+  ],
+  "affected": [
+    {
+      "package": {
+        "name": "axios",
+        "ecosystem": "npm",
+        "purl": "pkg:npm/axios"
+      },
+      "ranges": [
+        {
+          "type": "SEMVER",
+          "events": [
+            {
+              "introduced": "1.0.0"
+            },
+            {
+              "fixed": "1.16.0"
+            }
+          ]
+        }
+      ],
+      "database_specific": {
+        "source": "https://github.com/github/advisory-database/blob/main/advisories/github-reviewed/2026/06/GHSA-j5f8-grm9-p9fc/GHSA-j5f8-grm9-p9fc.json"
+      }
+    },
+    {
+      "package": {
+        "name": "axios",
+        "ecosystem": "npm",
+        "purl": "pkg:npm/axios"
+      },
+      "ranges": [
+        {
+          "type": "SEMVER",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "0.32.0"
+            }
+          ]
+        }
+      ],
+      "database_specific": {
+        "last_known_affected_version_range": "<= 0.31.1",
+        "source": "https://github.com/github/advisory-database/blob/main/advisories/github-reviewed/2026/06/GHSA-j5f8-grm9-p9fc/GHSA-j5f8-grm9-p9fc.json"
+      }
+    }
+  ],
+  "schema_version": "1.9.0",
+  "severity": [
+    {
+      "type": "CVSS_V3",
+      "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N"
+    }
+  ]
+}
