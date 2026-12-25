@@ -54,6 +54,10 @@ pnpm cli jetbrains build                            # -> output/jetbrains/*.zip
 pnpm cli build                                      # both (or: pnpm cli build vscode | jetbrains)
 ```
 
+## Live smoke test
+
+`pnpm cli core build:server && pnpm cli smoke [ecosystem]` scans each showcase project (`scripts/showcases.json`) through the sidecar against the real OSV.dev and registries. The [Live smoke test](.github/workflows/smoke.yml) workflow runs it every night and opens an issue, or comments on the open one, when it fails; it never gates a pull request or release. An ecosystem without a showcase has a small project in `SMOKE_ONLY` in `scripts/smoke.js`, and `pnpm cli core test` fails when an ecosystem has neither. Live data changes, so its assertions name no version, advisory or count.
+
 ## Making a change
 
 1. Open or comment on an issue first for anything larger than a small fix, so we agree on the approach.
