@@ -2,6 +2,7 @@
 // (harness.launchVSCode) on the recorded npm fixture against the mock server: the status bar summary, the sidebar,
 // the hover of a Vulnerability, and applying its Update from the link in that hover.
 const assert = require('assert');
+const fs = require('fs');
 const path = require('path');
 const h = require('./harness');
 
@@ -39,9 +40,14 @@ async function run() {
     await page.locator('.tab.active.dirty').waitFor();
 
     assert.deepStrictEqual(vs.mock.misses, [], 'every request was answered from the recordings');
+    assert.ok(vs.mock.requests.includes('POST /osv/v1/querybatch'), 'the scan asked the mock server');
   } catch (e) {
-    const shot = path.join(h.pkgDir, '.vscode-test', 'findings-ui-failure.png');
-    await page.screenshot({ path: shot }).then(() => console.error(`Screenshot of the failure: ${shot}`), () => {});
+    const shot = path.join(h.failuresDir, 'findings-ui.png');
+    fs.mkdirSync(h.failuresDir, { recursive: true });
+    await page.screenshot({ path: shot }).then(
+      () => console.error(`Screenshot of the failure: ${shot}`),
+      (err) => console.error(`No screenshot of the failure: ${err.message}`),
+    );
     throw e;
   } finally {
     await vs.close();

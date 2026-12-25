@@ -21,6 +21,9 @@ function vscodeExecutable() {
   return downloadAndUnzipVSCode({ version: vscodeVersion, cachePath: process.env.PKG_GUARD_VSCODE_CACHE || path.join(pkgDir, '.vscode-test') });
 }
 
+/** Where a failed UI check leaves its screenshot (CI uploads this folder). */
+const failuresDir = path.join(pkgDir, '.vscode-test', 'failures');
+
 /** A temp folder for the user data and extensions folders of the launches of one run. */
 function workDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'pkg-guard-vscode-test-'));
@@ -49,10 +52,11 @@ const mockWorkspaceSettings = {
 
 /**
  * A throwaway copy of a mock fixture's project (src/test/fixtures/mock/<fixture>/project), outside the repository so lockfile and
- * node_modules lookups cannot reach the repository's own, with `settings` as its .vscode/settings.json.
+ * node_modules lookups cannot reach the repository's own, with `settings` as its .vscode/settings.json. The space in the folder
+ * name makes its URI percent-encoded on every platform (as a Windows drive letter does), so URI handling is exercised in CI too.
  */
 function fixtureWorkspace(fixture, settings = mockWorkspaceSettings) {
-  const dir = workspace(`${fixture}-fixture`, { '.vscode/settings.json': JSON.stringify(settings, null, 2) });
+  const dir = workspace(`${fixture} fixture`, { '.vscode/settings.json': JSON.stringify(settings, null, 2) });
   fs.cpSync(path.join(fixturesDir, fixture, 'project'), dir, { recursive: true });
   return dir;
 }
@@ -217,6 +221,7 @@ module.exports = {
   vscodeVersion,
   vscodeExecutable,
   workDir,
+  failuresDir,
   workspace,
   fixtureWorkspace,
   mockWorkspaceSettings,
