@@ -57,7 +57,9 @@ const SMOKE_ONLY = {
   PyPI: {
     manifest: 'requirements.txt',
     files: { 'requirements.txt': 'requests==2.19.0\n' },
+    vulnerable: 'requests',
     outdated: 'requests',
+    expectedNotes: [/in preview/],
   },
   // No vulnerabilities: those come from a locally installed image scanner, not from an upstream API.
   // An old release line, so newer tags exist; its tag moves by design, so the scan looks up its digest.
