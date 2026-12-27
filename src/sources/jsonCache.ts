@@ -12,12 +12,21 @@ export interface JsonCache<T> {
 
 /** `parse` turns a reply into what is kept (large replies are not held whole); it may return null or throw. */
 export function jsonCache<T>(parse: (body: any) => T | null): JsonCache<T> {
+  return cacheOf('application/json', async (res) => parse(await res.json()));
+}
+
+/** The same for a reply that is not one JSON document (crates.io's index, the Go module proxy). */
+export function textCache<T>(parse: (body: string) => T | null): JsonCache<T> {
+  return cacheOf('*/*', async (res) => parse(await res.text()));
+}
+
+function cacheOf<T>(accept: string, read: (res: Response) => Promise<T | null>): JsonCache<T> {
   const cache = new Map<string, { t: number; ttl: number; value: T | null }>();
   const inflight = new Map<string, Promise<T | null>>();
 
   /** A timeout, network error or 5xx is retried once. */
   async function request(url: string): Promise<Response> {
-    const get = () => fetch(url, { headers: { accept: 'application/json', 'user-agent': 'pkg-guard' }, signal: AbortSignal.timeout(30000) });
+    const get = () => fetch(url, { headers: { accept, 'user-agent': 'pkg-guard' }, signal: AbortSignal.timeout(30000) });
     try {
       const res = await get();
       if (res.status < 500) return res;
@@ -32,7 +41,7 @@ export function jsonCache<T>(parse: (body: any) => T | null): JsonCache<T> {
     let ttl = TTL;
     try {
       const res = await request(url);
-      if (res.ok) value = parse(await res.json());
+      if (res.ok) value = await read(res);
       else if (res.status !== 404) ttl = RETRY_TTL;
     } catch {
       ttl = RETRY_TTL;

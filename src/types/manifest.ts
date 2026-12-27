@@ -25,7 +25,7 @@ export interface KeyLoc {
 }
 
 export interface PackageManager {
-  name: 'npm' | 'yarn' | 'pnpm' | 'bun' | 'docker' | 'composer';
+  name: 'npm' | 'yarn' | 'pnpm' | 'bun' | 'docker' | 'composer' | 'pub' | 'cargo' | 'go' | 'uv' | 'poetry' | 'pipenv' | 'pdm' | 'pip';
   /** Empty when the ecosystem has nothing to install (a Dockerfile). */
   installCmd: string;
   /** The command that brings named packages in line with an edited manifest, where `installCmd` only installs what the lock says. The names are appended. */

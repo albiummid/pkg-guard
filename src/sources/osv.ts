@@ -1,6 +1,6 @@
 import { osvBase } from './endpoints';
 import type { VersionScheme } from '../ecosystems/adapter';
-import { defaultAdapter } from '../ecosystems/registry';
+import { DEFAULT_ECOSYSTEM, defaultAdapter } from '../ecosystems/registry';
 import { Severity, Vuln } from '../types/index';
 
 /**
@@ -91,9 +91,20 @@ const eventVersion = (ev: any): string | undefined => ev.introduced ?? ev.fixed 
  * PyPI (ECOSYSTEM) pre-releases such as "6.0a1" or "1.9rc2" do not parse as semver, and an unparseable string compares equal to
  * everything, so an "introduced": "6.0a1" event opened its range for every version. Rewrite them into semver pre-release form
  * ("6.0-a.1") so they order before the release. Seen in PYSEC-2026-4035 (django), where 5.2.17 was reported as affected.
+ * Only for the default ecosystem's semver order: a scheme of its own (PEP 440) has to see the versions as they are written.
  */
 const ordered = (v: string): string => v.replace(/^(\d+(?:\.\d+)*)(a|b|rc)(\d+)$/i, '$1-$2.$3');
-const cmpOf = (eco: OsvEcosystem) => (a: string, b: string): number => eco.versions.compare(ordered(a), ordered(b));
+const cmpOf = (eco: OsvEcosystem) => (a: string, b: string): number => (eco.id === DEFAULT_ECOSYSTEM ? eco.versions.compare(ordered(a), ordered(b)) : eco.versions.compare(a, b));
+
+/**
+ * The `affected` entries that describe `name`. An Advisory can cover several ecosystems with a package of the same name, so the
+ * entries of this one are used when there are any; otherwise every entry of the name.
+ */
+function entriesFor(affected: any[] | undefined, name: string, eco: OsvEcosystem): any[] {
+  const named = (affected ?? []).filter((a) => a.package?.name === name);
+  const own = named.filter((a) => a.package.ecosystem === eco.id);
+  return own.length ? own : named;
+}
 
 /**
  * Where `version` of `name` falls in the SEMVER / ECOSYSTEM ranges of an OSV `affected` list (the explicit `versions` lists are not
@@ -109,8 +120,7 @@ function rangeMatch(affected: any[] | undefined, name: string, version: string, 
   const cmp = cmpOf(eco);
   let inRange = false;
   let fixed: string | undefined;
-  for (const a of affected ?? []) {
-    if (a.package?.name !== name) continue;
+  for (const a of entriesFor(affected, name, eco)) {
     let covered = false;
     let open = false;
     let entryFixed: string | undefined;
@@ -149,7 +159,7 @@ export function fixedFor(affected: any[] | undefined, name: string, version: str
 
 /** True when an OSV `affected` list covers `version` of `name`, through its explicit versions or its SEMVER / ECOSYSTEM ranges. */
 export function isAffected(affected: any[] | undefined, name: string, version: string, eco: OsvEcosystem = defaultAdapter()): boolean {
-  if ((affected ?? []).some((a) => a.package?.name === name && Array.isArray(a.versions) && a.versions.includes(version))) return true;
+  if (entriesFor(affected, name, eco).some((a) => Array.isArray(a.versions) && a.versions.includes(version))) return true;
   return rangeMatch(affected, name, version, eco).inRange;
 }
 
@@ -265,6 +275,44 @@ function allowedVuln(d: any, p: Pkg, eco: OsvEcosystem): Vuln | undefined {
 }
 
 /**
+ * OSV can return one flaw under several ids (GHSA and RUSTSEC, GO or PYSEC records), which would count it twice. Records that
+ * share an id or alias become one: a rated record is preferred (a GHSA one first), the others' ids become its aliases, and a fixed
+ * version it does not name is taken from them.
+ */
+export function mergeAliases(list: Vuln[], compare: (a: string, b: string) => number): Vuln[] {
+  let groups: { ids: Set<string>; vulns: Vuln[] }[] = [];
+  for (const v of list) {
+    const ids = new Set([v.id, ...(v.aliases ?? [])]);
+    const same = groups.filter((g) => [...ids].some((id) => g.ids.has(id)));
+    const into = same[0] ?? { ids: new Set<string>(), vulns: [] };
+    if (!same.length) groups.push(into);
+    for (const other of same.slice(1)) {
+      other.ids.forEach((id) => into.ids.add(id));
+      into.vulns.push(...other.vulns);
+    }
+    groups = groups.filter((g) => g === into || !same.includes(g));
+    ids.forEach((id) => into.ids.add(id));
+    into.vulns.push(v);
+  }
+  const rank = (v: Vuln): number => (v.severity === 'unknown' ? 2 : 0) + (v.id.startsWith('GHSA-') ? 0 : 1);
+  return groups.map(({ ids, vulns }) => {
+    if (vulns.length === 1) return vulns[0];
+    const primary = [...vulns].sort((a, b) => rank(a) - rank(b))[0];
+    const allowed = vulns.some((v) => v.affectedAllowed) ? [...new Set(vulns.flatMap((v) => v.affectedAllowed ?? []))].sort(compare) : undefined;
+    // with Allowed versions checked, a borrowed fix has to clear every one of them
+    const borrowed = vulns.map((v) => v.fixedIn).find((fix) => fix && !allowed?.some((v) => compare(fix, v) <= 0));
+    return {
+      ...primary,
+      // a malware record stays critical whatever another record of it is rated
+      severity: vulns.some((v) => v.id.startsWith('MAL-')) ? 'critical' : primary.severity,
+      fixedIn: primary.fixedIn ?? borrowed,
+      aliases: [...ids].filter((id) => id !== primary.id),
+      ...(allowed ? { affectedAllowed: allowed } : {}),
+    };
+  });
+}
+
+/**
  * Throws when OSV is unreachable so the caller can fall back to an audit CLI. Keys are "name@version". A package with `allowed`
  * costs the same one query as any other, plus the details of each of its Advisories (cached for the TTL). When the details of an
  * Advisory cannot be fetched, it is dropped from the range matching of the `allowed` versions, since its affected versions are
@@ -318,7 +366,7 @@ export async function osvQuery(pkgs: Pkg[], stats?: { unloaded: number; truncate
       const v = p.allowed ? allowedVuln(d, p, eco) : toVuln(d, p.name, p.version, eco);
       if (v) list.push(v);
     }
-    if (list.length) out.set(keyOf(p), list);
+    if (list.length) out.set(keyOf(p), mergeAliases(list, eco.versions.compare));
   }
   if (stats) {
     stats.unloaded = unloaded.size;

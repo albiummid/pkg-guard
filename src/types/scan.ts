@@ -54,6 +54,8 @@ export interface ScanResult {
   copies?: Map<string, string[]>;
   /** Packages the lockfile installs more than once (see duplicateGroups). Absent when no lockfile graph was read. */
   duplicates?: DuplicateGroup[];
+  /** Entries the manifest lists but the project does not use directly (Go's `// indirect`). */
+  indirect?: ReadonlySet<string>;
   /** Names declared as dependencies by the workspace root manifest a Pin is written to, when that is not the scanned manifest. */
   rootDeclared?: Set<string>;
   info: Map<string, RegistryInfo>;

@@ -18,7 +18,22 @@ object GeneratedEcosystems {
             Regex("^(?!(?:(?:.*/)?Dockerfile\\.dockerignore|(?:.*/)?Dockerfile\\.containerignore|(?:.*/)?Containerfile\\.dockerignore|(?:.*/)?Containerfile\\.containerignore)\$)(?:.*/)?[^/]*\\.containerfile\$"),
         )),
         EcosystemRegistration("Packagist", "PHP (Composer)", true, null, listOf(
-            Regex("^(?!(?:(?:.*/)?vendor/[^/]*/[^/]*/composer\\.json)\$)(?:.*/)?composer\\.json\$"),
+            Regex("^(?!(?:(?:.*/)?vendor/(?:.*/)?composer\\.json)\$)(?:.*/)?composer\\.json\$"),
+        )),
+        EcosystemRegistration("Pub", "Dart and Flutter (Pub)", true, null, listOf(
+            Regex("^(?!(?:(?:.*/)?\\.dart_tool/(?:.*/)?pubspec\\.yaml|(?:.*/)?build/(?:.*/)?pubspec\\.yaml|(?:.*/)?\\.symlinks/(?:.*/)?pubspec\\.yaml)\$)(?:.*/)?pubspec\\.yaml\$"),
+        )),
+        EcosystemRegistration("crates.io", "Rust (Cargo)", true, null, listOf(
+            Regex("^(?!(?:(?:.*/)?vendor/(?:.*/)?Cargo\\.toml|(?:.*/)?target/(?:.*/)?Cargo\\.toml)\$)(?:.*/)?Cargo\\.toml\$"),
+        )),
+        EcosystemRegistration("Go", "Go modules", true, null, listOf(
+            Regex("^(?!(?:(?:.*/)?vendor/(?:.*/)?go\\.mod)\$)(?:.*/)?go\\.mod\$"),
+        )),
+        EcosystemRegistration("PyPI", "Python (PyPI)", true, null, listOf(
+            Regex("^(?!(?:(?:.*/)?\\.venv/(?:.*/)?pyproject\\.toml|(?:.*/)?\\.venv/(?:.*/)?requirements[^/]*\\.txt|(?:.*/)?\\.venv/(?:.*/)?Pipfile|(?:.*/)?venv/(?:.*/)?pyproject\\.toml|(?:.*/)?venv/(?:.*/)?requirements[^/]*\\.txt|(?:.*/)?venv/(?:.*/)?Pipfile|(?:.*/)?site-packages/(?:.*/)?pyproject\\.toml|(?:.*/)?site-packages/(?:.*/)?requirements[^/]*\\.txt|(?:.*/)?site-packages/(?:.*/)?Pipfile|(?:.*/)?\\.venv/(?:.*/)?requirements/[^/]*\\.txt|(?:.*/)?venv/(?:.*/)?requirements/[^/]*\\.txt|(?:.*/)?site-packages/(?:.*/)?requirements/[^/]*\\.txt)\$)(?:.*/)?pyproject\\.toml\$"),
+            Regex("^(?!(?:(?:.*/)?\\.venv/(?:.*/)?pyproject\\.toml|(?:.*/)?\\.venv/(?:.*/)?requirements[^/]*\\.txt|(?:.*/)?\\.venv/(?:.*/)?Pipfile|(?:.*/)?venv/(?:.*/)?pyproject\\.toml|(?:.*/)?venv/(?:.*/)?requirements[^/]*\\.txt|(?:.*/)?venv/(?:.*/)?Pipfile|(?:.*/)?site-packages/(?:.*/)?pyproject\\.toml|(?:.*/)?site-packages/(?:.*/)?requirements[^/]*\\.txt|(?:.*/)?site-packages/(?:.*/)?Pipfile|(?:.*/)?\\.venv/(?:.*/)?requirements/[^/]*\\.txt|(?:.*/)?venv/(?:.*/)?requirements/[^/]*\\.txt|(?:.*/)?site-packages/(?:.*/)?requirements/[^/]*\\.txt)\$)(?:.*/)?requirements[^/]*\\.txt\$"),
+            Regex("^(?!(?:(?:.*/)?\\.venv/(?:.*/)?pyproject\\.toml|(?:.*/)?\\.venv/(?:.*/)?requirements[^/]*\\.txt|(?:.*/)?\\.venv/(?:.*/)?Pipfile|(?:.*/)?venv/(?:.*/)?pyproject\\.toml|(?:.*/)?venv/(?:.*/)?requirements[^/]*\\.txt|(?:.*/)?venv/(?:.*/)?Pipfile|(?:.*/)?site-packages/(?:.*/)?pyproject\\.toml|(?:.*/)?site-packages/(?:.*/)?requirements[^/]*\\.txt|(?:.*/)?site-packages/(?:.*/)?Pipfile|(?:.*/)?\\.venv/(?:.*/)?requirements/[^/]*\\.txt|(?:.*/)?venv/(?:.*/)?requirements/[^/]*\\.txt|(?:.*/)?site-packages/(?:.*/)?requirements/[^/]*\\.txt)\$)(?:.*/)?requirements/[^/]*\\.txt\$"),
+            Regex("^(?!(?:(?:.*/)?\\.venv/(?:.*/)?pyproject\\.toml|(?:.*/)?\\.venv/(?:.*/)?requirements[^/]*\\.txt|(?:.*/)?\\.venv/(?:.*/)?Pipfile|(?:.*/)?venv/(?:.*/)?pyproject\\.toml|(?:.*/)?venv/(?:.*/)?requirements[^/]*\\.txt|(?:.*/)?venv/(?:.*/)?Pipfile|(?:.*/)?site-packages/(?:.*/)?pyproject\\.toml|(?:.*/)?site-packages/(?:.*/)?requirements[^/]*\\.txt|(?:.*/)?site-packages/(?:.*/)?Pipfile|(?:.*/)?\\.venv/(?:.*/)?requirements/[^/]*\\.txt|(?:.*/)?venv/(?:.*/)?requirements/[^/]*\\.txt|(?:.*/)?site-packages/(?:.*/)?requirements/[^/]*\\.txt)\$)(?:.*/)?Pipfile\$"),
         )),
     )
 }

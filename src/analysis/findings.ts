@@ -1,4 +1,4 @@
-import { EcosystemAdapter, rewriteRange } from '../ecosystems/adapter';
+import { EcosystemAdapter, pinRange, rewriteRange } from '../ecosystems/adapter';
 import { resolveAdapter } from '../ecosystems/registry';
 import { DuplicateGroup, Hit, SEVERITY_RANK, Severity, Vuln } from '../types/index';
 import { DepEntry, Finding, Fix, ScanResult, Settings } from '../types';
@@ -111,8 +111,8 @@ function duplicatePart(e: DepEntry, d: DuplicateGroup, host: DuplicateGroup['hos
       type: 'addOverride',
       section: r.pm.overrideSection,
       name: d.name,
-      range: `^${max}`,
-      title: `Pin ${d.name} to ^${max} via ${r.pm.overrideSection} (one version for ${total} copies)`,
+      range: pinRange(a.pin, max),
+      title: `Pin ${d.name} to ${pinRange(a.pin, max)} via ${r.pm.overrideSection} (one version for ${total} copies)`,
     });
   } else if (own) {
     // the bump is written on the package's own line; a Finding on another line only names it when that bump is offered
@@ -139,7 +139,7 @@ function duplicatePart(e: DepEntry, d: DuplicateGroup, host: DuplicateGroup['hos
 }
 
 /** A declared range the bump can rewrite: a plain caret, tilde, >= or exact version, not a union, tag, workspace, git or alias. */
-const rewritable = (range: string, a: EcosystemAdapter): boolean => a.isRegistryRange(range) && !a.versions.isTagRange(range) && a.versions.floorVersion(range) !== null;
+const rewritable = (range: string, a: EcosystemAdapter): boolean => a.isRegistryRange(range) && !a.versions.isTagRange(range) && (!!a.versions.exactVersions || a.versions.floorVersion(range) !== null);
 
 /**
  * The range a declared package takes to resolve to `max` (the highest copy), keeping its operator. Undefined when the range cannot be
@@ -262,7 +262,7 @@ export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[]
       }
       for (const id of new Set(direct.map((v) => v.id))) fixes.push({ type: 'ignoreAdvisory', id, title: `Ignore advisory ${id}` });
       // without a lockfile or node_modules nothing is installed: the versions checked are the published ones the range allows
-      const guessed = r.installedFrom?.get(e.name) === 'floor';
+      const guessed = !v.exactVersions && r.installedFrom?.get(e.name) === 'floor';
       const count = `${direct.length} known ${direct.length === 1 ? 'vulnerability' : 'vulnerabilities'}`;
       out.push({
         kind: 'vuln',
@@ -295,12 +295,12 @@ export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[]
       // A Pin forces every copy of the package. It is not offered when that would drag a copy in another major along, or when the
       // package is also declared directly (npm refuses an override that disagrees with a direct dependency; fix that line instead).
       const others = (r.copies?.get(worst.pkg) ?? []).filter((c) => c !== worst.version);
-      const declared = r.entries.some((x) => x.name === worst.pkg) || !!r.rootDeclared?.has(worst.pkg);
+      const declared = r.entries.some((x) => x.name === worst.pkg && !r.indirect?.has(x.name)) || !!r.rootDeclared?.has(worst.pkg);
       // a Pin keeps the vulnerable copy in its own major, so a fix that only exists in a newer major needs the parent upgraded instead
       const newMajor = !!need && v.crossesMajor(worst.version, need);
       const pinnable = !!a.pin && !!need && !newMajor && !declared && !others.some((c) => v.major(c) !== v.major(need));
       if (need && pinnable) {
-        const range = `^${need}`;
+        const range = pinRange(a.pin, need);
         // a Pin fixes the advisories whose fixed version the pinned version reaches, as the direct path counts them
         const fixed = vs.filter((x) => x.fixedIn && v.compare(need, x.fixedIn) >= 0).length;
         fixes.push({
@@ -322,7 +322,7 @@ export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[]
           (!need
             ? `. No fixed version known. ${mitigation([declared || !a.pin ? undefined : `pinning ${worst.pkg} to a version the advisory does not affect`, `replacing ${p[0]}`])}.`
             : (!newMajor ? `. Fixed in ${need}.` : `. Pin not offered: fixed only in ${need} (a new major); upgrade the parent ${p[0]}.`) + noFixNote(vs)) + '\n' + advisoryLines(vs),
-        inline: `⚠ ${worst.pkg} ${vs.length} vuln${vs.length === 1 ? '' : 's'}${pinnable ? ` → ^${need}` : need ? '' : ' · no fix'}`,
+        inline: `⚠ ${worst.pkg} ${vs.length} vuln${vs.length === 1 ? '' : 's'}${pinnable ? ` → ${pinRange(a.pin, need!)}` : need ? '' : ' · no fix'}`,
         fixes,
         unfixed: !need,
         vulnerable: { name: worst.pkg, version: worst.version || '?', count: vs.length, fixedIn: need, url: worst.url },
@@ -341,7 +341,7 @@ export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[]
     if (s.checkSync && !ignoredPackages.has(e.name) && a.isRegistryRange(e.range) && !v.isTagRange(e.range)) {
       const from = r.installedFrom?.get(e.name);
       const unsynced = a.outOfSync(e, r);
-      const base = v.floorVersion(e.range);
+      const base = v.exactVersions ? null : v.floorVersion(e.range);
       if (unsynced) {
         out.push({
           kind: 'unsynced',
@@ -382,7 +382,8 @@ export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[]
     if (dep) {
       out.push({ kind: 'deprecated', entry: e, level: 'warning', message: `${e.name}@${installed} is deprecated: ${dep}`, inline: '⚠ deprecated', fixes: [] });
     }
-    const sug = a.registry.suggest(installed, info);
+    // an indirect entry is moved by the dependency that needs it, so it gets no Update of its own
+    const sug = r.indirect?.has(e.name) ? {} as ReturnType<typeof a.registry.suggest> : a.registry.suggest(installed, info);
     /** What the Update to a version writes, and what to say about it. */
     const updateTo = (version: string): { range: string; fix?: string; note: string } => {
       const u = a.digests?.update(e, version, info);
@@ -422,7 +423,9 @@ export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[]
       });
     }
   }
-  return out;
+  // A range written somewhere else (Cargo's `workspace = true`) has no text on this line to rewrite: its adapter gives it an empty version span inside the line, and no Update is offered there.
+  const editable = (e: DepEntry): boolean => !!a.digests || e.range === '' || e.versionStart !== e.versionEnd || e.versionStart === 0;
+  return out.map((f) => (editable(f.entry) ? f : { ...f, fixes: f.fixes.filter((x) => x.type !== 'setVersion') }));
 }
 
 export type AttentionKind = 'vuln' | 'transitive' | 'deprecated' | 'unsynced';

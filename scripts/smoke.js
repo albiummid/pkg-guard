@@ -39,6 +39,26 @@ const SMOKE_ONLY = {
     // said on every scan of a Composer project
     expectedNotes: [/in preview/, /no way to pin/],
   },
+  Pub: {
+    manifest: 'pubspec.yaml',
+    files: { 'pubspec.yaml': 'name: smoke\ndependencies:\n  http: ^0.13.0\n' },
+    outdated: 'http',
+  },
+  'crates.io': {
+    manifest: 'Cargo.toml',
+    files: { 'Cargo.toml': '[package]\nname = "smoke"\nversion = "0.1.0"\n\n[dependencies]\nserde = "1.0.100"\n' },
+    outdated: 'serde',
+  },
+  Go: {
+    manifest: 'go.mod',
+    files: { 'go.mod': 'module example.com/smoke\n\ngo 1.21\n\nrequire golang.org/x/text v0.3.0\n' },
+    outdated: 'golang.org/x/text',
+  },
+  PyPI: {
+    manifest: 'requirements.txt',
+    files: { 'requirements.txt': 'requests==2.19.0\n' },
+    outdated: 'requests',
+  },
   // No vulnerabilities: those come from a locally installed image scanner, not from an upstream API.
   // An old release line, so newer tags exist; its tag moves by design, so the scan looks up its digest.
   docker: {

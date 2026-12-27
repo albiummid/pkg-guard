@@ -9,6 +9,7 @@ import { normSeverity } from '../../sources/osv';
 import type { DockerSettings, Hit, Settings, Severity, Vuln } from '../../types';
 import { mayContact } from './auth';
 import { ImageRef, canonical } from './reference';
+import { programOnPath } from '../../programs';
 
 export type ScannerKind = 'trivy' | 'grype';
 
@@ -39,22 +40,6 @@ process.once('exit', () => {
   for (const c of children) c.kill('SIGKILL');
 });
 
-/** The file of a program on PATH. Relative PATH entries are skipped, so a program in the workspace is never picked up. */
-function onPath(name: string): string | undefined {
-  const file = process.platform === 'win32' ? `${name}.exe` : name;
-  for (const dir of (process.env.PATH ?? '').split(path.delimiter)) {
-    if (!path.isAbsolute(dir)) continue;
-    const full = path.join(dir, file);
-    try {
-      fs.accessSync(full, fs.constants.X_OK);
-      if (fs.statSync(full).isFile()) return full;
-    } catch {
-      // not in this folder
-    }
-  }
-  return undefined;
-}
-
 function findScanner(d: DockerSettings): { kind: ScannerKind; file: string } | { problem: string } {
   const choice = d.scanner ?? 'auto';
   if (choice === 'none') return { problem: 'the image scanner is turned off in the settings' };
@@ -64,7 +49,7 @@ function findScanner(d: DockerSettings): { kind: ScannerKind; file: string } | {
     return { kind: choice !== 'auto' ? choice : /grype/i.test(path.basename(d.scannerPath)) ? 'grype' : 'trivy', file: d.scannerPath };
   }
   for (const kind of choice === 'auto' ? KINDS : [choice]) {
-    const file = onPath(kind);
+    const file = programOnPath(kind);
     if (file) return { kind, file };
   }
   return { problem: choice === 'auto' ? 'neither trivy nor grype was found on PATH' : `${choice} was not found on PATH` };

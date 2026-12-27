@@ -6,8 +6,13 @@ import { dockerAdapter } from './docker';
 import { npmAdapter } from './npm';
 import { composerAdapter } from './composer';
 import { laravelPack } from '../frameworks/laravel';
+import { pubAdapter } from './pub';
+import { cargoAdapter } from './cargo';
+import { goAdapter } from './go';
+import { pypiAdapter } from './pypi';
+import { flutterPack } from '../frameworks/flutter';
 import type { FrameworkPack } from '../frameworks/pack';
-import { type EcosystemStatus, registrationOf } from './registrations';
+import { type EcosystemStatus, globRegex, registrationOf } from './registrations';
 
 export type { EcosystemStatus } from './registrations';
 
@@ -32,6 +37,10 @@ export function listEcosystems(): readonly RegisteredEcosystem[] {
     { adapter: npmAdapter, status: statusOf(npmAdapter.id) },
     { adapter: dockerAdapter, status: statusOf(dockerAdapter.id) },
     { adapter: composerAdapter, status: statusOf(composerAdapter.id) },
+    { adapter: pubAdapter, status: statusOf(pubAdapter.id) },
+    { adapter: cargoAdapter, status: statusOf(cargoAdapter.id) },
+    { adapter: goAdapter, status: statusOf(goAdapter.id) },
+    { adapter: pypiAdapter, status: statusOf(pypiAdapter.id) },
   ];
 }
 
@@ -45,12 +54,13 @@ export function ecosystemEnabled(id: string, flags: Readonly<Record<string, bool
 
 /**
  * Whether a manifest is scanned at all: the file is one an adapter reads and its ecosystem is enabled by `flags`. A copy inside
- * node_modules never is. The IDEs check this before they send a scan, so a disabled ecosystem gets no scan and no Findings.
+ * node_modules never is, nor is a path the ecosystem's registration excludes (vendor, a virtual environment). The IDEs check this before they send a scan, so a disabled ecosystem gets no scan and no Findings.
  */
 export function manifestEnabled(file: string, flags: Readonly<Record<string, boolean | undefined>> = {}): boolean {
-  if (/[\\/](node_modules|vendor)[\\/]/.test(file)) return false;
+  const slashed = file.replace(/\\/g, '/');
+  if (slashed.includes('/node_modules/')) return false;
   const id = adapterForManifest(file)?.id;
-  return id !== undefined && ecosystemEnabled(id, flags);
+  return id !== undefined && !registrationOf(id)!.excludes.some((g) => globRegex(g).test(slashed)) && ecosystemEnabled(id, flags);
 }
 
 /** The note a scan carries while its ecosystem is in preview; undefined for a stable one. */
@@ -74,7 +84,7 @@ export interface RegisteredFrameworkPack {
 }
 
 export function listFrameworkPacks(): readonly RegisteredFrameworkPack[] {
-  return [{ pack: laravelPack, status: 'preview' }];
+  return [{ pack: laravelPack, status: 'preview' }, { pack: flutterPack, status: 'preview' }];
 }
 
 /** The framework pack of an ecosystem whose framework package is among the dependencies. */
@@ -90,7 +100,7 @@ export function adapterById(id: string): EcosystemAdapter | undefined {
 export function adapterForManifest(file: string): EcosystemAdapter | undefined {
   const name = path.basename(file);
   const all = listEcosystems();
-  return (all.find((e) => e.adapter.manifestNames.includes(name)) ?? all.find((e) => e.adapter.matchesManifest?.(name)))?.adapter;
+  return (all.find((e) => e.adapter.manifestNames.includes(name)) ?? all.find((e) => e.adapter.matchesManifest?.(name, file)))?.adapter;
 }
 
 export function defaultAdapter(): EcosystemAdapter {

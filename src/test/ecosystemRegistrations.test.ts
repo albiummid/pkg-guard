@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { DEFAULT_ECOSYSTEM, ecosystemEnabled, listEcosystems, manifestEnabled, previewNote, registryUrlFor } from '../ecosystems/registry';
-import { type EcosystemRegistration, ECOSYSTEM_REGISTRATIONS, registrationOf } from '../ecosystems/registrations';
+import { type EcosystemRegistration, ECOSYSTEM_REGISTRATIONS, globRegex, registrationOf } from '../ecosystems/registrations';
 
 // The generator is plain Node in scripts/, loaded the way the repository CLI loads it.
 const gen = require('../../scripts/ecosystemRegistrations.js');
@@ -179,4 +179,28 @@ test('the selectors and the Kotlin patterns follow the globs and the exclusions'
   const kotlin = gen.renderKotlinRegistrations([fakeEntry()]);
   assert.ok(kotlin.includes('EcosystemRegistration("cargo", "Cargo", true, "https://crates.io", listOf('), kotlin);
   assert.ok(kotlin.includes('Regex("^(?:.*/)?Cargo\\\\.toml\\$")'), kotlin);
+});
+
+test('an id with a dot gives a dotted setting key, as crates.io does', () => {
+  const pkg = gen.applyVscodeRegistrations(basePackage(), [fakeEntry({ id: 'crates.io', registry: null })]);
+  assert.equal(pkg.contributes.configuration.properties['pkgGuard.ecosystems.crates.io.enabled'].default, false);
+});
+
+test('the engine reads a glob the way the generator does', () => {
+  for (const { globs, excludes } of ECOSYSTEM_REGISTRATIONS) {
+    for (const glob of [...globs, ...excludes]) assert.equal(`${globRegex(glob).source}`, new RegExp(gen.globSource(glob)).source, glob);
+  }
+});
+
+test('with an every-language annotator, the optional TOML and YAML files register none', () => {
+  const regs = [fakeEntry(), fakeEntry({ id: 'other', format: 'other', registry: null })];
+  assert.ok(!gen.renderOptionalConfig('toml', regs).includes('externalAnnotator'));
+});
+
+test('manifestEnabled leaves out what an ecosystem excludes, and only that ecosystem', () => {
+  const all = { Packagist: true, PyPI: true, Go: true };
+  assert.equal(manifestEnabled('C:\\work\\vendor\\acme\\lib\\composer.json', all), false);
+  assert.equal(manifestEnabled('/work/.venv/lib/x/requirements.txt', all), false);
+  assert.equal(manifestEnabled('/work/vendor/thing/package.json'), true);
+  assert.equal(manifestEnabled('/work/go.mod', all), true);
 });

@@ -220,6 +220,10 @@ test('mock: the server starts from a node script given a fixture directory and p
       PKG_GUARD_REGISTRY_NPM: `${url}/registry/npm`,
       PKG_GUARD_REGISTRY_PACKAGIST: `${url}/registry/packagist`,
       PKG_GUARD_EOL_URL: `${url}/eol`,
+      PKG_GUARD_REGISTRY_CRATES_IO: `${url}/registry/crates`,
+      PKG_GUARD_REGISTRY_GO: `${url}/registry/go`,
+      PKG_GUARD_REGISTRY_PUB: `${url}/registry/pub`,
+      PKG_GUARD_REGISTRY_PYPI: `${url}/registry/pypi`,
     });
     const packument: any = await (await fetch(`${env.PKG_GUARD_REGISTRY_NPM}/querystring`)).json();
     assert.match(packument.versions['0.2.0'].deprecated, /./);

@@ -11,10 +11,12 @@
 //
 // A fixture directory holds the project and its recordings:
 //   project/...                          the manifests and lockfiles that are scanned
+//   record.json                          optional; {"report": true} also records what an upgrade report asks for
 //   recorded/osv/queries.json            {"<ecosystem>": {"<name>@<version>": ["<advisory id>", ...]}}; "<name>@" is the query with no version
 //   recorded/osv/vulns/<id>.json         an advisory, as GET /v1/vulns/<id> returns it, without its `details` prose
 //   recorded/registry/npm/<name>.json    an abbreviated npm packument (only the fields the engine reads); scoped names nest: @scope/name.json
 //   recorded/registry/packagist/<vendor>/<package>.json   a package's Packagist metadata, minified, only the fields the engine reads
+//   recorded/registry/<prefix>/...       what the registries of scripts/mock-registries/ answer, as each file says
 //   recorded/eol/<product>.json          a product's release cycles, as endoflife.date returns them, only the fields the engine reads
 // Anything not recorded is answered with a 404 and listed in `misses`, so a test can fail on it. That includes an OSV query:
 // it is never answered as "no advisories", which would read as a safe package.
@@ -22,7 +24,9 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 
-const UPSTREAM = { osv: 'https://api.osv.dev/v1', npm: 'https://registry.npmjs.org', packagist: 'https://repo.packagist.org', eol: 'https://endoflife.date/api/v1' };
+/** The registries with a file of their own, one per scripts/mock-registries/*.js. */
+const REGISTRIES = fs.readdirSync(path.join(__dirname, 'mock-registries')).filter((f) => f.endsWith('.js')).sort().map((f) => require(`./mock-registries/${f}`));
+const UPSTREAM = { osv: 'https://api.osv.dev/v1', npm: 'https://registry.npmjs.org', packagist: 'https://repo.packagist.org', eol: 'https://endoflife.date/api/v1', ...Object.fromEntries(REGISTRIES.map((r) => [r.prefix, r.upstream])) };
 /** Fields of an npm version manifest the engine reads; the rest (tarballs, integrity, scripts) is dropped when recording. */
 const NPM_VERSION_FIELDS = ['name', 'version', 'deprecated', 'dependencies', 'optionalDependencies', 'peerDependencies', 'peerDependenciesMeta', 'engines'];
 
@@ -120,16 +124,16 @@ async function startMockServer({ fixtureDirs, fixtureDir, port = 0, host = '127.
     misses.push(what);
     process.stderr.write(`[mock-server] not recorded: ${what}\n`);
   };
-  const send = (res, status, body) => {
-    res.writeHead(status, { 'content-type': 'application/json' });
+  const send = (res, status, body, type = 'application/json') => {
+    res.writeHead(status, { 'content-type': type });
     res.end(typeof body === 'string' ? body : JSON.stringify(body));
   };
 
-  async function upstreamJson(url, init) {
+  async function upstreamJson(url, init, text = false) {
     try {
       const r = await fetch(url, { ...init, signal: AbortSignal.timeout(15000) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      return await r.json();
+      return await (text ? r.text() : r.json());
     } catch (e) {
       failures.push(`${url}: ${e.message}`);
       throw e;
@@ -202,17 +206,34 @@ async function startMockServer({ fixtureDirs, fixtureDir, port = 0, host = '127.
   }
 
   /** A recording of one upstream document: read back, or fetched, trimmed and saved while recording. */
-  async function document(rel, url, trim, what) {
+  async function document(rel, url, trim, what, text = false) {
     if (record) {
-      const body = trim(await upstreamJson(url()));
+      const up = await upstreamJson(url(), undefined, text);
+      const body = trim ? trim(up) : up;
       // one line each: they are data, and indented they would be several times as large
       fs.mkdirSync(path.dirname(path.join(dirs[0], ...rel)), { recursive: true });
-      fs.writeFileSync(path.join(dirs[0], ...rel), `${JSON.stringify(body)}\n`);
+      fs.writeFileSync(path.join(dirs[0], ...rel), text ? body : `${JSON.stringify(body)}\n`);
       return body;
     }
     const file = find(...rel);
     if (!file) miss(what);
-    return file ? readJson(file) : undefined;
+    return file ? (text ? fs.readFileSync(file, 'utf8') : readJson(file)) : undefined;
+  }
+
+  /** A segment of a recording's path that cannot leave the recordings folder (Go escapes capitals with "!"). */
+  const safeSegment = (s) => /^[\w.@!+~-]+$/.test(s) && s !== '.' && s !== '..';
+
+  /** A request below /registry/<prefix> of a registry in mock-registries/. */
+  async function registered(registry, rest) {
+    for (const route of registry.routes) {
+      const m = route.pattern.exec(rest);
+      const rel = m && route.file(m);
+      if (!rel || !rel.every(safeSegment)) continue;
+      const body = await document(['registry', registry.prefix, ...rel], () => route.url(upstream[registry.prefix] ?? registry.upstream, m), route.trim, `${registry.prefix} ${rest}`, route.text);
+      return { body, type: route.text ? 'text/plain; charset=utf-8' : 'application/json' };
+    }
+    miss(`${registry.prefix} ${rest}`);
+    return { body: undefined };
   }
 
   const server = http.createServer(async (req, res) => {
@@ -245,6 +266,11 @@ async function startMockServer({ fixtureDirs, fixtureDir, port = 0, host = '127.
         const d = await document(['eol', `${product}.json`], () => `${upstream.eol}/products/${product}`, trimEol, `end-of-life product ${product}`);
         return d ? send(res, 200, d) : send(res, 404, { error: 'Not found' });
       }
+      const registry = req.method === 'GET' ? REGISTRIES.find((r) => url.pathname.startsWith(`/registry/${r.prefix}/`)) : undefined;
+      if (registry) {
+        const { body, type } = await registered(registry, decodeURIComponent(url.pathname.slice(`/registry/${registry.prefix}`.length)));
+        return body === undefined ? send(res, 404, { error: 'Not found' }) : send(res, 200, body, type);
+      }
       miss(`${req.method} ${url.pathname}`);
       send(res, 404, { error: 'not a mock endpoint' });
     } catch (e) {
@@ -264,6 +290,7 @@ async function startMockServer({ fixtureDirs, fixtureDir, port = 0, host = '127.
       PKG_GUARD_REGISTRY_NPM: `${base}/registry/npm`,
       PKG_GUARD_REGISTRY_PACKAGIST: `${base}/registry/packagist`,
       PKG_GUARD_EOL_URL: `${base}/eol`,
+      ...Object.fromEntries(REGISTRIES.map((r) => [r.env, `${base}/registry/${r.prefix}`])),
     },
     requests,
     misses,
@@ -309,6 +336,12 @@ async function recordFixture(fixtureDir, { engine = compiledEngine(), upstream =
       if (mock.pending()) throw new Error('recording failed, the scan gave up on a request that was still running');
       if (mock.failures.length) throw new Error(`recording failed, the old recordings are unchanged:\n${mock.failures.join('\n')}`);
       process.stdout.write(`recorded ${rel}: ${r.result.findings.length} findings, notes: ${JSON.stringify(r.result.notes)}\n`);
+      // the Compatibility check asks for more than a scan does
+      if (readJson(path.join(root, 'record.json'))?.report) {
+        const report = JSON.parse(await handle(JSON.stringify({ id: 2, method: 'upgradeReport', params: { text: fs.readFileSync(pkgFile, 'utf8'), pkgFile, settings } })));
+        if (report.error) throw new Error(`${rel}: ${report.error}`);
+        if (mock.pending() || mock.failures.length) throw new Error(`recording failed, the old recordings are unchanged:\n${mock.failures.join('\n')}`);
+      }
     }
     const recorded = path.join(root, 'recorded');
     fs.rmSync(recorded, { recursive: true, force: true });

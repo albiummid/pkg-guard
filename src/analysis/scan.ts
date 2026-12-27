@@ -52,11 +52,24 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
   const resolved = await adapter.resolve(text, pkgFile, s, opts);
   const { result, graph: g, floorRanges, lockDir } = resolved;
   if (resolved.unreadable) return result;
-  const { entries, notes } = result;
+  const { notes } = result;
+
+  const pack = frameworkPackFor(adapter.id, result.entries);
+  if (pack?.skips) {
+    const skipped = result.entries.filter((e) => pack.skips!(e));
+    result.entries = result.entries.filter((e) => !skipped.includes(e));
+    for (const { name } of skipped) {
+      // the same name can be declared again in another section
+      if (result.entries.some((e) => e.name === name)) continue;
+      result.installed.delete(name);
+      floorRanges.delete(name);
+      g.roots.delete(name);
+    }
+  }
+  if (pack?.notes) notes.push(...pack.notes);
+  const { entries } = result;
 
   result.duplicates = duplicateGroups(g, adapter.versions.compare);
-
-  const pack = frameworkPackFor(adapter.id, entries);
   if (pack) await applyFramework(pack, result, s, adapter.versions);
 
   // 2. registry (updates + deprecations, and the versions a range allows when nothing is installed)
@@ -85,7 +98,7 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
       // above for available Updates; without it (update checks off, no registry data) only the Floor version is, as a plain query.
       const floorOnly = new Map<string, string[]>();
       nodes = nodes.map((n) => {
-        const range = floorRanges.get(n.name);
+        const range = adapter.versions.exactVersions ? undefined : floorRanges.get(n.name);
         if (!range || g.roots.get(n.name) !== `${n.name}@${n.version}`) return n;
         const info = result.info.get(n.name);
         const allowed = (info?.versions ?? []).filter((v) => adapter.versions.satisfies(v, range));

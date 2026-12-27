@@ -43,6 +43,11 @@ export interface ScanOptions {
  * ecosystem (semver, PEP 440, Go's pseudo-versions, ...). Anything about ranges is only asked of ecosystems that have ranges.
  */
 export interface VersionScheme {
+  /**
+   * The manifest names exact versions, not ranges (Go). The core then has no Floor version, no Allowed versions and no Stale range
+   * for this ecosystem.
+   */
+  readonly exactVersions?: true;
   compare(a: string, b: string): number;
   gt(a: string, b: string): boolean;
   /** Not a prerelease (or the ecosystem's equivalent). */
@@ -131,6 +136,8 @@ export interface AuditFallback {
 
 /** The Pin capability: forcing a version of a transitive package from the manifest. Absent when the ecosystem has no way to. */
 export interface PinCapability {
+  /** The Declared range that forces `version`; `^version` when absent. Use `pinRange` below, never this directly. */
+  range?(version: string): string;
   /** The manifest a Pin must be written to, when that is not the scanned one. */
   target(pkgFile: string | undefined, text?: string): string | undefined;
   /** The edit a single Pin Fix makes. */
@@ -142,6 +149,9 @@ export interface PinCapability {
   /** What to do when no global Pin is offered for a row of the upgrade report, if the tool has something to suggest. */
   hint(r: ScanResult, row: { name: string; fixedIn?: string }, hits: Hit[]): string | undefined;
 }
+
+/** The Declared range a Pin to `version` writes. */
+export const pinRange = (pin: PinCapability | undefined, version: string): string => pin?.range?.(version) ?? `^${version}`;
 
 /** The Compatibility check of an Update, with the rules the ecosystem has. */
 export interface CompatCapability {
@@ -224,7 +234,7 @@ export interface EcosystemAdapter {
   /** The manifest file names this ecosystem handles. The first is the one a project is created with. */
   readonly manifestNames: readonly string[];
   /** Further file names it handles, for manifests whose name follows a pattern (`Dockerfile.dev`). */
-  matchesManifest?(fileName: string): boolean;
+  matchesManifest?(fileName: string, file: string): boolean;
   readonly versions: VersionScheme;
   readonly registry: RegistryClient;
 

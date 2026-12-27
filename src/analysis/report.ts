@@ -3,7 +3,7 @@ import * as path from 'path';
 import { compatFor } from './fixes';
 import { reportedHits } from './findings';
 import { activeSuppressions } from './suppressions';
-import type { VersionScheme } from '../ecosystems/adapter';
+import { pinRange, type VersionScheme } from '../ecosystems/adapter';
 import { DEFAULT_ECOSYSTEM, frameworkPackFor, registryUrlFor, resolveAdapter } from '../ecosystems/registry';
 import { Bucket, BumpKind, CompatMap, CompatReport, DeprecatedRow, Finding, Hit, Issue, ReportRow, SEVERITY_RANK, ScanResult, Settings, UncheckedDep, UpgradeReport, VulnRow } from '../types';
 import { OverrideAudit, OverrideRequest, OverrideRow } from '../types/overrides';
@@ -117,7 +117,7 @@ function vulnFixVersion(findings: Finding[], name: string, v: VersionScheme): st
     if (f.kind !== 'vuln' || f.entry.name !== name) continue;
     for (const fx of f.fixes) {
       if (fx.type !== 'setVersion') continue;
-      const base = f.target ?? v.floorVersion(fx.range);
+      const base = f.target ?? (v.exactVersions ? fx.range : v.floorVersion(fx.range));
       if (base && (!best || v.compare(base, best) > 0)) best = base;
     }
   }
@@ -216,7 +216,7 @@ function describeFixes(r: ScanResult, findings: Finding[], groups: Map<string, V
     for (const f of findings) {
       for (const fx of f.fixes) {
         if (x.direct && f.kind === 'vuln' && f.entry.name === x.name && fx.type === 'setVersion') fixes.add(fixTitle(fx.title));
-        if (!x.direct && f.kind === 'transitive' && fx.type === 'addOverride' && fx.name === x.name && fx.range === `^${x.fixedIn}`) fixes.add(fixTitle(fx.title));
+        if (!x.direct && f.kind === 'transitive' && fx.type === 'addOverride' && fx.name === x.name && fx.range === pinRange(adapter.pin, x.fixedIn!)) fixes.add(fixTitle(fx.title));
       }
     }
     const pinned = fixes.size > 0 && !x.direct;
@@ -242,7 +242,7 @@ function describeFixes(r: ScanResult, findings: Finding[], groups: Map<string, V
       ? 'no fixed version known'
       : newMajor
         ? `fixed only in ${x.fixedIn} (a new major); upgrade the parent ${hits[0].path[0]}`
-      : r.entries.some((e) => e.name === x.name) || r.rootDeclared?.has(x.name)
+      : r.entries.some((e) => e.name === x.name && !r.indirect?.has(e.name)) || r.rootDeclared?.has(x.name)
         ? `${x.name} is also a direct dependency; update it there`
         : others.some((c) => v.major(c) !== fixedMajor)
           ? `no Pin: a global one would force copies in several majors (${[x.version, ...others].sort(v.compare).join(', ')}) onto one`
@@ -269,7 +269,7 @@ export function buildUpgradeReport(r: ScanResult, findings: Finding[], s: Settin
   if (!s.enableOutdated) notes.push('Update checks are disabled (pkgGuard.enableOutdated), so no upgrades were collected.');
 
   for (const e of s.enableOutdated ? r.entries : []) {
-    if (ignoredPackages.has(e.name)) continue;
+    if (ignoredPackages.has(e.name) || r.indirect?.has(e.name)) continue;
     const installed = r.installed.get(e.name);
     const info = r.info.get(e.name);
     // a Floor version is a guess from the range, not an installed copy: no upgrades or deprecations are claimed for it
@@ -362,7 +362,7 @@ function candidates(r: ScanResult, s: Settings, now?: Date): { name: string; kin
   return r.entries.flatMap((e) => {
     const installed = r.installed.get(e.name);
     const info = r.info.get(e.name);
-    if (ignoredPackages.has(e.name) || !installed || !info) return [];
+    if (ignoredPackages.has(e.name) || r.indirect?.has(e.name) || !installed || !info) return [];
     const targets = resolveAdapter({ ecosystem: r.ecosystem }).versions.bumpTargets(installed, info.versions);
     return (['patch', 'minor', 'major'] as BumpKind[]).flatMap((kind) => (targets[kind] ? [{ name: e.name, kind, target: targets[kind]! }] : []));
   });

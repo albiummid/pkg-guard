@@ -19,6 +19,17 @@
     "php",
     "composer",
     "laravel",
+    "dart",
+    "flutter",
+    "pub",
+    "rust",
+    "cargo",
+    "crates",
+    "go",
+    "golang",
+    "python",
+    "pip",
+    "pypi",
     "vulnerability",
     "security",
     "dependencies",
@@ -54,7 +65,18 @@
     "workspaceContains:**/*.dockerfile",
     "workspaceContains:**/*.containerfile",
     "onLanguage:dockerfile",
-    "workspaceContains:**/composer.json"
+    "workspaceContains:**/composer.json",
+    "workspaceContains:**/pubspec.yaml",
+    "onLanguage:yaml",
+    "workspaceContains:**/Cargo.toml",
+    "onLanguage:toml",
+    "workspaceContains:**/go.mod",
+    "onLanguage:go.mod",
+    "workspaceContains:**/pyproject.toml",
+    "workspaceContains:**/requirements*.txt",
+    "workspaceContains:**/requirements/*.txt",
+    "workspaceContains:**/Pipfile",
+    "onLanguage:pip-requirements"
   ],
   "contributes": {
     "viewsContainers": {
@@ -679,6 +701,26 @@
           "type": "boolean",
           "default": false,
           "description": "Scan PHP (Composer) manifests (composer.json). This ecosystem is in preview, so it is off unless turned on."
+        },
+        "pkgGuard.ecosystems.Pub.enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Scan Dart and Flutter (Pub) manifests (pubspec.yaml). This ecosystem is in preview, so it is off unless turned on."
+        },
+        "pkgGuard.ecosystems.crates.io.enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Scan Rust (Cargo) manifests (Cargo.toml). This ecosystem is in preview, so it is off unless turned on."
+        },
+        "pkgGuard.ecosystems.Go.enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Scan Go modules manifests (go.mod). This ecosystem is in preview, so it is off unless turned on."
+        },
+        "pkgGuard.ecosystems.PyPI.enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Scan Python (PyPI) manifests (pyproject.toml, requirements.txt, Pipfile). This ecosystem is in preview, so it is off unless turned on."
         }
       }
     }

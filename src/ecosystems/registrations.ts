@@ -29,3 +29,17 @@ export const ECOSYSTEM_REGISTRATIONS: readonly EcosystemRegistration[] = data.ec
 export function registrationOf(id: string): EcosystemRegistration | undefined {
   return ECOSYSTEM_REGISTRATIONS.find((r) => r.id === id);
 }
+
+/** A registration glob over a path with "/": the same reading as `globBody` in scripts/ecosystemRegistrations.js. */
+export function globRegex(glob: string): RegExp {
+  let out = '';
+  for (let i = 0; i < glob.length; i++) {
+    if (glob.startsWith('**/', i)) {
+      out += '(?:.*/)?';
+      i += 2;
+    } else if (glob[i] === '*') out += '[^/]*';
+    else if (glob[i] === '?') out += '[^/]';
+    else out += glob[i].replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  }
+  return new RegExp(`^${out}$`);
+}
