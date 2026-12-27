@@ -48,6 +48,7 @@ async function run() {
       () => console.error(`Screenshot of the failure: ${shot}`),
       (err) => console.error(`No screenshot of the failure: ${err.message}`),
     );
+    h.keepLogs(vs.work, 'findings-ui');
     throw e;
   } finally {
     await vs.close();

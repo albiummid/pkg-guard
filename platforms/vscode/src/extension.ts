@@ -128,7 +128,9 @@ function summaryCard(uri: string, summary: LineSummary, findings: Finding[], usa
   // ignoring stays in the Quick Fix menu: a line can have dozens of advisories
   const links = findings.flatMap((f) => f.fixes.filter((fx) => fx.type !== 'ignoreAdvisory' && fx.type !== 'ignorePackage').map((fx) => {
     // the link names the Finding and the Fix itself, not their position in a list that a re-scan may have reordered
-    const args = encodeURIComponent(JSON.stringify([uri, f.entry.line, f.kind, f.message, fx]));
+    // VS Code percent-decodes a command link's arguments a second time, which would turn the %3A of a Windows drive (or the
+    // %20 of a space) inside the URI into another URI. Written as a JSON escape, a % survives both decodes.
+    const args = encodeURIComponent(JSON.stringify([uri, f.entry.line, f.kind, f.message, fx]).replace(/%/g, '\\u0025'));
     return `[${escapeMarkdown(fx.title)}](command:pkgGuard.applyFix?${args})`;
   }));
   if (links.length) blocks.push(links.join('  \n'));
