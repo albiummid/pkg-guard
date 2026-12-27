@@ -41,8 +41,11 @@ const SMOKE_ONLY = {
   },
   Pub: {
     manifest: 'pubspec.yaml',
-    files: { 'pubspec.yaml': 'name: smoke\ndependencies:\n  http: ^0.13.0\n' },
-    outdated: 'http',
+    dir: path.join(root, 'src', 'test', 'fixtures', 'mock', 'pub', 'project'),
+    vulnerable: 'archive',
+    outdated: 'oauth2',
+    kinds: ['transitive', 'deprecated'],
+    expectedNotes: [/in preview/],
   },
   'crates.io': {
     manifest: 'Cargo.toml',
