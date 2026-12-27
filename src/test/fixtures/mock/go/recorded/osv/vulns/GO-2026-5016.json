@@ -1,0 +1,69 @@
+{
+  "id": "GO-2026-5016",
+  "summary": "Invoking memory leak when rejecting channels can lead to DoS in golang.org/x/crypto/ssh",
+  "aliases": [
+    "CVE-2026-39827",
+    "GHSA-qpw4-5x99-6vjp"
+  ],
+  "modified": "2026-12-19T13:12:48.399833229Z",
+  "published": "2026-05-22T02:08:34Z",
+  "database_specific": {
+    "url": "https://pkg.go.dev/vuln/GO-2026-5016",
+    "review_status": "REVIEWED"
+  },
+  "references": [
+    {
+      "type": "REPORT",
+      "url": "https://go.dev/issue/35127"
+    },
+    {
+      "type": "FIX",
+      "url": "https://go.dev/cl/781320"
+    },
+    {
+      "type": "WEB",
+      "url": "https://groups.google.com/g/golang-announce/c/a082jnz-LvI"
+    }
+  ],
+  "affected": [
+    {
+      "package": {
+        "name": "golang.org/x/crypto",
+        "ecosystem": "Go",
+        "purl": "pkg:golang/golang.org/x/crypto"
+      },
+      "ranges": [
+        {
+          "type": "SEMVER",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "0.52.0"
+            }
+          ]
+        }
+      ],
+      "ecosystem_specific": {
+        "imports": [
+          {
+            "symbols": [
+              "channel.Reject"
+            ],
+            "path": "golang.org/x/crypto/ssh"
+          }
+        ]
+      },
+      "database_specific": {
+        "source": "https://vuln.go.dev/ID/GO-2026-5016.json"
+      }
+    }
+  ],
+  "schema_version": "1.7.5",
+  "credits": [
+    {
+      "name": "Ziyan Zhou"
+    }
+  ]
+}
