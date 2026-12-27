@@ -9,7 +9,7 @@ on:
         description: IDE to capture
         type: choice
         # Each IDE in IDES of scripts/media.js; one that needs more than Node adds its setup steps below.
-        options: [vscode]
+        options: [vscode, jetbrains]
         default: vscode
       ecosystems:
         description: Ecosystems to capture, space-separated (empty means every ecosystem with a showcase project)
@@ -47,15 +47,33 @@ jobs:
           apt-get install -y --no-install-recommends ffmpeg=7:6.1.1-3ubuntu5 fonts-dejavu-core=2.37-8
           ffmpeg -version | head -n 1
       - uses: ./.github/actions/setup-node-deps
+      # The JetBrains capture builds the plugin, then IDE Starter downloads the IDE. platforms/jetbrains/scripts/media.js starts
+      # its own Xvfb, so it is not run under xvfb-run.
+      - if: inputs.ide == 'jetbrains'
+        uses: actions/setup-java@v6
+        with:
+          # the container has no cached JDK, so it is downloaded on every run
+          distribution: zulu
+          java-version: 21
+      - if: inputs.ide == 'jetbrains'
+        uses: gradle/actions/setup-gradle@v6
       - name: Capture
         run: |
           # shellcheck disable=SC2086 # ECOSYSTEMS is split into one argument per ecosystem on purpose
-          xvfb-run -a -s "-screen 0 1920x1080x24" pnpm cli media capture "$IDE" $ECOSYSTEMS --out media-out/first
+          if [ "$IDE" = vscode ]; then
+            xvfb-run -a -s "-screen 0 1920x1080x24" pnpm cli media capture "$IDE" $ECOSYSTEMS --out media-out/first
+          else
+            pnpm cli media capture "$IDE" $ECOSYSTEMS --out media-out/first
+          fi
       - name: Capture again and compare the two runs
         if: inputs.check_stable
         run: |
           # shellcheck disable=SC2086 # ECOSYSTEMS is split into one argument per ecosystem on purpose
-          xvfb-run -a -s "-screen 0 1920x1080x24" pnpm cli media capture "$IDE" $ECOSYSTEMS --out media-out/second --no-gifs
+          if [ "$IDE" = vscode ]; then
+            xvfb-run -a -s "-screen 0 1920x1080x24" pnpm cli media capture "$IDE" $ECOSYSTEMS --out media-out/second --no-gifs
+          else
+            pnpm cli media capture "$IDE" $ECOSYSTEMS --out media-out/second --no-gifs
+          fi
           pnpm cli media compare media-out/first media-out/second --strict
       - uses: actions/upload-artifact@v7
         if: always()
@@ -64,6 +82,8 @@ jobs:
           path: |
             media-out/
             platforms/vscode/.vscode-test/*-failure.png
+            platforms/jetbrains/build/media/
+            out/perf-startup/tests/**/log/
           # .vscode-test is a hidden folder
           include-hidden-files: true
           if-no-files-found: warn

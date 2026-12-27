@@ -143,6 +143,13 @@ tasks.buildPlugin { finalizedBy(copyToOutput) }
 tasks.named<Test>("testUi") {
     systemProperty("pkgguard.repoRoot", repoRoot.absolutePath)
     providers.systemProperty("pkgguard.node").orNull?.let { systemProperty("pkgguard.node", it) }
+    // The media capture (pnpm cli media capture jetbrains, dev.pkgguard.ui.media.MediaCapture) is asked for with -Dpkgguard.media.*.
+    // It screenshots the IDE's window from the test JVM, which therefore needs the display too (platforms/jetbrains/scripts/media.js).
+    val media = providers.systemPropertiesPrefixedBy("pkgguard.media.").get()
+    if (media.isNotEmpty()) {
+        systemProperties(media)
+        systemProperty("java.awt.headless", "false")
+    }
     // the test JVM only drives the IDE, which runs in its own process
     maxParallelForks = 1
     testLogging {
