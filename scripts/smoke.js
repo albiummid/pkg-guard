@@ -55,8 +55,12 @@ const SMOKE_ONLY = {
   },
   Go: {
     manifest: 'go.mod',
-    files: { 'go.mod': 'module example.com/smoke\n\ngo 1.21\n\nrequire golang.org/x/text v0.3.0\n' },
-    outdated: 'golang.org/x/text',
+    files: { 'go.mod': 'module example.com/smoke\n\ngo 1.21\n\nrequire (\n\tgithub.com/golang/protobuf v1.5.0\n\tgolang.org/x/text v0.3.0\n)\n' },
+    vulnerable: 'golang.org/x/text',
+    // another module: the Update of a vulnerable one is its Fix, not a separate suggestion
+    outdated: 'github.com/golang/protobuf',
+    // the workspace is not trusted and nothing is indirect, so only the preview note is expected
+    expectedNotes: [/in preview/],
   },
   PyPI: {
     manifest: 'requirements.txt',

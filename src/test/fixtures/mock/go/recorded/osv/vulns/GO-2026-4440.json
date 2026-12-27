@@ -1,0 +1,76 @@
+{
+  "id": "GO-2026-4440",
+  "summary": "Quadratic parsing complexity in golang.org/x/net/html",
+  "aliases": [
+    "CVE-2025-47911",
+    "GHSA-w4gw-w5jq-g9jh"
+  ],
+  "modified": "2026-12-19T01:12:49.455381211Z",
+  "published": "2026-02-05T17:23:14Z",
+  "database_specific": {
+    "review_status": "REVIEWED",
+    "url": "https://pkg.go.dev/vuln/GO-2026-4440"
+  },
+  "references": [
+    {
+      "type": "FIX",
+      "url": "https://go.dev/cl/709876"
+    },
+    {
+      "type": "REPORT",
+      "url": "https://github.com/golang/vulndb/issues/4440"
+    },
+    {
+      "type": "WEB",
+      "url": "https://groups.google.com/g/golang-announce/c/jnQcOYpiR2c"
+    }
+  ],
+  "affected": [
+    {
+      "package": {
+        "name": "golang.org/x/net",
+        "ecosystem": "Go",
+        "purl": "pkg:golang/golang.org/x/net"
+      },
+      "ranges": [
+        {
+          "type": "SEMVER",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "0.45.0"
+            }
+          ]
+        }
+      ],
+      "ecosystem_specific": {
+        "imports": [
+          {
+            "path": "golang.org/x/net/html",
+            "symbols": [
+              "Parse",
+              "ParseFragment",
+              "ParseFragmentWithOptions",
+              "ParseWithOptions",
+              "parser.parse"
+            ]
+          }
+        ]
+      },
+      "database_specific": {
+        "source": "https://vuln.go.dev/ID/GO-2026-4440.json"
+      }
+    }
+  ],
+  "schema_version": "1.7.3",
+  "credits": [
+    {
+      "name": "Guido Vranken"
+    },
+    {
+      "name": "Jakub Ciolek"
+    }
+  ]
+}
