@@ -46,8 +46,9 @@ const SMOKE_ONLY = {
   },
   'crates.io': {
     manifest: 'Cargo.toml',
-    files: { 'Cargo.toml': '[package]\nname = "smoke"\nversion = "0.1.0"\n\n[dependencies]\nserde = "1.0.100"\n' },
+    files: { 'Cargo.toml': '[package]\nname = "smoke"\nversion = "0.1.0"\n\n[dependencies]\nserde = "1.0.100"\n', 'Cargo.lock': 'version = 3\n\n[[package]]\nname = "serde"\nversion = "1.0.100"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\n' },
     outdated: 'serde',
+    expectedNotes: [/in preview/],
   },
   Go: {
     manifest: 'go.mod',
