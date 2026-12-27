@@ -1,0 +1,81 @@
+{
+  "id": "GHSA-r6v5-fh4h-64xc",
+  "summary": "time vulnerable to stack exhaustion Denial of Service attack",
+  "aliases": [
+    "CVE-2026-25727",
+    "RUSTSEC-2026-0009"
+  ],
+  "modified": "2026-09-10T03:50:35.583241382Z",
+  "published": "2026-02-05T17:57:55Z",
+  "database_specific": {
+    "nvd_published_at": "2026-02-06T20:16:11Z",
+    "cwe_ids": [
+      "CWE-121"
+    ],
+    "severity": "MODERATE",
+    "github_reviewed": true,
+    "github_reviewed_at": "2026-02-05T17:57:55Z"
+  },
+  "references": [
+    {
+      "type": "WEB",
+      "url": "https://github.com/time-rs/time/security/advisories/GHSA-r6v5-fh4h-64xc"
+    },
+    {
+      "type": "ADVISORY",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-25727"
+    },
+    {
+      "type": "WEB",
+      "url": "https://github.com/time-rs/time/commit/1c63dc7985b8fa26bd8c689423cc56b7a03841ee"
+    },
+    {
+      "type": "PACKAGE",
+      "url": "https://github.com/time-rs/time"
+    },
+    {
+      "type": "WEB",
+      "url": "https://github.com/time-rs/time/blob/main/CHANGELOG.md#0347-2026-02-05"
+    },
+    {
+      "type": "WEB",
+      "url": "https://github.com/time-rs/time/releases/tag/v0.3.47"
+    },
+    {
+      "type": "WEB",
+      "url": "https://rustsec.org/advisories/RUSTSEC-2026-0009.html"
+    }
+  ],
+  "affected": [
+    {
+      "package": {
+        "name": "time",
+        "ecosystem": "crates.io",
+        "purl": "pkg:cargo/time"
+      },
+      "ranges": [
+        {
+          "type": "SEMVER",
+          "events": [
+            {
+              "introduced": "0.3.6"
+            },
+            {
+              "fixed": "0.3.47"
+            }
+          ]
+        }
+      ],
+      "database_specific": {
+        "source": "https://github.com/github/advisory-database/blob/main/advisories/github-reviewed/2026/02/GHSA-r6v5-fh4h-64xc/GHSA-r6v5-fh4h-64xc.json"
+      }
+    }
+  ],
+  "schema_version": "1.9.0",
+  "severity": [
+    {
+      "type": "CVSS_V4",
+      "score": "CVSS:4.0/AV:N/AC:H/AT:N/PR:L/UI:A/VC:N/VI:N/VA:H/SC:N/SI:N/SA:H"
+    }
+  ]
+}
