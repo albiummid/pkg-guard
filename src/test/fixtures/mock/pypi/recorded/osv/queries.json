@@ -1,0 +1,124 @@
+{
+  "PyPI": {
+    "certifi@2024.7.4": [
+      "GHSA-6q48-6c7w-9gw2",
+      "PYSEC-2026-4320"
+    ],
+    "charset-normalizer@3.5.3": [],
+    "click@8.1.8": [],
+    "click@8.5.1": [],
+    "colorama@0.4.6": [],
+    "flask@2.2.2": [
+      "GHSA-68rp-wp8r-4726",
+      "GHSA-m2qf-hxjv-5gpq",
+      "PYSEC-2023-62",
+      "PYSEC-2026-2151"
+    ],
+    "idna@": [
+      "GHSA-65pc-fj4g-8rjx",
+      "GHSA-jjg7-2v4v-x38h",
+      "PYSEC-2024-60",
+      "PYSEC-2026-215"
+    ],
+    "idna@3.15": [],
+    "idna@3.20": [],
+    "idna@3.22": [],
+    "importlib-metadata@8.5.0": [],
+    "importlib-metadata@8.7.1": [],
+    "itsdangerous@2.2.0": [],
+    "jinja2@3.1.6": [],
+    "markupsafe@2.1.5": [],
+    "markupsafe@3.0.4": [],
+    "pyyaml@5.3.1": [
+      "GHSA-8q59-q68h-6hv4",
+      "PYSEC-2021-142"
+    ],
+    "requests@": [
+      "GHSA-652x-xj99-gmcc",
+      "GHSA-9hjg-9r4m-mvj7",
+      "GHSA-9wx4-h78v-vm56",
+      "GHSA-cfj3-7x9c-4p3h",
+      "GHSA-gc5v-m9x4-r6x2",
+      "GHSA-j8r2-6x86-q33q",
+      "GHSA-pg2w-x9wp-vw92",
+      "GHSA-x84v-xcm2-53pg",
+      "PYSEC-2014-13",
+      "PYSEC-2014-14",
+      "PYSEC-2015-17",
+      "PYSEC-2018-28",
+      "PYSEC-2023-74",
+      "PYSEC-2026-1872",
+      "PYSEC-2026-1873",
+      "PYSEC-2026-2275"
+    ],
+    "requests@2.31.0": [
+      "GHSA-9hjg-9r4m-mvj7",
+      "GHSA-9wx4-h78v-vm56",
+      "GHSA-gc5v-m9x4-r6x2",
+      "PYSEC-2026-1872",
+      "PYSEC-2026-1873",
+      "PYSEC-2026-2275"
+    ],
+    "requests@2.32.0": [
+      "GHSA-9hjg-9r4m-mvj7",
+      "GHSA-gc5v-m9x4-r6x2",
+      "PYSEC-2026-1872",
+      "PYSEC-2026-2275"
+    ],
+    "requests@2.32.4": [
+      "GHSA-gc5v-m9x4-r6x2",
+      "PYSEC-2026-2275"
+    ],
+    "requests@2.32.5": [
+      "GHSA-gc5v-m9x4-r6x2",
+      "PYSEC-2026-2275"
+    ],
+    "requests@2.34.2": [],
+    "urllib3@1.26.5": [
+      "GHSA-2xpw-w6gg-jr37",
+      "GHSA-34jh-p97f-mpxf",
+      "GHSA-38jv-5279-wg99",
+      "GHSA-8988-9cw3-xx77",
+      "GHSA-g4mx-q9vg-27p4",
+      "GHSA-gm62-xv2j-4w53",
+      "GHSA-pq67-6m6q-mj2v",
+      "GHSA-qccp-gfcp-xxvc",
+      "GHSA-v845-jxx5-vc9f",
+      "GHSA-vxq7-64xx-v4gw",
+      "PYSEC-2023-192",
+      "PYSEC-2023-212",
+      "PYSEC-2026-141",
+      "PYSEC-2026-1994",
+      "PYSEC-2026-1995",
+      "PYSEC-2026-1996",
+      "PYSEC-2026-1998",
+      "PYSEC-2026-1999",
+      "PYSEC-2026-4175",
+      "PYSEC-2026-4177"
+    ],
+    "werkzeug@2.2.2": [
+      "GHSA-29vq-49wr-vm6x",
+      "GHSA-2g68-c3qc-8985",
+      "GHSA-87hc-h4r5-73f7",
+      "GHSA-f9vj-2wh5-fj8j",
+      "GHSA-g6x2-hccm-hh4m",
+      "GHSA-hgf8-39gv-g3f2",
+      "GHSA-hrfv-mqp8-q5rw",
+      "GHSA-px8h-6qxv-m22q",
+      "GHSA-q34m-jh98-gwm2",
+      "GHSA-xg9f-g7g7-2323",
+      "PYSEC-2023-221",
+      "PYSEC-2023-57",
+      "PYSEC-2023-58",
+      "PYSEC-2026-2043",
+      "PYSEC-2026-2044",
+      "PYSEC-2026-2045",
+      "PYSEC-2026-2046",
+      "PYSEC-2026-2320",
+      "PYSEC-2026-3417",
+      "PYSEC-2026-4312"
+    ],
+    "zipp@3.20.2": [],
+    "zipp@3.23.1": []
+  }
+}

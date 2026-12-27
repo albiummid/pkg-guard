@@ -1,0 +1,10 @@
+[tool.poetry]
+name = "billing"
+version = "0.1.0"
+
+[tool.poetry.dependencies]
+python = "^3.8"
+requests = { version = "^2.31.0", extras = ["socks"] }
+
+[tool.poetry.group.dev.dependencies.PyYAML]
+version = "5.3.1"
