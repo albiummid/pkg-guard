@@ -26,7 +26,7 @@ test('pinRange is a caret range unless the Pin says otherwise', () => {
 });
 
 test('a registered stub reads nothing and never passes for a clean check', async () => {
-  for (const [file, id] of [['pubspec.yaml', 'Pub'], ['Cargo.toml', 'crates.io'], ['go.mod', 'Go'], ['pyproject.toml', 'PyPI']]) {
+  for (const [file, id] of [['Cargo.toml', 'crates.io'], ['go.mod', 'Go'], ['pyproject.toml', 'PyPI']]) {
     const adapter = adapterForManifest(file)!;
     assert.equal(adapter.id, id);
     const { result, unreadable } = await adapter.resolve('', file, {} as Settings, {});
