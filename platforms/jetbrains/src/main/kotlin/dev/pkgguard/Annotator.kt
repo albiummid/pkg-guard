@@ -12,22 +12,20 @@ import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiFile
 
-fun isPackageJson(file: VirtualFile): Boolean = file.name == "package.json" && !file.path.contains("/node_modules/")
-
 fun severityOf(level: String): HighlightSeverity = when (level) {
     "error" -> HighlightSeverity.ERROR
     "warning" -> HighlightSeverity.WARNING
     else -> HighlightSeverity.WEAK_WARNING
 }
 
-/** Vulnerability / update / deprecation findings and usage hover tooltips on the dependency lines of package.json. */
-class PackageJsonAnnotator : ExternalAnnotator<PackageJsonAnnotator.Input, PackageJsonAnnotator.Result>() {
+/** Vulnerability / update / deprecation findings and usage hover tooltips on the dependency lines of a manifest of an enabled ecosystem. */
+class ManifestAnnotator : ExternalAnnotator<ManifestAnnotator.Input, ManifestAnnotator.Result>() {
     class Input(val file: VirtualFile, val text: String, val project: Project)
     class Result(val scan: ScanResponse, val usages: Map<String, DepUsage>)
 
     override fun collectInformation(file: PsiFile): Input? {
         val vf = file.virtualFile ?: return null
-        return if (isPackageJson(vf)) Input(vf, file.text, file.project) else null
+        return if (isEnabledManifest(file.project, vf)) Input(vf, file.text, file.project) else null
     }
 
     override fun doAnnotate(input: Input?): Result? {

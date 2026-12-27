@@ -29,6 +29,16 @@ const EXPECTED_KINDS = {
 
 /** Projects for ecosystems that have no showcase yet; a showcase entry of the same ecosystem takes over. */
 const SMOKE_ONLY = {
+  // The Laravel project the sidecar tests use. Not in showcases.json: the IDEs cannot open a composer.json yet.
+  Packagist: {
+    manifest: 'composer.json',
+    dir: path.join(root, 'src', 'test', 'fixtures', 'mock', 'composer', 'project'),
+    vulnerable: 'guzzlehttp/guzzle',
+    outdated: 'guzzlehttp/guzzle',
+    kinds: ['transitive', 'deprecated'],
+    // said on every scan of a Composer project
+    expectedNotes: [/in preview/, /no way to pin/],
+  },
   // No vulnerabilities: those come from a locally installed image scanner, not from an upstream API.
   // An old release line, so newer tags exist; its tag moves by design, so the scan looks up its digest.
   docker: {
@@ -59,7 +69,7 @@ function projects() {
 function problemsOf(ecosystem, project, reply) {
   if (reply.error !== undefined) return [`the scan failed: ${reply.error}`];
   const r = reply.result;
-  const problems = r.notes.map((n) => `the scan noted: ${n}`);
+  const problems = r.notes.filter((n) => !project.expectedNotes?.some((e) => e.test(n))).map((n) => `the scan noted: ${n}`);
   if (r.ecosystem !== ecosystem) problems.push(`read as ${r.ecosystem}, not ${ecosystem}`);
   if (!r.entries.length) problems.push('no dependencies were read from the manifest');
   // a registry lookup that fails leaves no note, only no data

@@ -62,6 +62,12 @@ an adapter plus fixtures.
   per-ecosystem section name to the Pin Fix; the other items move behind the adapter as the first non-npm adapter needs them.
 - `check` still scans `package.json` projects only: it reads the default ecosystem's manifest and workspaces through the adapter.
 
+## Update: Composer and the first framework pack (issue #81)
+
+- **Framework packs** live in `src/frameworks/`, are listed in the ecosystem registry with their status, and are data the core acts on: the package that identifies the framework, the other names companion packages require it by, and where its end-of-life dates come from. A pack imports no adapter.
+- **Seam additions**, all optional: `VersionScheme.rewriteRange` (an Update in the constraint's own style), `CompatCapability.accepts`, `EcosystemAdapter.noPinReason`, `UpgradeReportSupport.wording`, `DepEntry.importPrefixes` passed to `ImportSupport.locate`, and usage scanning that an import support may leave out.
+- Code every adapter needs is in the core: `jsonManifest.ts`, `analysis/versionKit.ts`, `sources/jsonCache.ts` and `sources/changelog.ts`.
+
 ## Alternatives considered
 
 - **Resolve the adapter from a global "current ecosystem".** Rejected: a polyglot repository scans manifests of several ecosystems at

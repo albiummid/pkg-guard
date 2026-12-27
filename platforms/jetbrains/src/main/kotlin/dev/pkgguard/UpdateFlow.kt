@@ -126,7 +126,7 @@ object UpdateFlow {
         }.orEmpty()
         if (edits.isEmpty()) return notify(project, "Nothing to update in ${file.name}.", NotificationType.WARNING)
         applyEdits(project, file, edits)
-        Installer.offer(project, file, pm)
+        Installer.offer(project, file, pm, updates.map { it.name })
     }
 
     /** Bulk update of every dependency to its newest patch / minor / major. */

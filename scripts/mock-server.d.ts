@@ -3,6 +3,8 @@
 export interface Upstream {
   osv: string;
   npm: string;
+  packagist?: string;
+  eol?: string;
 }
 
 export interface MockServerOptions {
@@ -23,7 +25,7 @@ export interface MockServer {
   /** base URL, such as http://127.0.0.1:53124 */
   url: string;
   /** the environment variables that point the sidecar at this server */
-  env: { PKG_GUARD_OSV_URL: string; PKG_GUARD_REGISTRY_NPM: string };
+  env: { PKG_GUARD_OSV_URL: string; PKG_GUARD_REGISTRY_NPM: string; PKG_GUARD_REGISTRY_PACKAGIST: string; PKG_GUARD_EOL_URL: string };
   /** every request served, as "METHOD /path" */
   requests: string[];
   /** every request no recording answered */

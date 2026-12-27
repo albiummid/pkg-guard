@@ -84,7 +84,7 @@ object FixVulns {
             if (pinFile !== file) saveDocument(pinFile) // the install must see the pins on disk
         }
         // the install is offered once; it saves `file` first
-        Installer.offer(project, file, st.pm)
+        Installer.offer(project, file, st.pm, plan.updates.map { it.name })
     }
 
     private fun pinsEffect(project: Project, file: VirtualFile, pins: List<PinParams>): FixEffect? {

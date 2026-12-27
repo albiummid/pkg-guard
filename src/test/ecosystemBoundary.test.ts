@@ -49,6 +49,11 @@ test('an ecosystem adapter does not reach into another ecosystem', () => {
   }
 });
 
+test('only the ecosystem registry names a framework pack', () => {
+  const named = CORE.filter((f) => rel(f) !== 'frameworks/pack.ts').flatMap((f) => importsOf(f).filter((t) => inside(t, 'frameworks') && t !== 'frameworks/pack').map((t) => `${rel(f)} imports ${t}`));
+  assert.deepEqual(named, []);
+});
+
 test('the boundary check finds a core file that imports an adapter module', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pg-boundary-'));
   try {

@@ -263,7 +263,7 @@ class PkgGuardService(private val project: Project) : Disposable {
                     if (project.isDisposed) return@invokeLater
                     val psi = PsiManager.getInstance(project)
                     for (f in FileEditorManager.getInstance(project).openFiles) {
-                        if (isPackageJson(f)) psi.findFile(f)?.let { DaemonRestart.restart(project, it) }
+                        if (isEnabledManifest(project, f)) psi.findFile(f)?.let { DaemonRestart.restart(project, it) }
                     }
                 }, project.disposed)
             }

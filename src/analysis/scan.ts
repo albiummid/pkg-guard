@@ -1,8 +1,10 @@
 import { OSV_DEFAULT, osvBase } from '../sources/endpoints';
 import { attribute } from './attribute';
 import { duplicateGroups } from './duplicates';
-import { resolveAdapter } from '../ecosystems/registry';
-import type { ScanOptions } from '../ecosystems/adapter';
+import { frameworkPackFor, registryUrlFor, resolveAdapter } from '../ecosystems/registry';
+import { isPastEol, releaseCycles } from '../sources/endOfLife';
+import type { FrameworkPack } from '../frameworks/pack';
+import type { ScanOptions, VersionScheme } from '../ecosystems/adapter';
 import { osvQuery, Pkg } from '../sources/osv';
 import { ScanResult, Settings } from '../types';
 
@@ -15,6 +17,29 @@ async function pool<T>(items: T[], n: number, fn: (x: T) => Promise<void>): Prom
       while (i < items.length) await fn(items[i++]);
     }),
   );
+}
+
+/** Records the framework a project uses and, from the end-of-life API, whether its installed release line has ended. */
+async function applyFramework(pack: FrameworkPack, r: ScanResult, s: Settings, versions: VersionScheme): Promise<void> {
+  const version = r.installed.get(pack.package);
+  // a Floor version is a guess: nothing is claimed about a release that may not be the one in use
+  const known = version && r.installedFrom?.get(pack.package) !== 'floor';
+  r.framework = { id: pack.id, ...(known ? { version } : {}) };
+  const eol = pack.endOfLife;
+  if (!eol) return;
+  if (!s.enableOutdated) {
+    r.notes.push(`Update checks are off, so ${pack.name} end-of-life notices were skipped.`);
+    return;
+  }
+  const cycle = known ? eol.cycle(version, versions) : undefined;
+  if (!cycle) return;
+  const cycles = await releaseCycles(eol.product);
+  if (!cycles) {
+    r.notes.push(`${pack.name} end-of-life dates could not be read, so it is not known whether ${pack.name} ${cycle} is still supported.`);
+    return;
+  }
+  const found = cycles.find((c) => c.name === cycle);
+  if (found && isPastEol(found)) r.framework.endOfLife = { package: pack.package, release: `${pack.name} ${cycle}`, since: found.eolFrom };
 }
 
 /**
@@ -31,14 +56,17 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
 
   result.duplicates = duplicateGroups(g, adapter.versions.compare);
 
+  const pack = frameworkPackFor(adapter.id, entries);
+  if (pack) await applyFramework(pack, result, s, adapter.versions);
+
   // 2. registry (updates + deprecations, and the versions a range allows when nothing is installed)
   if (s.enableOutdated) {
     const names = [...new Set(entries.filter((e) => result.installed.has(e.name) && adapter.isRegistryRange(e.range)).map((e) => e.name))];
     await pool(names, 8, async (n) => {
-      const info = await adapter.registry.fetchInfo(n, { registry: s.registry, pkgFile, trusted: !!s.trusted });
+      const info = await adapter.registry.fetchInfo(n, { registry: registryUrlFor(adapter.id, s), pkgFile, trusted: !!s.trusted });
       if (info) result.info.set(n, info);
     });
-    await adapter.digests?.prepare(result, s, { registry: s.registry, pkgFile, trusted: !!s.trusted });
+    await adapter.digests?.prepare(result, s, { registry: registryUrlFor(adapter.id, s), pkgFile, trusted: !!s.trusted });
   }
 
   // 3. vulnerabilities
@@ -70,6 +98,7 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
       const vulns = await osvQuery(nodes, loading, adapter);
       result.hits = attribute(g, vulns);
       result.source = 'osv';
+      if (!adapter.pin && adapter.noPinReason && result.hits.some((h) => h.path.length > 1 && h.vuln.fixedIn)) notes.push(adapter.noPinReason);
       if (loading.truncated) (result.vulnGaps ??= []).push(`${loading.truncated} ${loading.truncated === 1 ? 'package has' : 'packages have'} more advisories than were fetched`);
       if (loading.unloaded) {
         const n = loading.unloaded;

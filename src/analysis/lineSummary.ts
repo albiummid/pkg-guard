@@ -26,18 +26,19 @@ function targetOf(fs: Finding[]): { version: string; major: boolean } | undefine
 /** The line's text in words (editor) and in symbols (sidebar rows, which are narrow). Never claims that the version fixes everything. */
 function lineTexts(fs: Finding[], count: number): { text: string; short: string } {
   const target = targetOf(fs);
-  const deprecated = fs.some((f) => f.kind === 'deprecated');
+  // what the deprecation Finding says at the end of its line: `deprecated`, or `end of life` for a framework release
+  const deprecated = fs.find((f) => f.kind === 'deprecated')?.inline.replace(/^⚠ /, '');
   const unsynced = fs.find((f) => f.kind === 'unsynced')?.inline;
   if (count) {
     const noFix = !target && !deprecated && fs.filter(isVuln).every((f) => f.unfixed);
     const major = target?.major ? ' (major)' : '';
     return {
-      text: [`⚠ ${plural(count, 'vulnerability', 'vulnerabilities')}`, deprecated && 'deprecated', target && `update to ${target.version}${major}`, noFix && 'no fix yet'].filter(Boolean).join(', '),
-      short: [`⚠ ${count}${target ? ` → ${target.version}${major}` : ''}`, deprecated && 'deprecated', noFix && 'no fix'].filter(Boolean).join(' | '),
+      text: [`⚠ ${plural(count, 'vulnerability', 'vulnerabilities')}`, deprecated, target && `update to ${target.version}${major}`, noFix && 'no fix yet'].filter(Boolean).join(', '),
+      short: [`⚠ ${count}${target ? ` → ${target.version}${major}` : ''}`, deprecated, noFix && 'no fix'].filter(Boolean).join(' | '),
     };
   }
-  const words = [deprecated && '⚠ deprecated', unsynced, target && `${target.major ? 'major update' : 'update'} available: ${target.version}`].filter(Boolean);
-  const symbols = [deprecated && '⚠ deprecated', unsynced, target && (target.major ? `⇡ ${target.version} major` : `↑ ${target.version}`)].filter(Boolean);
+  const words = [deprecated && `⚠ ${deprecated}`, unsynced, target && `${target.major ? 'major update' : 'update'} available: ${target.version}`].filter(Boolean);
+  const symbols = [deprecated && `⚠ ${deprecated}`, unsynced, target && (target.major ? `⇡ ${target.version} major` : `↑ ${target.version}`)].filter(Boolean);
   return { text: words.join(', ') || fs[0].inline, short: symbols.join(' | ') || fs[0].inline };
 }
 

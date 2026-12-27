@@ -38,6 +38,10 @@ class PkgGuardSettings : PersistentStateComponent<PkgGuardSettings.State> {
         var auditFallback: Boolean = true
         var installAfterFix: String = "ask"
         var registry: String = "https://registry.npmjs.org"
+        /** Per ecosystem id: whether its manifests are scanned. Absent means the registry's default (a preview ecosystem is off). */
+        var ecosystems: MutableMap<String, Boolean> = mutableMapOf()
+        /** Per ecosystem id, except npm (which keeps `registry`): the registry URL its lookups use. */
+        var registries: MutableMap<String, String> = mutableMapOf()
         var ignoredAdvisories: MutableList<String> = mutableListOf()
         var ignoredPackages: MutableList<String> = mutableListOf()
         /** Suppressions with a reason and optional expiry, added from a Finding. The legacy lists above never expire. */
@@ -49,6 +53,9 @@ class PkgGuardSettings : PersistentStateComponent<PkgGuardSettings.State> {
     override fun loadState(s: State) {
         state = s
     }
+
+    /** Whether the manifests of an ecosystem are scanned: what the user set, else on for a stable ecosystem and off for a preview one. */
+    fun ecosystemEnabled(id: String): Boolean = state.ecosystems[id] ?: (GeneratedEcosystems.REGISTRATIONS.firstOrNull { it.id == id }?.preview != true)
 
     /** The options the scan runs with: the preset, with each option the user set explicitly on top. */
     fun resolved(): Presets.Values = state.let {
@@ -65,6 +72,7 @@ class PkgGuardSettings : PersistentStateComponent<PkgGuardSettings.State> {
         "minSeverity" to resolved().minSeverity,
         "auditFallback" to (state.auditFallback && ProjectTrust.isTrusted(project)),
         "registry" to state.registry,
+        "registries" to state.registries,
         "trusted" to ProjectTrust.isTrusted(project),
         "ignoredAdvisories" to state.ignoredAdvisories,
         "ignoredPackages" to state.ignoredPackages,
@@ -121,6 +129,16 @@ class PkgGuardConfigurable(private val project: Project) : BoundConfigurable("Pk
                     comboBox(listOf("ask", "auto", "never")).bindItem({ s.installAfterFix }, { s.installAfterFix = it ?: "ask" })
                 }
                 row("Registry:") { textField().bindText(s::registry).columns(COLUMNS_LARGE) }
+            }
+            group("Ecosystems") {
+                // one row per ecosystem of the registry; a preview ecosystem is off until it is turned on
+                for (ecosystem in GeneratedEcosystems.REGISTRATIONS) {
+                    val label = if (ecosystem.preview) "${ecosystem.displayName} (preview)" else ecosystem.displayName
+                    row { checkBox("Scan $label manifests").bindSelected({ project.service<PkgGuardSettings>().ecosystemEnabled(ecosystem.id) }, { s.ecosystems[ecosystem.id] = it }) }
+                    if (ecosystem.registryUrl != null && ecosystem.id != "npm") {
+                        row("$label registry:") { textField().bindText({ s.registries[ecosystem.id] ?: ecosystem.registryUrl }, { s.registries[ecosystem.id] = it }).columns(COLUMNS_LARGE) }
+                    }
+                }
             }
             group("Ignore") {
                 row("Advisories:") { textField().bindText(advisories.first, advisories.second).columns(COLUMNS_LARGE).comment("Comma separated GHSA-… / CVE-… ids") }

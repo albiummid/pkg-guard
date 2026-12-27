@@ -4,7 +4,7 @@ import { compatFor } from './fixes';
 import { reportedHits } from './findings';
 import { activeSuppressions } from './suppressions';
 import type { VersionScheme } from '../ecosystems/adapter';
-import { resolveAdapter } from '../ecosystems/registry';
+import { DEFAULT_ECOSYSTEM, frameworkPackFor, registryUrlFor, resolveAdapter } from '../ecosystems/registry';
 import { Bucket, BumpKind, CompatMap, CompatReport, DeprecatedRow, Finding, Hit, Issue, ReportRow, SEVERITY_RANK, ScanResult, Settings, UncheckedDep, UpgradeReport, VulnRow } from '../types';
 import { OverrideAudit, OverrideRequest, OverrideRow } from '../types/overrides';
 
@@ -18,6 +18,12 @@ function bucketOf(installed: string, kind: BumpKind, v: VersionScheme, compat?: 
 }
 
 const RANK: Record<Bucket, number> = { safe: 0, caution: 1, major: 2 };
+
+/** The other names by which dependents require `name`, when it is the framework of the project's framework pack. */
+function standsFor(ecosystem: string, name: string, entries: ScanResult['entries']) {
+  const pack = frameworkPackFor(ecosystem, entries);
+  return pack?.package === name ? pack.requiredAs : undefined;
+}
 
 /** A peer or dependent Compatibility issue of a row, with every other row whose upgrade resolves it (any bucket). */
 interface Need {
@@ -35,6 +41,8 @@ function resolves(x: ReportRow, issue: Issue, y: ReportRow, r: ScanResult, c: Co
   if (issue.dependent?.name !== y.name) return false;
   const m = r.info.get(y.name)?.manifests[y.target];
   if (!m) return c.companions.some((k) => k.name === y.name && k.to === y.target);
+  const adapter = resolveAdapter({ ecosystem: r.ecosystem });
+  if (adapter.compat?.accepts) return adapter.compat.accepts(m, x.name, x.target, standsFor(adapter.id, x.name, r.entries));
   const range = m.peerDependencies?.[x.name];
   return range === undefined || (v.isRange(range) && v.satisfies(x.target, range));
 }
@@ -109,7 +117,7 @@ function vulnFixVersion(findings: Finding[], name: string, v: VersionScheme): st
     if (f.kind !== 'vuln' || f.entry.name !== name) continue;
     for (const fx of f.fixes) {
       if (fx.type !== 'setVersion') continue;
-      const base = v.floorVersion(fx.range);
+      const base = f.target ?? v.floorVersion(fx.range);
       if (base && (!best || v.compare(base, best) > 0)) best = base;
     }
   }
@@ -308,7 +316,7 @@ export function buildUpgradeReport(r: ScanResult, findings: Finding[], s: Settin
     const names = unchecked.filter((u) => u.reason === reason).map((u) => u.name);
     if (names.length) notes.push(`${names.length} ${names.length === 1 ? 'dependency was' : 'dependencies were'} not checked because ${why}: ${names.join(', ')}`);
   }
-  if (rows.length && !compat) notes.push('Peer-dependency and Node-engine compatibility was not checked; "safe" only reflects the version numbers.');
+  if (rows.length && !compat) notes.push(adapter.report.wording?.unchecked ?? 'Peer-dependency and Node-engine compatibility was not checked; "safe" only reflects the version numbers.');
   else if (rows.some((x) => !x.checked)) notes.push('Compatibility could not be verified for some upgrades; they are classified by version number only.');
 
   notes.push(...r.notes);
@@ -372,7 +380,7 @@ export async function collectCompat(text: string, pkgFile: string, r: ScanResult
         const info = r.info.get(j.name);
         if (!info) continue;
         try {
-          out.set(compatKey(j.name, j.target), await compatFor({ text, pkgFile, name: j.name, target: j.target, info, registry: s.registry, trusted: s.trusted, installed: r.installed, infos: r.info }, r.ecosystem));
+          out.set(compatKey(j.name, j.target), await compatFor({ text, pkgFile, name: j.name, target: j.target, info, registry: registryUrlFor(r.ecosystem ?? DEFAULT_ECOSYSTEM, s), trusted: s.trusted, installed: r.installed, infos: r.info }, r.ecosystem));
         } catch {
           /* leave unchecked */
         }
@@ -478,8 +486,9 @@ export function formatUpgradeReport(r: UpgradeReport, ecosystem?: string): strin
     if (!rows.length) return;
     L.push('', `## ${title}`, '', blurb, '', ...table(rows), '', '```sh', ...resolveAdapter({ ecosystem }).report.installCommands(r.pm, rows), '```');
   };
-  group('✅ Safe to upgrade now', 'Patch releases and minor releases of stable (1.0.0+) packages. Semver promises no breaking changes, and no peer or engine conflicts were found.', r.rows.filter((x) => x.bucket === 'safe'));
-  group('⚠️ Review before upgrading', '0.x minor releases (which may break) and upgrades with peer-dependency or Node-engine problems.', r.rows.filter((x) => x.bucket === 'caution'));
+  const wording = resolveAdapter({ ecosystem }).report.wording;
+  group('✅ Safe to upgrade now', wording?.safe ?? 'Patch releases and minor releases of stable (1.0.0+) packages. Semver promises no breaking changes, and no peer or engine conflicts were found.', r.rows.filter((x) => x.bucket === 'safe'));
+  group('⚠️ Review before upgrading', wording?.caution ?? '0.x minor releases (which may break) and upgrades with peer-dependency or Node-engine problems.', r.rows.filter((x) => x.bucket === 'caution'));
   group('🚨 Major upgrades (potentially breaking)', 'A new major version. Read the changelog before applying.', r.rows.filter((x) => x.bucket === 'major'));
 
   if (r.overrides) L.push(...overridesSection(r.overrides));

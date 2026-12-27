@@ -1,0 +1,101 @@
+{
+  "id": "GHSA-2g6w-c7gx-fxj8",
+  "summary": "Guzzle: Reparsed URI string can bypass host-based checks",
+  "aliases": [
+    "CVE-2026-147643"
+  ],
+  "modified": "2026-12-22T19:00:56.447332332Z",
+  "published": "2026-12-22T18:45:01Z",
+  "database_specific": {
+    "nvd_published_at": null,
+    "cwe_ids": [
+      "CWE-1286",
+      "CWE-436",
+      "CWE-918",
+      "CWE-941"
+    ],
+    "severity": "MODERATE",
+    "github_reviewed": true,
+    "github_reviewed_at": "2026-12-22T18:45:01Z"
+  },
+  "references": [
+    {
+      "type": "WEB",
+      "url": "https://github.com/guzzle/guzzle/security/advisories/GHSA-2g6w-c7gx-fxj8"
+    },
+    {
+      "type": "ADVISORY",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-147643"
+    },
+    {
+      "type": "WEB",
+      "url": "https://github.com/guzzle/guzzle/pull/4084"
+    },
+    {
+      "type": "WEB",
+      "url": "https://github.com/guzzle/guzzle/commit/87b9f745d325fb58a328afcae599669c69b1e9e9"
+    },
+    {
+      "type": "PACKAGE",
+      "url": "https://github.com/guzzle/guzzle"
+    },
+    {
+      "type": "WEB",
+      "url": "https://github.com/guzzle/guzzle/releases/tag/8.5.5"
+    },
+    {
+      "type": "WEB",
+      "url": "https://www.vulncheck.com/advisories/guzzle-8.0.0-before-8.5.5-host-check-bypass-via-uri-reparsing"
+    }
+  ],
+  "affected": [
+    {
+      "package": {
+        "name": "guzzlehttp/guzzle",
+        "ecosystem": "Packagist",
+        "purl": "pkg:composer/guzzlehttp/guzzle"
+      },
+      "ranges": [
+        {
+          "type": "ECOSYSTEM",
+          "events": [
+            {
+              "introduced": "8.0.0"
+            },
+            {
+              "fixed": "8.5.5"
+            }
+          ]
+        }
+      ],
+      "versions": [
+        "8.0.0",
+        "8.0.1",
+        "8.0.2",
+        "8.0.3",
+        "8.1.0",
+        "8.2.0",
+        "8.2.1",
+        "8.3.0",
+        "8.3.1",
+        "8.3.2",
+        "8.4.0",
+        "8.5.0",
+        "8.5.1",
+        "8.5.2",
+        "8.5.3",
+        "8.5.4"
+      ],
+      "database_specific": {
+        "source": "https://github.com/github/advisory-database/blob/main/advisories/github-reviewed/2026/12/GHSA-2g6w-c7gx-fxj8/GHSA-2g6w-c7gx-fxj8.json"
+      }
+    }
+  ],
+  "schema_version": "1.9.3",
+  "severity": [
+    {
+      "type": "CVSS_V3",
+      "score": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:C/C:L/I:L/A:N"
+    }
+  ]
+}

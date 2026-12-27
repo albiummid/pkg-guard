@@ -1,0 +1,87 @@
+{
+  "$comment": "The registration data of every Ecosystem: the one source the engine (src/ecosystems/registrations.ts) and the repository CLI (scripts/ecosystemRegistrations.js) read. `pnpm cli version` generates the VS Code activation events, document selectors, keywords and settings, and the JetBrains file and annotator registrations, from it; `pnpm cli version --check` fails when they drift. Each id must match the id of an adapter in src/ecosystems/registry.ts. See GLOSSARY.md (Ecosystem registry).",
+  "ecosystems": [
+    {
+      "id": "npm",
+      "status": "stable",
+      "displayName": "npm",
+      "manifests": [
+        "package.json"
+      ],
+      "globs": [
+        "**/package.json"
+      ],
+      "languageIds": [
+        "json"
+      ],
+      "format": "json",
+      "keywords": [
+        "npm",
+        "package.json"
+      ],
+      "registry": {
+        "url": "https://registry.npmjs.org",
+        "setting": "pkgGuard.registry"
+      },
+      "excludes": []
+    },
+    {
+      "id": "docker",
+      "status": "preview",
+      "displayName": "Docker",
+      "manifests": [
+        "Dockerfile",
+        "Containerfile"
+      ],
+      "globs": [
+        "**/Dockerfile",
+        "**/Dockerfile.*",
+        "**/Containerfile",
+        "**/Containerfile.*",
+        "**/*.dockerfile",
+        "**/*.containerfile"
+      ],
+      "languageIds": [
+        "dockerfile"
+      ],
+      "format": "other",
+      "keywords": [
+        "docker",
+        "dockerfile",
+        "container",
+        "image"
+      ],
+      "registry": null,
+      "excludes": [
+        "**/Dockerfile.dockerignore",
+        "**/Dockerfile.containerignore",
+        "**/Containerfile.dockerignore",
+        "**/Containerfile.containerignore"
+      ]
+    },
+    {
+      "id": "Packagist",
+      "status": "preview",
+      "displayName": "PHP (Composer)",
+      "manifests": [
+        "composer.json"
+      ],
+      "globs": [
+        "**/composer.json"
+      ],
+      "languageIds": [
+        "json"
+      ],
+      "format": "json",
+      "keywords": [
+        "php",
+        "composer",
+        "laravel"
+      ],
+      "registry": null,
+      "excludes": [
+        "**/vendor/*/*/composer.json"
+      ]
+    }
+  ]
+}

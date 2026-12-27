@@ -15,6 +15,8 @@ export interface DepEntry {
    */
   versionStart: number;
   versionEnd: number;
+  /** The prefixes by which source files import the package (PHP namespaces), when the ecosystem maps imports by them. */
+  importPrefixes?: string[];
 }
 
 export interface KeyLoc {
@@ -23,9 +25,11 @@ export interface KeyLoc {
 }
 
 export interface PackageManager {
-  name: 'npm' | 'yarn' | 'pnpm' | 'bun' | 'docker';
+  name: 'npm' | 'yarn' | 'pnpm' | 'bun' | 'docker' | 'composer';
   /** Empty when the ecosystem has nothing to install (a Dockerfile). */
   installCmd: string;
+  /** The command that brings named packages in line with an edited manifest, where `installCmd` only installs what the lock says. The names are appended. */
+  updateCmd?: string;
   /** where a transitive pin goes in package.json (dotted path) */
   overrideSection: string;
   /** directory that holds the lockfile (where install must run), if one was found */

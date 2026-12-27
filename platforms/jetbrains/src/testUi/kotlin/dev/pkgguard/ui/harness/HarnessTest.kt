@@ -17,7 +17,7 @@ class HarnessTest {
     @Test
     fun `the mock server serves the recordings and names the endpoint overrides`() {
         MockServer.start(fixture).use { mock ->
-            assertEquals(setOf("PKG_GUARD_OSV_URL", "PKG_GUARD_REGISTRY_NPM"), mock.env.keys.filter { it.startsWith("PKG_GUARD_") }.toSet())
+            assertEquals(setOf("PKG_GUARD_OSV_URL", "PKG_GUARD_REGISTRY_NPM", "PKG_GUARD_REGISTRY_PACKAGIST", "PKG_GUARD_EOL_URL"), mock.env.keys.filter { it.startsWith("PKG_GUARD_") }.toSet())
             assertTrue(mock.env.getValue("PKG_GUARD_REGISTRY_NPM").startsWith(mock.url))
             val client = HttpClient.newHttpClient()
             val res = client.send(HttpRequest.newBuilder(URI("${mock.env.getValue("PKG_GUARD_REGISTRY_NPM")}/lodash")).build(), HttpResponse.BodyHandlers.ofString())

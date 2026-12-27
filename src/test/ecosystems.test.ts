@@ -6,18 +6,20 @@ import { test } from 'node:test';
 import { adapterById, adapterForManifest, DEFAULT_ECOSYSTEM, listEcosystems, resolveAdapter } from '../ecosystems/registry';
 import { handle } from '../server';
 
-test('the registry lists npm as stable and docker as preview, with unique ids', () => {
+test('the registry lists npm as stable, docker and Composer as preview, with unique ids', () => {
   const all = listEcosystems();
-  assert.deepEqual(all.map((e) => [e.adapter.id, e.status]), [['npm', 'stable'], ['docker', 'preview']]);
+  assert.deepEqual(all.map((e) => [e.adapter.id, e.status]), [['npm', 'stable'], ['docker', 'preview'], ['Packagist', 'preview']]);
   assert.equal(new Set(all.map((e) => e.adapter.id)).size, all.length, 'ids are unique');
   assert.equal(DEFAULT_ECOSYSTEM, 'npm');
 });
 
 test('an adapter is found by id and by the manifest file name', () => {
   assert.equal(adapterById('npm')?.id, 'npm');
-  assert.equal(adapterById('Packagist'), undefined);
+  assert.equal(adapterById('Packagist')?.id, 'Packagist');
+  assert.equal(adapterById('Pub'), undefined);
   assert.equal(adapterForManifest('/work/app/package.json')?.id, 'npm');
-  assert.equal(adapterForManifest('/work/app/composer.json'), undefined);
+  assert.equal(adapterForManifest('/work/app/composer.json')?.id, 'Packagist');
+  assert.equal(adapterForManifest('/work/app/pubspec.yaml'), undefined);
 });
 
 test('a request names its ecosystem, or the manifest implies it, or it gets the default', () => {
@@ -25,7 +27,7 @@ test('a request names its ecosystem, or the manifest implies it, or it gets the 
   assert.equal(resolveAdapter({ pkgFile: '/work/app/package.json' }).id, 'npm');
   assert.equal(resolveAdapter({ pkgFile: '/work/app/unknown.manifest' }).id, 'npm');
   assert.equal(resolveAdapter().id, 'npm');
-  assert.throws(() => resolveAdapter({ ecosystem: 'Packagist' }), /unknown ecosystem: Packagist/);
+  assert.throws(() => resolveAdapter({ ecosystem: 'Pub' }), /unknown ecosystem: Pub/);
 });
 
 test('an ecosystem every adapter must declare: manifests, a version scheme, a registry and the report wording', () => {
@@ -39,8 +41,8 @@ test('an ecosystem every adapter must declare: manifests, a version scheme, a re
 });
 
 test('the sidecar names an unknown ecosystem as an error instead of scanning it as npm', async () => {
-  const reply = JSON.parse(await handle(JSON.stringify({ id: 1, method: 'rangeEdits', params: { ecosystem: 'Packagist', text: '{}', updates: [] } })));
-  assert.match(reply.error, /unknown ecosystem: Packagist/);
+  const reply = JSON.parse(await handle(JSON.stringify({ id: 1, method: 'rangeEdits', params: { ecosystem: 'Pub', text: '{}', updates: [] } })));
+  assert.match(reply.error, /unknown ecosystem: Pub/);
 });
 
 test('a scan response carries the ecosystem the manifest was read as', async () => {

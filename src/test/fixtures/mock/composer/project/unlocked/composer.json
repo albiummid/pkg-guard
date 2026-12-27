@@ -1,0 +1,8 @@
+{
+    "name": "acme/unlocked",
+    "require": {
+        "php": "^8.2",
+        "guzzlehttp/guzzle": "^7.4",
+        "swiftmailer/swiftmailer": "~6.2"
+    }
+}

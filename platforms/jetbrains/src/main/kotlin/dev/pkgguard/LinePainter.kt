@@ -24,7 +24,7 @@ class PkgGuardLinePainter : EditorLinePainter() {
         val text = doc.getText(TextRange(doc.getLineStartOffset(lineNumber), doc.getLineEndOffset(lineNumber)))
         // (level, text) of this line; each one is skipped when the line no longer holds what was scanned (edited since)
         val hints: List<Pair<String, String>> = when {
-            isPackageJson(file) -> service.states[file.path]?.summaries.orEmpty()
+            isEnabledManifest(project, file) -> service.states[file.path]?.summaries.orEmpty()
                 .filter { it.line == lineNumber && text.contains("\"${it.name}\"") }
                 .map { it.level to it.text }
             isSourceFile(file) && service.settings.state.importWarnings -> service.importStates[file.path].orEmpty()

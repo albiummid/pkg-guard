@@ -1,0 +1,124 @@
+{
+  "id": "GHSA-vm85-hxw5-5432",
+  "summary": "guzzlehttp/psr7: CRLF Injection in HTTP Start-Line Serialization",
+  "aliases": [
+    "CVE-2026-55766"
+  ],
+  "modified": "2026-09-10T03:51:09.646537217Z",
+  "published": "2026-06-19T14:35:57Z",
+  "database_specific": {
+    "severity": "MODERATE",
+    "github_reviewed": true,
+    "github_reviewed_at": "2026-06-19T14:35:57Z",
+    "nvd_published_at": null,
+    "cwe_ids": [
+      "CWE-113",
+      "CWE-93"
+    ]
+  },
+  "references": [
+    {
+      "type": "WEB",
+      "url": "https://github.com/guzzle/psr7/security/advisories/GHSA-vm85-hxw5-5432"
+    },
+    {
+      "type": "PACKAGE",
+      "url": "https://github.com/guzzle/psr7"
+    }
+  ],
+  "affected": [
+    {
+      "package": {
+        "name": "guzzlehttp/psr7",
+        "ecosystem": "Packagist",
+        "purl": "pkg:composer/guzzlehttp/psr7"
+      },
+      "ranges": [
+        {
+          "type": "ECOSYSTEM",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "2.12.1"
+            }
+          ]
+        }
+      ],
+      "versions": [
+        "1.0.0",
+        "1.1.0",
+        "1.2.0",
+        "1.2.1",
+        "1.2.2",
+        "1.2.3",
+        "1.3.0",
+        "1.3.1",
+        "1.4.0",
+        "1.4.1",
+        "1.4.2",
+        "1.5.0",
+        "1.5.1",
+        "1.5.2",
+        "1.6.0",
+        "1.6.1",
+        "1.7.0",
+        "1.8.0",
+        "1.8.1",
+        "1.8.2",
+        "1.8.3",
+        "1.8.4",
+        "1.8.5",
+        "1.9.0",
+        "1.9.1",
+        "2.0.0",
+        "2.0.0-beta1",
+        "2.0.0-rc1",
+        "2.1.0",
+        "2.1.1",
+        "2.1.2",
+        "2.10.0",
+        "2.10.1",
+        "2.10.2",
+        "2.10.3",
+        "2.10.4",
+        "2.11.0",
+        "2.11.1",
+        "2.12.0",
+        "2.2.0",
+        "2.2.1",
+        "2.2.2",
+        "2.3.0",
+        "2.4.0",
+        "2.4.1",
+        "2.4.2",
+        "2.4.3",
+        "2.4.4",
+        "2.4.5",
+        "2.5.0",
+        "2.5.1",
+        "2.6.0",
+        "2.6.1",
+        "2.6.2",
+        "2.6.3",
+        "2.7.0",
+        "2.7.1",
+        "2.8.0",
+        "2.8.1",
+        "2.9.0",
+        "2.9.1"
+      ],
+      "database_specific": {
+        "source": "https://github.com/github/advisory-database/blob/main/advisories/github-reviewed/2026/06/GHSA-vm85-hxw5-5432/GHSA-vm85-hxw5-5432.json"
+      }
+    }
+  ],
+  "schema_version": "1.9.0",
+  "severity": [
+    {
+      "type": "CVSS_V3",
+      "score": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:N"
+    }
+  ]
+}

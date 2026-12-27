@@ -27,6 +27,8 @@ export interface Settings {
   minSeverity: 'low' | 'moderate' | 'high' | 'critical';
   auditFallback: boolean;
   registry: string;
+  /** Registry URLs of the other ecosystems, by ecosystem id (see registryUrlFor in src/ecosystems/registry.ts). Never used for npm. */
+  registries?: Record<string, string>;
   /** The host trusts the workspace: only then is the project's .npmrc read (the user's always is). Absent means untrusted. */
   trusted?: boolean;
   ignoredAdvisories: string[];
@@ -65,4 +67,24 @@ export interface ScanResult {
   vulnGaps?: string[];
   /** `engines.node` of the scanned manifest, if any */
   projectNode?: string;
+  /** The framework pack that applied, and the version of its framework. */
+  framework?: FrameworkInfo & { endOfLife?: EndOfLife };
+}
+
+/** The framework a project uses, as a framework pack recognised it. */
+export interface FrameworkInfo {
+  /** `laravel` */
+  id: string;
+  /** the installed (or locked) version of the framework package */
+  version?: string;
+}
+
+/** The installed release line of a framework is past its end of life. */
+export interface EndOfLife {
+  /** the dependency the notice sits on */
+  package: string;
+  /** `Laravel 10` */
+  release: string;
+  /** YYYY-MM-DD */
+  since?: string;
 }

@@ -123,7 +123,7 @@ async function updateFlow(node: DepNode, target: string | undefined, onlyReport 
     if (pick === withCompanions) for (const c of report.companions) updates.push({ name: c.name, version: c.to });
   }
   const doc = await setRanges(node.uri, updates);
-  if (doc) await offerInstall(doc, pmFor(node.uri));
+  if (doc) await offerInstall(doc, pmFor(node.uri), updates.map((u) => u.name));
 }
 
 async function openRepo(node: DepNode): Promise<void> {
@@ -216,7 +216,7 @@ async function updateAll(uri: vscode.Uri, level: BumpKind): Promise<void> {
   const pick = await vscode.window.showWarningMessage(`Update ${updates.length} dependencies (${level})?`, { modal: true, detail: lines.join('\n') + warn }, ok);
   if (pick !== ok) return;
   const doc = await setRanges(uri, updates);
-  if (doc) await offerInstall(doc, pmFor(uri));
+  if (doc) await offerInstall(doc, pmFor(uri), updates.map((u) => u.name));
 }
 
 /** Groups every available upgrade by risk (safe / caution / major) and shows it as Markdown, with save and copy. */
@@ -312,7 +312,7 @@ export async function fixVulns(uri: vscode.Uri, options: { fresh?: State; notice
     await replaceWhole(pinUri, text);
     if (pinFile) await pinDoc.save();
   }
-  await offerInstall(doc, pmFor(uri));
+  await offerInstall(doc, pmFor(uri), [...updates.values()].map((u) => u.name));
 }
 
 /** Versions of the manifest and, when there is one, the pin target document (-1 for a file not open). */

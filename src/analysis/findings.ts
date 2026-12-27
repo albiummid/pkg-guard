@@ -1,4 +1,4 @@
-import type { EcosystemAdapter } from '../ecosystems/adapter';
+import { EcosystemAdapter, rewriteRange } from '../ecosystems/adapter';
 import { resolveAdapter } from '../ecosystems/registry';
 import { DuplicateGroup, Hit, SEVERITY_RANK, Severity, Vuln } from '../types/index';
 import { DepEntry, Finding, Fix, ScanResult, Settings } from '../types';
@@ -148,7 +148,7 @@ const rewritable = (range: string, a: EcosystemAdapter): boolean => a.isRegistry
 function raisedRange(entry: DepEntry, max: string, r: ScanResult, a: EcosystemAdapter): string | undefined {
   const installed = r.installed.get(entry.name);
   if (!rewritable(entry.range, a) || !installed || !a.versions.gt(max, installed)) return undefined;
-  return a.versions.rangePrefix(entry.range) + max;
+  return rewriteRange(a.versions, entry.range, max);
 }
 
 /** Why a declared package gets no bump: its range cannot be rewritten, nothing is installed, or it already resolves to the highest copy. */
@@ -255,7 +255,7 @@ export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[]
       const fixes: Fix[] = [];
       appliedTarget = target;
       if (target) {
-        const range = prefix + target;
+        const range = rewriteRange(v, e.range, target);
         // only advisories that name a fixed version are known to be fixed by the target
         const fixed = direct.filter((x) => x.fixedIn && v.compare(target, x.fixedIn) >= 0).length;
         fixes.push({ type: 'setVersion', range, title: `Update ${e.name} to ${range} (fixes ${fixed} ${fixed === 1 ? 'advisory' : 'advisories'})` });
@@ -272,7 +272,7 @@ export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[]
         url: worst.url,
         message: (guessed ? `${guessedLead(e.name, e.range, installed, direct, v.compare)}: ${count}` :`${e.name}@${installed ?? '?'} has ${count}`) + ` (${breakdown(direct)})` +
           (need ? `. Fixed in ${need}.${noFixNote(direct)}` : `. No fixed version known. ${mitigation([`replacing ${e.name} with another package`])}.`) + '\n' + advisoryLines(direct),
-        inline: (target ? `⚠ ${direct.length} vuln${direct.length === 1 ? '' : 's'} → ${prefix + target}` : `⚠ ${direct.length} vuln${direct.length === 1 ? '' : 's'}${need ? '' : ' · no fix'}`) + (guessed ? ' (range floor)' : ''),
+        inline: (target ? `⚠ ${direct.length} vuln${direct.length === 1 ? '' : 's'} → ${rewriteRange(v, e.range, target)}` : `⚠ ${direct.length} vuln${direct.length === 1 ? '' : 's'}${need ? '' : ' · no fix'}`) + (guessed ? ' (range floor)' : ''),
         fixes,
         unfixed: !need,
         vulnerable: { name: e.name, version: installed ?? '?', count: direct.length, fixedIn: need, url: worst.url },
@@ -320,7 +320,7 @@ export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[]
         url: worst.url,
         message: `Transitive: ${worst.pkg}@${worst.version || '?'} (via ${p.join(' › ')}) has ${vs.length} known ${vs.length === 1 ? 'vulnerability' : 'vulnerabilities'} (${breakdown(vs)})` +
           (!need
-            ? `. No fixed version known. ${mitigation([declared ? undefined : `pinning ${worst.pkg} to a version the advisory does not affect`, `replacing ${p[0]}`])}.`
+            ? `. No fixed version known. ${mitigation([declared || !a.pin ? undefined : `pinning ${worst.pkg} to a version the advisory does not affect`, `replacing ${p[0]}`])}.`
             : (!newMajor ? `. Fixed in ${need}.` : `. Pin not offered: fixed only in ${need} (a new major); upgrade the parent ${p[0]}.`) + noFixNote(vs)) + '\n' + advisoryLines(vs),
         inline: `⚠ ${worst.pkg} ${vs.length} vuln${vs.length === 1 ? '' : 's'}${pinnable ? ` → ^${need}` : need ? '' : ' · no fix'}`,
         fixes,
@@ -359,7 +359,7 @@ export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[]
           message: `${e.name}: ${installed} is installed but ${a.manifestNames[0]} still says ${e.range}`,
           inline: `≡ ${installed} installed`,
           fixes: [
-            { type: 'setVersion', range: prefix + installed, title: `Set ${e.name} range to ${prefix + installed} (matches installed)` },
+            { type: 'setVersion', range: rewriteRange(v, e.range, installed), title: `Set ${e.name} range to ${rewriteRange(v, e.range, installed)} (matches installed)` },
             { type: 'ignorePackage', name: e.name, title: `Don't suggest updates for ${e.name}` },
           ],
         });
@@ -368,6 +368,13 @@ export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[]
 
     // --- the digest: moving tags, and pins that are out of date
     if (s.enableOutdated && a.digests && !ignoredPackages.has(e.name)) out.push(...a.digests.findings(e, r, s));
+
+    // --- the framework's release line has ended: its authors have retired it, as they would by deprecating it
+    const ended = r.framework?.endOfLife;
+    if (ended?.package === e.name && s.enableOutdated && !ignoredPackages.has(e.name)) {
+      const since = ended.since ? ` on ${ended.since}` : '';
+      out.push({ kind: 'deprecated', entry: e, level: 'warning', message: `${ended.release} reached end of life${since}: it gets no more security fixes. Plan an upgrade.`, inline: '⚠ end of life', fixes: [] });
+    }
 
     // --- updates / deprecation. Not for a Floor version: nothing is installed, so the copy is only a guess and its status is unknown.
     if (!s.enableOutdated || !installed || !info || r.installedFrom?.get(e.name) === 'floor' || ignoredPackages.has(e.name)) continue;
@@ -379,7 +386,8 @@ export function buildFindings(r: ScanResult, s: Settings, now?: Date): Finding[]
     /** What the Update to a version writes, and what to say about it. */
     const updateTo = (version: string): { range: string; fix?: string; note: string } => {
       const u = a.digests?.update(e, version, info);
-      return { range: prefix + version, fix: u ? u.range : prefix + version, note: u?.note ? `; ${u.note}` : '' };
+      const range = rewriteRange(v, e.range, version);
+      return { range, fix: u ? u.range : range, note: u?.note ? `; ${u.note}` : '' };
     };
     const ignore: Fix = { type: 'ignorePackage', name: a.packageName?.(e.name) ?? e.name, title: `Don't suggest updates for ${a.packageName?.(e.name) ?? e.name}` };
     if (sug.inMajor && !(appliedTarget && v.compare(sug.inMajor, appliedTarget) <= 0)) {

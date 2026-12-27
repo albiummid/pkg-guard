@@ -6,7 +6,7 @@ import * as path from 'path';
 import { buildFindings, isOwnHit, reportedHits } from '../analysis/findings';
 import { applyPolicy, POLICY_FILE, readPolicy } from '../analysis/policy';
 import { scan } from '../analysis/scan';
-import { adapterForManifest, defaultAdapter } from '../ecosystems/registry';
+import { adapterForManifest, defaultAdapter, resolveAdapter } from '../ecosystems/registry';
 import { Finding, Hit, Policy, ScanResult, Settings, SEVERITY_RANK } from '../types';
 import { renderMarkdown } from './markdown';
 import { renderSarif } from './sarif';
@@ -286,9 +286,15 @@ export function meetsFailOn(finding: Finding, hits: Hit[], failOn: FailOn): bool
 /** "1 package.json", "3 package.json files", "2 package.json files and 1 Dockerfile". */
 export function scannedFiles(files: CheckFile[]): string {
   const docker = files.filter((f) => f.result.ecosystem === 'docker').length;
-  const packages = files.length - docker;
   const parts: string[] = [];
-  if (packages || !docker) parts.push(packages === 1 ? '1 package.json' : `${packages} package.json files`);
+  // the other manifests by their file name; with nothing at all, the default ecosystem's
+  const named = new Map<string, number>(files.length ? [] : [[MANIFEST, 0]]);
+  for (const f of files) {
+    if (f.result.ecosystem === 'docker') continue;
+    const name = resolveAdapter({ ecosystem: f.result.ecosystem }).manifestNames[0];
+    named.set(name, (named.get(name) ?? 0) + 1);
+  }
+  for (const [name, n] of named) parts.push(n === 1 ? `1 ${name}` : `${n} ${name} files`);
   if (docker) parts.push(docker === 1 ? '1 Dockerfile' : `${docker} Dockerfiles`);
   return parts.join(' and ');
 }

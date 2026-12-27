@@ -17,6 +17,7 @@ import type {
   ImportRef,
   ImportUsageResponse,
   KeyLoc,
+  Manifest,
   PinRequest,
   RangeUpdate,
   RegistryInfo,
@@ -62,11 +63,19 @@ export interface VersionScheme {
   lowestVersion(range: string): string | null;
   /** The operator an Update keeps when it rewrites a Declared range ("^", "~", ">=", ""). */
   rangePrefix(range: string): string;
+  /**
+   * The Declared range an Update to `version` writes, for an ecosystem where "operator plus version" (the default) would not keep
+   * the range's style. Use `rewriteRange` below, never this directly.
+   */
+  rewriteRange?(range: string, version: string): string;
   /** A range that names a tag or channel (`latest`, `next`) rather than a version. */
   isTagRange(range: string): boolean;
   bumpTargets(installed: string, versions: string[]): BumpTargets;
   newerVersions(installed: string | undefined, versions: string[]): string[];
 }
+
+/** The Declared range an Update to `version` writes in place of `range`, keeping its style. */
+export const rewriteRange = (v: VersionScheme, range: string, version: string): string => v.rewriteRange?.(range, version) ?? v.rangePrefix(range) + version;
 
 /** Where a registry lookup reads its configuration from. */
 export interface RegistryContext {
@@ -137,6 +146,11 @@ export interface PinCapability {
 /** The Compatibility check of an Update, with the rules the ecosystem has. */
 export interface CompatCapability {
   check(ctx: CompatContext): Promise<CompatReport>;
+  /**
+   * Whether a dependent with this manifest works with `target` of `name`, for an ecosystem where that is not told by peer ranges.
+   * The upgrade report uses it to tell which other upgrade resolves a Compatibility issue.
+   */
+  accepts?(manifest: Manifest, name: string, target: string, standsFor?: CompatContext['standsFor']): boolean;
 }
 
 /** What a vulnerability source found. Everything it could not check is in `vulnGaps`, so an incomplete check never reads as a clean one. */
@@ -167,12 +181,16 @@ export interface DigestSupport {
 
 /** Import warnings and Usage tags: mapping source files back to the packages they import. */
 export interface ImportSupport {
-  /** The package imports of one source file. */
-  locate(text: string): ImportRef[];
+  /**
+   * The package imports of one source file. `declared` are the dependencies of the manifests above it, for an ecosystem that
+   * maps an import to a package by what the package declares (DepEntry.importPrefixes).
+   */
+  locate(text: string, declared?: DepEntry[]): ImportRef[];
   /** File extensions of the source files that are searched. */
   sourceExtensions: ReadonlySet<string>;
-  scanWorkspaceUsage(roots: string[], manifests: UsageManifestInput[], overrides?: Map<string, string>): Promise<ImportUsageResponse>;
-  clearUsageCache(): void;
+  /** Usage tags; absent when the ecosystem has Import warnings only. */
+  scanWorkspaceUsage?(roots: string[], manifests: UsageManifestInput[], overrides?: Map<string, string>): Promise<ImportUsageResponse>;
+  clearUsageCache?(): void;
 }
 
 /** Workspaces: several manifests in one repository that share a lockfile. */
@@ -191,6 +209,13 @@ export interface UpgradeReportSupport {
   noteRow(row: ReportRow, r: ScanResult): void;
   /** The name of the project, if the manifest has one. */
   projectName(text: string): string | undefined;
+  /** Sentences of the report that name npm's concepts, for an ecosystem with others. */
+  wording?: {
+    /** said when no Compatibility check ran */
+    unchecked: string;
+    safe: string;
+    caution: string;
+  };
 }
 
 export interface EcosystemAdapter {
@@ -222,6 +247,8 @@ export interface EcosystemAdapter {
   scriptLocations?(text: string): KeyLoc[];
 
   readonly pin?: PinCapability;
+  /** Why there is no Pin, said in a scan note when a Transitive vulnerability with a fixed version was found. */
+  readonly noPinReason?: string;
   readonly compat?: CompatCapability;
   readonly imports?: ImportSupport;
   readonly vulnerabilitySource?: VulnerabilitySource;

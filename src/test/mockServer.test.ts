@@ -215,7 +215,12 @@ test('mock: the server starts from a node script given a fixture directory and p
     });
     const { url, env } = JSON.parse(line);
     assert.match(url, /^http:\/\/127\.0\.0\.1:\d+$/);
-    assert.deepEqual(env, { PKG_GUARD_OSV_URL: `${url}/osv/v1`, PKG_GUARD_REGISTRY_NPM: `${url}/registry/npm` });
+    assert.deepEqual(env, {
+      PKG_GUARD_OSV_URL: `${url}/osv/v1`,
+      PKG_GUARD_REGISTRY_NPM: `${url}/registry/npm`,
+      PKG_GUARD_REGISTRY_PACKAGIST: `${url}/registry/packagist`,
+      PKG_GUARD_EOL_URL: `${url}/eol`,
+    });
     const packument: any = await (await fetch(`${env.PKG_GUARD_REGISTRY_NPM}/querystring`)).json();
     assert.match(packument.versions['0.2.0'].deprecated, /./);
     const advisory: any = await (await fetch(`${env.PKG_GUARD_OSV_URL}/vulns/GHSA-35jh-r3h4-6jhm`)).json();

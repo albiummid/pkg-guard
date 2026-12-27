@@ -51,6 +51,9 @@ openidea:
   cli: 0.1.62
 `;
 
+/** plugin.xml with empty generated blocks, which the fixture fills the way `pnpm cli version` does. */
+const PLUGIN_XML_TEMPLATE = `<idea-plugin>\n  <depends>com.intellij.modules.json</depends>\n  <!-- BEGIN GENERATED: ecosystem depends -->\n  <!-- END GENERATED: ecosystem depends -->\n  <extensions defaultExtensionNs="com.intellij">\n    <!-- BEGIN GENERATED: ecosystem annotators -->\n    <!-- END GENERATED: ecosystem annotators -->\n  </extensions>\n</idea-plugin>\n`;
+
 export interface RepoFixture {
   /** The working repository (branch master, tracking a bare origin). */
   dir: string;
@@ -94,7 +97,17 @@ export function createRepoFixture(): RepoFixture {
   };
   write('version.yml', versionYml);
   write('package.json', `${JSON.stringify({ name: 'pkg-guard-repo', version: initialVersion, private: true }, null, 2)}\n`);
-  write('platforms/vscode/package.json', `${JSON.stringify({ name: 'pkg-guard', version: initialVersion, engines: { vscode: `^${vscodeEngine}` }, devDependencies: { '@types/vscode': vscodeTypes } }, null, 2)}\n`);
+  // The IDE files of the ecosystem registry start out generated, as `pnpm cli version` leaves them (scripts/ecosystemRegistrations.js).
+  const registrations = require('../../scripts/ecosystemRegistrations.js');
+  const regs = registrations.loadRegistrations();
+  const vscodePackage = { name: 'pkg-guard', version: initialVersion, engines: { vscode: `^${vscodeEngine}` }, devDependencies: { '@types/vscode': vscodeTypes }, capabilities: { untrustedWorkspaces: { restrictedConfigurations: [] } }, contributes: { configuration: { properties: {} } } };
+  write('platforms/vscode/package.json', `${JSON.stringify(registrations.applyVscodeRegistrations(vscodePackage, regs), null, 2)}\n`);
+  write('platforms/vscode/src/ecosystems.generated.ts', registrations.renderVscodeSelectors(regs));
+  const metaInf = 'platforms/jetbrains/src/main/resources/META-INF';
+  write(`${metaInf}/plugin.xml`, registrations.renderPluginXml(PLUGIN_XML_TEMPLATE, regs));
+  write(`${metaInf}/pkgguard-toml.xml`, registrations.renderOptionalConfig('toml', regs));
+  write(`${metaInf}/pkgguard-yaml.xml`, registrations.renderOptionalConfig('yaml', regs));
+  write('platforms/jetbrains/src/main/kotlin/dev/pkgguard/GeneratedEcosystems.kt', registrations.renderKotlinRegistrations(regs));
   write('platforms/jetbrains/gradle.properties', 'version=0.1.0\npkgguard.sinceBuild=242\npkgguard.ideaVersion=2024.2.5\npkgguard.jvm=21\n');
   write('platforms/openidea/Cargo.toml', `[package]\nname = "pkg-guard-openidea"\nversion = "${initialVersion}"\nedition = "2024"\n\n[dependencies]\nopenidea-plugin = { git = "https://github.com/l0ng-ai/openidea", tag = "v${sdkTag}" }\nserde = { version = "1", features = ["derive"] }\n`);
   write('platforms/openidea/Cargo.lock', `[[package]]\nname = "openidea-plugin"\nversion = "0.1.0"\nsource = "git+https://github.com/l0ng-ai/openidea?tag=v${sdkTag}#71464ce92e6713074ac162894e904a314adae50c"\n\n[[package]]\nname = "serde"\nversion = "1.0.0"\n\n[[package]]\nname = "pkg-guard-openidea"\nversion = "${initialVersion}"\n`);

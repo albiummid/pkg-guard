@@ -24,3 +24,11 @@ export function osvBase(): string {
 export function registryOverride(ecosystemId: string): string | undefined {
   return urlFromEnv(`PKG_GUARD_REGISTRY_${ecosystemId.toUpperCase().replace(/[^A-Z0-9]/g, '_')}`);
 }
+
+/** The public end-of-life API. */
+const EOL_DEFAULT = 'https://endoflife.date/api/v1';
+
+/** End-of-life API base URL: `PKG_GUARD_EOL_URL`, or the public API. */
+export function eolBase(): string {
+  return urlFromEnv('PKG_GUARD_EOL_URL') ?? EOL_DEFAULT;
+}

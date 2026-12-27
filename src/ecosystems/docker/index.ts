@@ -8,6 +8,7 @@ import { DEFAULT_TAG, repositoryName } from './reference';
 import { dockerRegistry } from './registry';
 import { dockerVulnerabilities, ScanTarget, targetsOf } from './scanner';
 import { dockerVersions, tagOf } from './tags';
+import { registrationOf } from '../registrations';
 
 interface Located extends DockerfileImages {
   entries: { entry: DepEntry; image: FromImage }[];
@@ -75,7 +76,7 @@ function rangeEdits(text: string, updates: RangeUpdate[]): TextEdit[] {
 
 export const dockerAdapter: EcosystemAdapter = {
   id: 'docker',
-  manifestNames: ['Dockerfile', 'Containerfile'],
+  manifestNames: registrationOf('docker')!.manifests,
   matchesManifest: (name) => /^(?:dockerfile|containerfile)(?:\.(?!dockerignore$|containerignore$).+)?$|.\.(?:dockerfile|containerfile)$/i.test(name),
   versions: dockerVersions,
   registry: dockerRegistry,

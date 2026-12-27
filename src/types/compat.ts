@@ -14,6 +14,8 @@ export interface CompatContext {
   installed?: Map<string, string>;
   /** registry data from the last scan; gives dependents' peer ranges when node_modules is absent */
   infos?: Map<string, RegistryInfo>;
+  /** Set by the framework pack when `name` is its framework: other names by which dependents require it. */
+  standsFor?: (name: string) => boolean;
 }
 
 export interface Dependent {

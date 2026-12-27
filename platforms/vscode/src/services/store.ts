@@ -8,6 +8,8 @@ import { effectiveSettings } from '@core/analysis/policy';
 import { DEFAULT_PRESET, resolvePresetSettings } from '@core/analysis/presets';
 import { NpmrcScope, npmrcScopeFor } from '@core/ecosystems/npm/npmrc';
 import { createScanLedger, pruneMissing } from '@core/analysis/scanLedger';
+import { adapterForManifest, DEFAULT_ECOSYSTEM, manifestEnabled, previewNote } from '@core/ecosystems/registry';
+import { ECOSYSTEM_REGISTRATIONS } from '@core/ecosystems/registrations';
 
 export interface State {
   /** document version the scan was made from; -1 when scanned from disk */
@@ -49,6 +51,33 @@ function explicit<T>(c: vscode.WorkspaceConfiguration, key: string): T | undefin
   return v?.workspaceFolderValue ?? v?.workspaceValue ?? v?.globalValue;
 }
 
+/** What the user set for each ecosystem: `pkgGuard.ecosystems.<id>.enabled`, with the registry's default where nothing is set. */
+export function ecosystemFlags(): Record<string, boolean> {
+  const c = vscode.workspace.getConfiguration('pkgGuard');
+  return Object.fromEntries(ECOSYSTEM_REGISTRATIONS.map((r) => [r.id, c.get<boolean>(`ecosystems.${r.id}.enabled`, r.status === 'stable')]));
+}
+
+/**
+ * Whether the file is a manifest the extension scans: the engine says which ecosystem reads it, and it is only scanned while that
+ * ecosystem is enabled. A copy inside node_modules is never one.
+ */
+export function isEnabledManifest(fsPath: string): boolean {
+  return manifestEnabled(fsPath, ecosystemFlags());
+}
+
+/** The scan notes an ecosystem adds on its own: a preview ecosystem says so. */
+export function ecosystemNotes(fsPath: string): string[] {
+  const note = previewNote(adapterForManifest(fsPath)?.id ?? DEFAULT_ECOSYSTEM);
+  return note ? [note] : [];
+}
+
+/** The registry URLs of the ecosystems other than npm, from their own settings. npm's stays `pkgGuard.registry`. */
+function registryUrls(c: vscode.WorkspaceConfiguration): Record<string, string> {
+  return Object.fromEntries(
+    ECOSYSTEM_REGISTRATIONS.filter((r) => r.id !== DEFAULT_ECOSYSTEM && r.registry).map((r) => [r.id, c.get<string>(r.registry!.setting.replace(/^pkgGuard\./, ''), r.registry!.url)]),
+  );
+}
+
 /** `trusted` is a parameter so a test can see the untrusted result: VS Code never reports an untrusted workspace while extension tests run. */
 export function settings(trusted = vscode.workspace.isTrusted): Settings {
   const c = vscode.workspace.getConfiguration('pkgGuard');
@@ -64,6 +93,7 @@ export function settings(trusted = vscode.workspace.isTrusted): Settings {
     ...options,
     auditFallback: c.get('auditFallback', true) && trusted, // runs yarn/npm audit
     registry: c.get('registry', 'https://registry.npmjs.org'),
+    registries: registryUrls(c),
     trusted, // a project .npmrc is only read in a trusted workspace
     ignoredAdvisories: c.get('ignoredAdvisories', []),
     ignoredPackages: c.get('ignoredPackages', []),
@@ -95,6 +125,11 @@ async function readTextAsync(uri: vscode.Uri): Promise<{ text: string; version: 
  * the settings changed starts its own, so a scan made with the old settings is never handed out as current.
  */
 export function scanUri(uri: vscode.Uri): Promise<State | undefined> {
+  // a manifest of a disabled ecosystem is not scanned, and keeps no result from before it was disabled
+  if (!isEnabledManifest(uri.fsPath)) {
+    if (states.delete(uri.toString())) onDidChange.fire();
+    return Promise.resolve(undefined);
+  }
   const key = uri.toString();
   const s = settings();
   const pkey = `${key}|${JSON.stringify(s)}`;
@@ -106,7 +141,7 @@ export function scanUri(uri: vscode.Uri): Promise<State | undefined> {
       const { text, version } = await readTextAsync(uri);
       const eff = await effectiveSettings(s, uri.fsPath);
       const result = await scan(text, uri.fsPath, eff.settings);
-      result.notes.push(...eff.notes);
+      result.notes.push(...eff.notes, ...ecosystemNotes(uri.fsPath));
       const st: State = { version, result, findings: buildFindings(result, eff.settings) };
       if (!commitScan(key, seq, st)) return states.get(key); // a newer scan of the same file already stored its result
       failures.delete(key);

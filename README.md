@@ -34,9 +34,22 @@ Static PNG: [terminal check](docs/media/cli-example.png) · [CI usage, exit code
 - **Compatibility check** before an update: peer dependencies, `engines.node`, and companion updates for packages that would break.
 - **Changelog** between your installed version and the target.
 - **Project actions** (tool window / sidebar): add or remove a dependency, fix every vulnerability at once, re-scan; plus a status bar summary of vulnerable and outdated dependencies and a "Needs attention" list.
+- **Ecosystems**: npm is stable and on. Docker is in preview and off until you turn it on (`pkgGuard.ecosystems.docker.enabled`, or the Ecosystems section of the JetBrains settings); its scan notes say it is in preview. A preview ecosystem's registry is set per ecosystem (`pkgGuard.ecosystems.<id>.registry`) where it has one; npm keeps `pkgGuard.registry`. The sidebar, import warnings, and add or remove dependency are npm-only for now.
 - Installs and Pins work with npm, yarn, pnpm and bun. Transitive vulnerability checks need `yarn.lock` (classic or berry), `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml` (workspace members are read from their own importer) or the text `bun.lock` (not the binary `bun.lockb`); with a `bun.lockb` only the direct dependencies are checked, and the scan notes say so. Advisories come from [OSV.dev](https://osv.dev), versions from the npm registry.
 
 Private registries: versions are looked up on the registry a package's scope maps to in `.npmrc` (`@scope:registry=`), and `registry=` replaces the default when the registry setting is left at the public npm registry. Credentials (`//host/path/:_authToken`, `:_auth`, `:username` with `:_password`, with `${VAR}` expansion) come from your user `.npmrc` (or `NPM_CONFIG_USERCONFIG`) and from `.npmrc` files in the project folder and its parents, are sent only to the registry whose key they match and never to OSV.dev, and a scoped package is never retried on the public registry. In an untrusted VS Code workspace the project `.npmrc` is ignored. Not supported: global `_auth` without a host key, client certificates, proxies and `npmrc` settings from `package.json`. The JetBrains plugin reads the user `.npmrc` only.
+
+## PHP, Composer and Laravel (preview)
+
+The scanner reads `composer.json` (`require` and `require-dev`) and `composer.lock`; the editors do not open `composer.json` yet. You can try it from a terminal with `pnpm cli check path/to/composer.json`, or through the sidecar.
+
+- **Findings:** vulnerabilities (direct, and transitive from `composer.lock`), available Updates that keep your constraint style, abandoned packages with the replacement Packagist names, stale ranges and out-of-sync installs (`vendor/`).
+- **Compatibility check:** the PHP version and extensions an Update needs, its requirements and conflicts, and companion updates.
+- **Import warnings** on `use` statements, through the namespaces `composer.lock` records.
+- **Laravel:** first-party and other packages built on `illuminate/*` are updated together with `laravel/framework`, and a release line past its end of security fixes is flagged (dates from [endoflife.date](https://endoflife.date/laravel)).
+- **Not supported:** Pins (Composer has no way to force a transitive version), private or custom repositories (packages are looked up on Packagist only), and usage tags.
+
+[`examples/laravel-demo`](examples/laravel-demo) is a project to try it on.
 
 ## Policy file
 
@@ -118,26 +131,30 @@ Fixes only edit `package.json`; run your package manager afterwards to refresh t
 | [`platforms/openidea/`](platforms/openidea) | OpenIDEA plugin (Rust, WebAssembly) |
 | [`docs/media/`](docs/media) | Demo GIFs used in the READMEs |
 | [`examples/demo-project/`](examples/demo-project) | Intentionally out-of-date monorepo used to record those GIFs |
+| [`examples/laravel-demo/`](examples/laravel-demo) | Intentionally out-of-date Laravel project (Composer, preview) |
 | `output/` | Build artifacts (git-ignored) |
 
 A new IDE or language gets its own folder under `platforms/` and reuses `src/`.
 
 ### Shared engine (`src/`)
 
-The engine is an ecosystem-neutral **core** plus one **Ecosystem adapter** per package ecosystem (see [`GLOSSARY.md`](GLOSSARY.md) and [ADR-0005](docs/adr/0005-ecosystem-adapter-seam.md)). npm is the only adapter so far.
+The engine is an ecosystem-neutral **core** plus one **Ecosystem adapter** per package ecosystem (see [`GLOSSARY.md`](GLOSSARY.md) and [ADR-0005](docs/adr/0005-ecosystem-adapter-seam.md)). There are adapters for npm, Docker images (preview) and Composer (preview), and a framework pack for Laravel. Each ecosystem's status and file names are in `src/ecosystems/ecosystems.json`, and the IDE registrations are generated from it.
 
 | Folder | Purpose |
 |---|---|
 | `types/` | Shared type definitions and the protocol replies, one file per domain |
 | `analysis/` | The core: scan pipeline, Findings, Levels, Suppressions, policy file, Needs attention, upgrade report, scan ledger |
-| `sources/` | The OSV client |
+| `sources/` | The OSV client, end-of-life dates, release notes and the cache the registry lookups share |
 | `imports/` | Import warnings: matching a source file's imports to Findings (the import locator itself is the adapter's) |
 | `cli/` | The `check` command and its Markdown and SARIF renderers |
 | `ecosystems/` | The adapter interface (`adapter.ts`) and the ecosystem registry (`registry.ts`), which lists every adapter with its `preview` or `stable` status |
+| `ecosystems/ecosystems.json` | The registry data: each ecosystem's id, status, display name, manifest names and globs, editor language ids, file format and keywords. `pnpm cli version` generates the VS Code activation events, document selectors, keywords and settings, and the JetBrains file and annotator registrations from it; `version --check` fails when they drift |
 | `ecosystems/npm/` | The npm adapter: `package.json` parsing and editing, package-manager and workspace detection, npm / yarn / pnpm / bun lockfiles, `node_modules`, the npm registry and `.npmrc`, semver and ranges, Pins, the Compatibility check, audit fallback, and the JS/TS import locator and usage scan |
+| `ecosystems/composer/` | The Composer adapter: `composer.json` and `composer.lock`, Packagist, Composer versions and constraints, the Compatibility check and PHP `use` statements |
+| `frameworks/` | Framework packs (Laravel) |
 | `test/` | Unit tests |
 
-Core modules reach an ecosystem only through the registry and the adapter interface; `src/test/ecosystemBoundary.test.ts` fails when one imports an adapter's modules. To add an ecosystem, write an adapter under `ecosystems/<id>/` and add one entry to `listEcosystems` in `ecosystems/registry.ts`.
+Core modules reach an ecosystem only through the registry and the adapter interface; `src/test/ecosystemBoundary.test.ts` fails when one imports an adapter's modules. To add an ecosystem, add its entry to `ecosystems/ecosystems.json`, write an adapter under `ecosystems/<id>/`, add it to `listEcosystems` in `ecosystems/registry.ts`, then run `pnpm cli version` to generate the IDE registrations.
 
 - `src/server.ts` is a Node sidecar speaking line-delimited JSON-RPC over stdin/stdout (`scan`, `fixEffect`, `rangeEdits`, `importFindings`, `compat`, `changelog`, `repoUrl`, `clearCache`). A new IDE or language integration only needs to spawn it and speak this protocol. A request picks its ecosystem with an optional `ecosystem` param, or by the manifest named in `pkgFile`; the scan reply says which one it was in `ecosystem` (`"npm"`).
 - `pnpm cli core build:server` writes the bundled sidecar to `dist/sidecar/server.js`; `pnpm cli core test` runs the unit tests.

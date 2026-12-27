@@ -1,6 +1,6 @@
 // Editor-independent operations shared by the VS Code extension and the JetBrains sidecar (server.ts). No `vscode` imports here.
 // What a manifest edit looks like, and how a Pin or a Compatibility check works, is the ecosystem's (see src/ecosystems/adapter.ts).
-import { resolveAdapter } from '../ecosystems/registry';
+import { frameworkPackFor, resolveAdapter } from '../ecosystems/registry';
 import { replaceAll, stripBom } from '../text';
 import { CompatContext, CompatReport, DepEntry, Fix, FixEffect, PinRequest, RangeUpdate, TextEdit } from '../types';
 
@@ -45,7 +45,9 @@ export function pinsEffect(text: string, pins: PinRequest[], pkgFile?: string, e
 
 /** What else changes if `name` goes from its installed version to `target`. */
 export async function compatFor(c: CompatContext, ecosystem?: string): Promise<CompatReport> {
-  const compat = resolveAdapter({ ecosystem, pkgFile: c.pkgFile }).compat;
+  const adapter = resolveAdapter({ ecosystem, pkgFile: c.pkgFile });
+  const compat = adapter.compat;
   if (!compat) return { issues: [], companions: [] };
-  return compat.check(c);
+  const pack = frameworkPackFor(adapter.id, adapter.locateDeps(c.text));
+  return compat.check(pack?.package === c.name ? { ...c, standsFor: pack.requiredAs } : c);
 }

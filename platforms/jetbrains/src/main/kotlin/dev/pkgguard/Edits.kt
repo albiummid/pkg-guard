@@ -69,7 +69,7 @@ object Fixer {
             return
         }
         if (effect.type == "install") {
-            svc.states[file.path]?.pm?.let { Installer.install(project, file, it) }
+            svc.states[file.path]?.pm?.let { Installer.install(project, file, it, listOf(entry.name)) }
             return
         }
         val edits = effect.edits.orEmpty()
@@ -84,7 +84,7 @@ object Fixer {
         }
         applyEdits(project, target, edits)
         if (target !== file) saveDocument(target) // a pin lives in the workspace root's package.json; the install must see it
-        Installer.offer(project, file, svc.states[file.path]?.pm)
+        Installer.offer(project, file, svc.states[file.path]?.pm, listOf(entry.name))
     }
 
     /** Runs on the EDT (the intention action), where the open document can be read directly. */
@@ -101,18 +101,23 @@ object Installer {
      * edit must not stay unsaved because no install runs. Then honours `installAfterFix` (ask / auto / never); never installs in an
      * untrusted project or when no package manager is known.
      */
-    fun offer(project: Project, file: VirtualFile, pm: Pm?) {
+    fun offer(project: Project, file: VirtualFile, pm: Pm?, names: List<String> = emptyList()) {
         saveDocument(file)
         if (pm == null) return
+        val command = pm.syncCommand(names)
+        if (command.isEmpty()) return
         val mode = project.service<PkgGuardSettings>().state.installAfterFix
         if (mode == "never" || !ProjectTrust.isTrusted(project)) return
         ApplicationManager.getApplication().invokeLater {
-            if (mode == "auto" || Messages.showYesNoDialog(project, "Run `${pm.installCmd}` now?", "Pkg Guard", Messages.getQuestionIcon()) == Messages.YES) install(project, file, pm)
+            if (mode == "auto" || Messages.showYesNoDialog(project, "Run `$command` now?", "Pkg Guard", Messages.getQuestionIcon()) == Messages.YES) install(project, file, pm, names)
         }
     }
 
     /** Saves `file` first: the install reads package.json from disk, and an Update or Pin only changed the editor's copy. */
-    fun install(project: Project, file: VirtualFile, pm: Pm) = run(project, pm.root ?: file.parent.path, pm.installCmd, file)
+    fun install(project: Project, file: VirtualFile, pm: Pm, names: List<String> = emptyList()) {
+        val command = pm.syncCommand(names)
+        if (command.isNotEmpty()) run(project, pm.root ?: file.parent.path, command, file)
+    }
 
     private val SAFE_SCRIPT = Regex("[A-Za-z0-9:._@/+-]+")
 
