@@ -14,6 +14,7 @@ import { pypiOutOfSync } from './sync';
 
 export const pypiAdapter: EcosystemAdapter = {
   id: 'PyPI',
+  singleCopy: true,
   manifestNames: ['pyproject.toml', 'requirements.txt', 'Pipfile'],
   // requirements-dev.txt, and any .txt of a requirements/ folder
   matchesManifest: (fileName, file) => /^requirements.*\.txt$/i.test(fileName) || (/\.txt$/i.test(fileName) && path.basename(path.dirname(file)).toLowerCase() === 'requirements'),

@@ -138,7 +138,7 @@ A new IDE or language gets its own folder under `platforms/` and reuses `src/`.
 
 ### Shared engine (`src/`)
 
-The engine is an ecosystem-neutral **core** plus one **Ecosystem adapter** per package ecosystem (see [`GLOSSARY.md`](GLOSSARY.md) and [ADR-0005](docs/adr/0005-ecosystem-adapter-seam.md)). There are adapters for npm, Docker images (preview) and Composer (preview), and a framework pack for Laravel. Each ecosystem's status and file names are in `src/ecosystems/ecosystems.json`, and the IDE registrations are generated from it.
+The engine is an ecosystem-neutral **core** plus one **Ecosystem adapter** per package ecosystem (see [`GLOSSARY.md`](GLOSSARY.md) and [ADR-0005](docs/adr/0005-ecosystem-adapter-seam.md)). There are adapters for npm (stable) and, in preview, Docker images, Composer, Pub, Cargo, Go modules and PyPI, with framework packs for Laravel and Flutter. Each ecosystem's status and file names are in `src/ecosystems/ecosystems.json`, and the IDE registrations are generated from it.
 
 | Folder | Purpose |
 |---|---|
@@ -152,6 +152,7 @@ The engine is an ecosystem-neutral **core** plus one **Ecosystem adapter** per p
 | `ecosystems/npm/` | The npm adapter: `package.json` parsing and editing, package-manager and workspace detection, npm / yarn / pnpm / bun lockfiles, `node_modules`, the npm registry and `.npmrc`, semver and ranges, Pins, the Compatibility check, audit fallback, and the JS/TS import locator and usage scan |
 | `ecosystems/composer/` | The Composer adapter: `composer.json` and `composer.lock`, Packagist, Composer versions and constraints, the Compatibility check and PHP `use` statements |
 | `frameworks/` | Framework packs (Laravel) |
+| `ecosystems/pub/`, `ecosystems/cargo/`, `ecosystems/go/`, `ecosystems/pypi/` | The Dart, Rust, Go and Python adapters |
 | `test/` | Unit tests |
 
 Core modules reach an ecosystem only through the registry and the adapter interface; `src/test/ecosystemBoundary.test.ts` fails when one imports an adapter's modules. To add an ecosystem, add its entry to `ecosystems/ecosystems.json`, write an adapter under `ecosystems/<id>/`, add it to `listEcosystems` in `ecosystems/registry.ts`, then run `pnpm cli version` to generate the IDE registrations.

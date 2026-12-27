@@ -104,6 +104,12 @@ test('manifestEnabled: a disabled ecosystem has nothing scanned, and a node_modu
   assert.equal(manifestEnabled('/work/node_modules/left-pad/package.json'), false);
 });
 
+test('manifestEnabled: folders above the workspace exclude nothing', () => {
+  const on = { 'crates.io': true };
+  assert.equal(manifestEnabled('/home/a/target/app/Cargo.toml', on, '/home/a/target/app'), true);
+  assert.equal(manifestEnabled('/home/a/app/target/x/Cargo.toml', on, '/home/a/app'), false);
+});
+
 test('previewNote: only a preview ecosystem says it is in preview', () => {
   assert.match(previewNote('docker') ?? '', /in preview/);
   assert.equal(previewNote('npm'), undefined);

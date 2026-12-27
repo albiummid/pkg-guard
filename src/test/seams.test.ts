@@ -4,7 +4,6 @@ import * as os from 'node:os';
 import { test } from 'node:test';
 import { buildFindings } from '../analysis/findings';
 import { pinRange, type PinCapability } from '../ecosystems/adapter';
-import { adapterForManifest, listEcosystems } from '../ecosystems/registry';
 import { programOnPath, runProgram, setProgramRunner } from '../programs';
 import { mergeAliases } from '../sources/osv';
 import type { ScanResult, Settings, Vuln } from '../types';
@@ -23,17 +22,6 @@ test('mergeAliases counts one flaw once, keeps the rated record and takes its mi
 test('pinRange is a caret range unless the Pin says otherwise', () => {
   assert.equal(pinRange(undefined, '1.2.3'), '^1.2.3');
   assert.equal(pinRange({ range: (v: string) => `v${v}` } as PinCapability, '1.2.3'), 'v1.2.3');
-});
-
-test('a registered stub reads nothing and never passes for a clean check', async () => {
-  for (const [file, id] of [['Cargo.toml', 'crates.io'], ['go.mod', 'Go'], ['pyproject.toml', 'PyPI']]) {
-    const adapter = adapterForManifest(file)!;
-    assert.equal(adapter.id, id);
-    const { result, unreadable } = await adapter.resolve('', file, {} as Settings, {});
-    assert.equal(unreadable, true);
-    assert.equal(result.vulnGaps?.length, 1);
-  }
-  assert.equal(listEcosystems().length, 7);
 });
 
 test('an entry whose range is written elsewhere gets no Update', () => {

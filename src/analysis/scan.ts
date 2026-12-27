@@ -69,7 +69,7 @@ export async function scan(text: string, pkgFile: string, s: Settings, opts: Sca
   if (pack?.notes) notes.push(...pack.notes);
   const { entries } = result;
 
-  result.duplicates = duplicateGroups(g, adapter.versions.compare);
+  result.duplicates = adapter.singleCopy ? [] : duplicateGroups(g, adapter.versions.compare);
   if (pack) await applyFramework(pack, result, s, adapter.versions);
 
   // 2. registry (updates + deprecations, and the versions a range allows when nothing is installed)

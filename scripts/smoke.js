@@ -64,9 +64,10 @@ const SMOKE_ONLY = {
   },
   PyPI: {
     manifest: 'requirements.txt',
-    files: { 'requirements.txt': 'requests==2.19.0\n' },
+    files: { 'requirements.txt': 'requests==2.19.0\nsix==1.10.0\n' },
     vulnerable: 'requests',
-    outdated: 'requests',
+    // another package: the Update of a vulnerable one is its Fix, not a separate suggestion
+    outdated: 'six',
     expectedNotes: [/in preview/],
   },
   // No vulnerabilities: those come from a locally installed image scanner, not from an upstream API.
@@ -76,6 +77,7 @@ const SMOKE_ONLY = {
     files: { Dockerfile: 'FROM node:18-alpine\n' },
     outdated: 'node',
     digest: true,
+    expectedNotes: [/in preview/],
     settings: { enableVulnerabilities: false },
   },
 };

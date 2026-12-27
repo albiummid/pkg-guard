@@ -13,6 +13,7 @@ fun ecosystemOf(path: String): EcosystemRegistration? =
 
 /** A manifest of an enabled Ecosystem: the only files the IDE scans, annotates and draws ghost text for. */
 fun isEnabledManifest(project: Project, file: VirtualFile): Boolean {
-    val ecosystem = ecosystemOf(file.path) ?: return false
+    // relative to the project, so that a folder above it named build or vendor excludes nothing
+    val ecosystem = ecosystemOf(file.path.removePrefix(project.basePath ?: "")) ?: return false
     return project.service<PkgGuardSettings>().ecosystemEnabled(ecosystem.id)
 }

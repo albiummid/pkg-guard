@@ -56,8 +56,11 @@ export function ecosystemEnabled(id: string, flags: Readonly<Record<string, bool
  * Whether a manifest is scanned at all: the file is one an adapter reads and its ecosystem is enabled by `flags`. A copy inside
  * node_modules never is, nor is a path the ecosystem's registration excludes (vendor, a virtual environment). The IDEs check this before they send a scan, so a disabled ecosystem gets no scan and no Findings.
  */
-export function manifestEnabled(file: string, flags: Readonly<Record<string, boolean | undefined>> = {}): boolean {
-  const slashed = file.replace(/\\/g, '/');
+export function manifestEnabled(file: string, flags: Readonly<Record<string, boolean | undefined>> = {}, root?: string): boolean {
+  let slashed = file.replace(/\\/g, '/');
+  // only folders inside the workspace count: a project kept under a folder named build or vendor is still a project
+  const base = root?.replace(/\\/g, '/').replace(/\/$/, '');
+  if (base && slashed.startsWith(`${base}/`)) slashed = slashed.slice(base.length);
   if (slashed.includes('/node_modules/')) return false;
   const id = adapterForManifest(file)?.id;
   return id !== undefined && !registrationOf(id)!.excludes.some((g) => globRegex(g).test(slashed)) && ecosystemEnabled(id, flags);

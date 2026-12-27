@@ -259,6 +259,8 @@ export interface EcosystemAdapter {
   readonly pin?: PinCapability;
   /** Why there is no Pin, said in a scan note when a Transitive vulnerability with a fixed version was found. */
   readonly noPinReason?: string;
+  /** One environment installs one copy of a package, whatever versions the lockfile records, so there are no Duplicate versions. */
+  readonly singleCopy?: true;
   readonly compat?: CompatCapability;
   readonly imports?: ImportSupport;
   readonly vulnerabilitySource?: VulnerabilitySource;

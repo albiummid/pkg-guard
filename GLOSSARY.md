@@ -7,7 +7,7 @@ Shows vulnerability warnings and update suggestions for the dependencies declare
 ### Ecosystems
 
 **Ecosystem**:
-A family of packages with its own Manifest format, registry, version scheme and tools. npm is stable; Docker images and PHP (Composer) are in preview. An Ecosystem's id is also the name OSV.dev uses for it (`npm`, `Packagist`), and a scan response names it.
+A family of packages with its own Manifest format, registry, version scheme and tools. npm is stable; Docker images, PHP (Composer), Dart (Pub), Rust (Cargo), Go modules and Python (PyPI) are in preview. An Ecosystem's id is also the name OSV.dev uses for it (`npm`, `Packagist`), and a scan response names it.
 _Avoid_: Language, package manager (a package manager is one of an Ecosystem's tools), platform (that is an IDE)
 
 **Ecosystem registry**:
@@ -22,7 +22,7 @@ The part of the engine that knows one Ecosystem: which Manifests it handles, how
 _Avoid_: Plugin, driver, provider, language support
 
 **Framework pack**:
-Optional knowledge about one framework on top of an Ecosystem (Laravel on Composer, Flutter on Pub), used when the framework's package is among the Manifest's dependencies. It can name the update-together group of an Update of the framework (Companion updates) and add end-of-life notices; skipping packages an SDK provides is planned for Flutter. The one pack so far is Laravel.
+Optional knowledge about one framework on top of an Ecosystem (Laravel on Composer, Flutter on Pub), used when the framework's package is among the Manifest's dependencies. It can name the update-together group of an Update of the framework (Companion updates) and add end-of-life notices; and skip packages an SDK provides. The packs are Laravel and Flutter.
 _Avoid_: Plugin, preset (a Preset is a different thing)
 
 **End-of-life notice**:

@@ -62,7 +62,8 @@ export function ecosystemFlags(): Record<string, boolean> {
  * ecosystem is enabled. A copy inside node_modules is never one.
  */
 export function isEnabledManifest(fsPath: string): boolean {
-  return manifestEnabled(fsPath, ecosystemFlags());
+  const folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(fsPath));
+  return manifestEnabled(fsPath, ecosystemFlags(), folder ? folder.uri.fsPath : path.dirname(fsPath));
 }
 
 /** The scan notes an ecosystem adds on its own: a preview ecosystem says so. */

@@ -1,6 +1,7 @@
 // What the Go adapter works out of a go.mod before any network call. go.mod names the selected version of every module, so it is
 // the lockfile too. Which direct requirement pulls in an indirect one is only known by `go mod graph`, which runs in a trusted
 // workspace; without it each indirect requirement is checked on its own line.
+import { isPrivateModule } from './private';
 import * as path from 'path';
 import type { ResolvedProject, ScanOptions } from '../adapter';
 import { runProgram } from '../../programs';
@@ -88,7 +89,12 @@ export async function resolveGoProject(text: string, pkgFile: string, s: Setting
   const local: string[] = [];
   const swapped: string[] = [];
   const excluded: string[] = [];
+  const hidden: string[] = [];
   for (const e of entries) {
+    if (isPrivateModule(e.name)) {
+      hidden.push(e.name);
+      continue;
+    }
     const rules = mod.replaces.filter((r) => r.from === e.name && (!r.fromVersion || r.fromVersion === e.range));
     const rule = rules.find((r) => r.fromVersion) ?? rules[0];
     let version = bare(e.range);
@@ -110,6 +116,7 @@ export async function resolveGoProject(text: string, pkgFile: string, s: Setting
     }
     used.set(e.name, { entry: e, version });
   }
+  if (hidden.length) problem(`private modules (GOPRIVATE) are not looked up, so not checked: ${hidden.join(', ')}`);
   if (local.length) problem(`replaced by a local folder, so not checked: ${local.join(', ')}`);
   if (swapped.length) problem(`replaced by another module, which is not checked: ${swapped.join(', ')}`);
   if (excluded.length) problem(`required versions that go.mod excludes, so Go uses a later one that was not checked: ${excluded.join(', ')}`);
@@ -123,6 +130,9 @@ export async function resolveGoProject(text: string, pkgFile: string, s: Setting
       const run = await runProgram('go', ['mod', 'graph'], { cwd: dir, env: GRAPH_ENV, timeout: 30_000 });
       if (run.problem !== undefined) why = run.problem;
       else graph = selectedGraph(readGraph(run.stdout), required);
+      // private modules Go pulls in indirectly are not looked up either
+      for (const [id, node] of graph.nodes) if (isPrivateModule(node.name)) graph.nodes.delete(id);
+      for (const node of graph.nodes.values()) node.deps = node.deps.filter((d) => graph.nodes.has(d));
     }
   }
   const root = (name: string, version: string) => {
