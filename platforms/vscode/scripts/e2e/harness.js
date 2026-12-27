@@ -21,17 +21,55 @@ function vscodeExecutable() {
   return downloadAndUnzipVSCode({ version: vscodeVersion, cachePath: process.env.PKG_GUARD_VSCODE_CACHE || path.join(pkgDir, '.vscode-test') });
 }
 
-/** Where a failed UI check leaves its screenshot (CI uploads this folder). */
+/** The temp folders made by this process that are still to be removed. */
+const tempDirs = new Set();
+
+function tempDir(prefix) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  tempDirs.add(dir);
+  return dir;
+}
+
+/**
+ * Removes temp folders made by workDir and workspace (all of them by default). Retries because on Windows a VS Code that has
+ * just quit can still hold files for a moment; a folder that stays locked is reported and left, it must not fail a test run.
+ */
+function removeTempDirs(dirs = [...tempDirs]) {
+  for (const dir of dirs) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      tempDirs.delete(dir);
+    } catch (e) {
+      console.warn(`Could not remove ${dir}: ${e.message}`);
+    }
+  }
+}
+
+/** Where a failed run keeps what helps to explain it (CI uploads this folder). */
 const failuresDir = path.join(pkgDir, '.vscode-test', 'failures');
+
+/** Copies the logs of a launch (the extension host's and the Pkg Guard output channel among them) to failuresDir/<name>-logs. */
+function keepLogs(work, name) {
+  const logs = path.join(work, `${name}-user`, 'logs');
+  if (!fs.existsSync(logs)) return;
+  const to = path.join(failuresDir, `${name}-logs`);
+  try {
+    fs.rmSync(to, { recursive: true, force: true });
+    fs.cpSync(logs, to, { recursive: true });
+    console.error(`VS Code logs of the failure: ${to}`);
+  } catch (e) {
+    console.warn(`Could not copy the VS Code logs: ${e.message}`);
+  }
+}
 
 /** A temp folder for the user data and extensions folders of the launches of one run. */
 function workDir() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'pkg-guard-vscode-test-'));
+  return tempDir('pkg-guard-vscode-test-');
 }
 
 /** A throwaway workspace with `files` ({ relative path: text }). */
 function workspace(name, files) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `pkg-guard-${name}-`));
+  const dir = tempDir(`pkg-guard-${name}-`);
   for (const [file, text] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
     fs.writeFileSync(path.join(dir, file), text);
@@ -111,6 +149,7 @@ function vscodeArgs({ target, work, name, testsPath, settings = {} }) {
     '--skip-welcome',
     '--skip-release-notes',
     '--no-cached-data',
+    '--log=trace',
     '--disable-extensions',
     // VS Code treats every workspace as trusted while extension tests run; outside tests this skips the trust prompt
     '--disable-workspace-trust',
@@ -130,7 +169,8 @@ function vscodeEnv(env = {}) {
 
 /**
  * Opens VS Code through Playwright on a fresh copy of a mock fixture's project, with the mock server answering its scans.
- * Resolves to { app, page, workspace, mock, close }: `page` is the workbench window; `close()` quits VS Code and stops the mock.
+ * Resolves to { app, page, workspace, work, mock, close }: `page` is the workbench window; `close()` quits VS Code, stops the mock
+ * and removes the temp folders.
  * Options: fixture ("npm"), workspaceSettings (merged over mockWorkspaceSettings), userSettings, size ({ width, height } of the
  * window's content), name (folder name prefix for the user data), folderName (see fixtureWorkspace), prepare (called with the
  * workspace folder before VS Code starts), args (extra VS Code command-line arguments).
@@ -148,10 +188,17 @@ async function launchVSCode({
   const { _electron } = require('playwright-core');
   const executablePath = await vscodeExecutable();
   const mock = await startMock(fixture);
-  const dir = fixtureWorkspace(fixture, { ...mockWorkspaceSettings, ...workspaceSettings }, folderName);
-  const work = workDir();
   let app;
+  let dir;
+  let work;
+  const close = async () => {
+    await app?.close().catch((e) => console.warn(`Closing VS Code failed: ${e.message}`));
+    await mock.close();
+    removeTempDirs([dir, work].filter(Boolean));
+  };
   try {
+    dir = fixtureWorkspace(fixture, { ...mockWorkspaceSettings, ...workspaceSettings }, folderName);
+    work = workDir();
     await prepare?.(dir);
     app = await _electron.launch({
       executablePath,
@@ -167,19 +214,10 @@ async function launchVSCode({
       win?.setContentSize(s.width, s.height);
     }, size);
     await page.locator('.monaco-workbench').waitFor({ timeout: 60_000 });
-    return {
-      app,
-      page,
-      workspace: dir,
-      mock,
-      close: async () => {
-        await app.close().catch(() => {});
-        await mock.close();
-      },
-    };
+    return { app, page, workspace: dir, work, mock, close };
   } catch (e) {
-    await app?.close().catch(() => {});
-    await mock.close();
+    if (work) keepLogs(work, name);
+    await close();
     throw e;
   }
 }
@@ -242,7 +280,9 @@ module.exports = {
   vscodeVersion,
   vscodeExecutable,
   workDir,
+  removeTempDirs,
   failuresDir,
+  keepLogs,
   workspace,
   fixtureWorkspace,
   mockWorkspaceSettings,
