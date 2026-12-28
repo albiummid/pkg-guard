@@ -46,6 +46,8 @@ object PkgGuardIde {
             for ((k, v) in mock.env) withEnv(k, v)
             // the developer's own ~/.npmrc (scoped registries, tokens) must not decide where the scanner goes
             withEnv("NPM_CONFIG_USERCONFIG", project.dir.resolveSibling("no-npmrc").toString())
+            // nor may their Docker credentials
+            withEnv("DOCKER_CONFIG", project.dir.resolveSibling("no-docker").toString())
             // A trusted project, as a developer's would be: trust is what lets the plugin run commands, and the dialog would block the test.
             addSystemProperty("idea.trust.all.projects", true)
             addSystemProperty("ide.show.tips.on.startup.default.value", false)

@@ -34,6 +34,21 @@ class HarnessTest {
     }
 
     @Test
+    fun `every showcase has expectations that fit its manifest, and its ecosystem is written to the settings`() {
+        assertEquals(Showcases.all.map { it.id }.toSet(), Showcases.findings.keys)
+        assertEquals(Showcases.all.map { it.id }.toSet(), Showcases.fixes.keys)
+        for (showcase in Showcases.all) {
+            SandboxProject.fromFixture(Repo.mockFixture(showcase.fixture), ecosystems = listOf(showcase.ecosystem)).use { project ->
+                val lines = project.read(showcase.manifest).lines()
+                val fix = Showcases.fixes.getValue(showcase.id)
+                assertTrue(lines[fix.line] != fix.newLine, "${showcase.id}: the Fix changes nothing")
+                for (e in Showcases.findings.getValue(showcase.id)) assertTrue(e.line < lines.size, "${showcase.id}: no line ${e.line}")
+                assertTrue(project.read(".idea/pkgGuard.xml").contains("<entry key=\"${showcase.ecosystem}\" value=\"true\" />"))
+            }
+        }
+    }
+
+    @Test
     fun `a sandbox project is a copy outside the repository with the module and the plugin settings`() {
         val dir = SandboxProject.fromFixture(fixture).use { project ->
             assertFalse(project.dir.toAbsolutePath().startsWith(Repo.root), "${project.dir} is inside the repository")

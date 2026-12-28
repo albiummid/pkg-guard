@@ -104,7 +104,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       # test: the scanner client and scan coordinator; verifyPlugin: fails on compatibility problems and deprecated API use
       # across the oldest supported IDE, 2025.2 and the newest release.
-      # compileTestUiKotlin: pull requests do not run the UI tests below, but must not break their compilation
+      # compileTestUiKotlin: pull requests from forks do not run the UI tests below, but must not break their compilation
       - run: bash ./gradlew test buildPlugin verifyPlugin compileTestUiKotlin --no-daemon
         working-directory: platforms/jetbrains
       - uses: actions/upload-artifact@v7
@@ -112,17 +112,17 @@ jobs:
           name: jetbrains-zip
           path: output/jetbrains/*.zip
           if-no-files-found: error
-      # End-to-end UI tests in a sandbox IDE against the mock OSV / registry server. They download a full IDE, so they run on
-      # master pushes and releases only, not on pull requests.
+      # End-to-end UI tests in a sandbox IDE against the mock OSV / registry server, one IDE run per showcase. They download a full
+      # IDE, so they run on master pushes, releases and pull requests from this repository, not on pull requests from forks.
       # No xvfb-run here: IDE Starter starts the IDE under its own when DISPLAY is unset. It drops XAUTHORITY from the
       # IDE's environment, so the IDE could not connect to a display started around Gradle.
       - name: JetBrains UI tests
-        if: github.event_name == 'push'
-        timeout-minutes: 30
+        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+        timeout-minutes: 45
         run: bash ./gradlew testUi --no-daemon
         working-directory: platforms/jetbrains
       - name: Upload the UI test IDE logs
-        if: failure() && github.event_name == 'push'
+        if: failure() && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: actions/upload-artifact@v7
         with:
           name: jetbrains-ui-test-logs
