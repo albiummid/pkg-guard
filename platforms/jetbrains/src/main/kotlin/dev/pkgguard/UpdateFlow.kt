@@ -122,7 +122,7 @@ object UpdateFlow {
     private fun applyRanges(project: Project, file: VirtualFile, updates: List<RangeUpdate>, pm: Pm) {
         val svc = project.service<PkgGuardService>()
         val edits = withModalProgress(project, "Pkg Guard") {
-            svc.sidecar.call<List<TextEdit>>("rangeEdits", mapOf("text" to svc.textOf(file), "updates" to updates))
+            svc.sidecar.call<List<TextEdit>>("rangeEdits", mapOf("text" to svc.textOf(file), "pkgFile" to file.path, "updates" to updates))
         }.orEmpty()
         if (edits.isEmpty()) return notify(project, "Nothing to update in ${file.name}.", NotificationType.WARNING)
         applyEdits(project, file, edits)

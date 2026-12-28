@@ -73,7 +73,7 @@ object FixVulns {
 
         if (plan.updates.isNotEmpty()) {
             val edits = withModalProgress(project, "Pkg Guard") {
-                svc.sidecar.call<List<TextEdit>>("rangeEdits", mapOf("text" to svc.textOf(file), "updates" to plan.updates))
+                svc.sidecar.call<List<TextEdit>>("rangeEdits", mapOf("text" to svc.textOf(file), "pkgFile" to file.path, "updates" to plan.updates))
             } ?: return
             applyEdits(project, file, edits)
         }
