@@ -1,3 +1,4 @@
+import * as path from 'path';
 import * as vscode from 'vscode';
 import { fixVulns, registerCommands } from './commands/commands';
 import { fixEffect } from '@core/analysis/fixes';
@@ -8,9 +9,8 @@ import { lineSummaries } from '@core/analysis/lineSummary';
 import { DepUsage, Finding, Fix, LineSummary, ScanResult } from '@core/types';
 import { install, offerInstall } from './services/install';
 import { clearOsvCache } from '@core/sources/osv';
-import { clearRegistryCache } from '@core/ecosystems/npm/registry';
+import { adapterForManifest, listEcosystems } from '@core/ecosystems/registry';
 import { scan } from '@core/analysis/scan';
-import { locateDeps } from '@core/ecosystems/npm/packageJson';
 import { clearUsageCache, formatUsageHover } from '@core/ecosystems/npm/imports/usage';
 import { beginScan, cancelScans, commitScan, ecosystemNotes, findProjects, isEnabledManifest, onDidChange, output, pruneStates, scanUri, settings, State, states } from './services/store';
 import { MANIFEST_SELECTORS } from './ecosystems.generated';
@@ -34,6 +34,14 @@ const decos = {
 /** A manifest of an enabled ecosystem on disk: not a git / diff / untitled view of one, and not a node_modules copy (see isEnabledManifest). */
 function isManifest(doc: vscode.TextDocument): boolean {
   return doc.uri.scheme === 'file' && isEnabledManifest(doc.uri.fsPath);
+}
+
+/** Every ecosystem keeps its own registry cache: a Re-scan fetches them all again. */
+function clearRegistryCaches(): void {
+  for (const { adapter } of listEcosystems()) {
+    adapter.registry.clearCache();
+    adapter.vulnerabilitySource?.clearCache();
+  }
 }
 
 /** Escapes Markdown syntax in text that came from package.json or an advisory, so it renders as written. */
@@ -202,7 +210,7 @@ async function applyFix(doc: vscode.TextDocument, f: Finding, fx: Fix): Promise<
   if (fx.type === 'setVersion') {
     const at = doc.getText(new vscode.Range(f.entry.line, f.entry.versionStart, f.entry.line, f.entry.versionEnd));
     if (st?.version !== doc.version || at !== f.entry.range) {
-      void vscode.window.showWarningMessage('package.json changed since it was scanned. Wait for the re-scan and try again.');
+      void vscode.window.showWarningMessage(`${path.basename(doc.uri.fsPath)} changed since it was scanned. Wait for the re-scan and try again.`);
       return;
     }
   }
@@ -274,7 +282,7 @@ export function activate(ctx: vscode.ExtensionContext): TestApi {
   const refreshAll = (clear: boolean) => {
     if (clear) {
       clearOsvCache();
-      clearRegistryCache();
+      clearRegistryCaches();
       clearUsageCache();
     }
     const open = new Set<string>();
@@ -295,7 +303,7 @@ export function activate(ctx: vscode.ExtensionContext): TestApi {
     () => refreshAll(true),
     (uri) => {
       clearOsvCache();
-      clearRegistryCache();
+      clearRegistryCaches();
       clearUsageCache();
       const doc = vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString());
       if (doc && isManifest(doc)) schedule(doc, 0);
@@ -332,7 +340,7 @@ export function activate(ctx: vscode.ExtensionContext): TestApi {
           const st = states.get(doc.uri.toString());
           const pkgUsages = usages.get(doc.uri.toString());
           if (!st) return undefined;
-          const entries = st.version === doc.version ? st.result.entries : locateDeps(doc.getText());
+          const entries = st.version === doc.version ? st.result.entries : (adapterForManifest(doc.uri.fsPath)?.locateDeps(doc.getText()) ?? []);
           const lineLen = doc.lineAt(pos.line).text.length;
           const entry = entries.find((e) => pos.line === e.line && pos.character >= e.nameStart && pos.character < lineLen);
           if (!entry) return undefined;

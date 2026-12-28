@@ -9,6 +9,21 @@ const esbuild = require('esbuild');
 const h = require('./e2e/harness');
 
 const dist = path.join(h.pkgDir, 'dist');
+const showcases = require('../../../scripts/showcases.json');
+
+/** The path of an ecosystem's registry on the mock server. A showcase of a new ecosystem adds its own. */
+const REGISTRY_PATHS = { npm: 'npm', Packagist: 'packagist', Pub: 'pub', 'crates.io': 'crates', Go: 'go', PyPI: 'pypi', docker: 'docker' };
+
+/** One window for each showcase (src/test/showcase.test.ts), with its ecosystem turned on. */
+const showcaseScenarios = Object.entries(showcases).map(([id, s]) => ({
+  name: `showcase-${id}`,
+  tests: 'showcase',
+  env: { PKG_GUARD_SHOWCASE: id },
+  mock: s.fixture,
+  target: () => h.fixtureWorkspace(s.fixture, { ...h.mockWorkspaceSettings, [`pkgGuard.ecosystems.${s.ecosystem}.enabled`]: true }),
+  // Docker's Vulnerabilities come from a local image scanner, not from OSV
+  asks: [...(s.vulnerable ? ['POST /osv/v1/querybatch'] : []), `GET /registry/${REGISTRY_PATHS[s.ecosystem]}/`],
+}));
 
 const manifestJson = JSON.stringify({ name: 'pkg-guard-fixture', version: '1.0.0', dependencies: { 'left-pad': '^1.3.0' } }, null, 2);
 
@@ -36,6 +51,7 @@ const scenarios = [
   { name: 'lone', target: () => path.join(workspace('lone', { 'package.json': JSON.stringify({ name: 'lone' }) }), 'package.json') },
   // the recorded npm fixture against the mock OSV and registry: Findings, hovers, Fixes, the sidebar and the status bar
   { name: 'findings', mock: 'npm', target: () => h.fixtureWorkspace('npm'), ui: () => require('./e2e/findings-ui').run() },
+  ...showcaseScenarios,
 ];
 
 /** How long one VS Code window may take before it is stopped, so that a hung window fails the run instead of blocking it. */
@@ -75,7 +91,7 @@ async function launch(executable, scenario, work) {
   try {
     const args = h.vscodeArgs({ target: scenario.target(), work, name: scenario.name, testsPath: path.join(dist, 'test', 'suite.js') });
     const passed = path.join(work, `${scenario.name}.passed`);
-    let ok = await runVSCode(executable, args, h.vscodeEnv({ ...mock?.env, PKG_GUARD_SCENARIO: scenario.name, PKG_GUARD_PASSED_FILE: passed }));
+    let ok = await runVSCode(executable, args, h.vscodeEnv({ ...mock?.env, ...scenario.env, PKG_GUARD_SCENARIO: scenario.tests ?? scenario.name, PKG_GUARD_PASSED_FILE: passed }));
     // VS Code exits with code 0 too when its window closes in the middle of the tests
     if (ok && !fs.existsSync(passed)) {
       console.error('VS Code exited before the tests finished.');
@@ -87,7 +103,7 @@ async function launch(executable, scenario, work) {
       return false;
     }
     // a scan that ignored the endpoint overrides would pass against the real services, and not be offline or deterministic
-    const unused = ok && mock && ['POST /osv/v1/querybatch', 'GET /registry/npm/'].filter((r) => !mock.requests.some((q) => q.startsWith(r)));
+    const unused = ok && mock && (scenario.asks ?? ['POST /osv/v1/querybatch', 'GET /registry/npm/']).filter((r) => !mock.requests.some((q) => q.startsWith(r)));
     if (unused?.length) {
       console.error(`The mock server was never asked for: ${unused.join(', ')}`);
       h.keepLogs(work, scenario.name);
