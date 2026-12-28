@@ -27,8 +27,49 @@ const EXPECTED_KINDS = {
   npm: ['transitive', 'deprecated'],
 };
 
-/** Projects for ecosystems that have no showcase yet; a showcase entry of the same ecosystem takes over. */
+/** What the live check scans for these ecosystems, instead of their showcase (an end-to-end project). */
 const SMOKE_ONLY = {
+  // The Laravel project the sidecar tests use. Not in showcases.json: the IDEs cannot open a composer.json yet.
+  Packagist: {
+    manifest: 'composer.json',
+    dir: path.join(root, 'src', 'test', 'fixtures', 'mock', 'composer', 'project'),
+    vulnerable: 'guzzlehttp/guzzle',
+    outdated: 'guzzlehttp/guzzle',
+    kinds: ['transitive', 'deprecated'],
+    // said on every scan of a Composer project
+    expectedNotes: [/in preview/, /no way to pin/],
+  },
+  Pub: {
+    manifest: 'pubspec.yaml',
+    dir: path.join(root, 'src', 'test', 'fixtures', 'mock', 'pub', 'project'),
+    vulnerable: 'archive',
+    outdated: 'oauth2',
+    kinds: ['transitive', 'deprecated'],
+    expectedNotes: [/in preview/],
+  },
+  'crates.io': {
+    manifest: 'Cargo.toml',
+    files: { 'Cargo.toml': '[package]\nname = "smoke"\nversion = "0.1.0"\n\n[dependencies]\nserde = "1.0.100"\n', 'Cargo.lock': 'version = 3\n\n[[package]]\nname = "serde"\nversion = "1.0.100"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\n' },
+    outdated: 'serde',
+    expectedNotes: [/in preview/],
+  },
+  Go: {
+    manifest: 'go.mod',
+    files: { 'go.mod': 'module example.com/smoke\n\ngo 1.21\n\nrequire (\n\tgithub.com/golang/protobuf v1.5.0\n\tgolang.org/x/text v0.3.0\n)\n' },
+    vulnerable: 'golang.org/x/text',
+    // another module: the Update of a vulnerable one is its Fix, not a separate suggestion
+    outdated: 'github.com/golang/protobuf',
+    // the workspace is not trusted and nothing is indirect, so only the preview note is expected
+    expectedNotes: [/in preview/],
+  },
+  PyPI: {
+    manifest: 'requirements.txt',
+    files: { 'requirements.txt': 'requests==2.19.0\nsix==1.10.0\n' },
+    vulnerable: 'requests',
+    // another package: the Update of a vulnerable one is its Fix, not a separate suggestion
+    outdated: 'six',
+    expectedNotes: [/in preview/],
+  },
   // No vulnerabilities: those come from a locally installed image scanner, not from an upstream API.
   // An old release line, so newer tags exist; its tag moves by design, so the scan looks up its digest.
   docker: {
@@ -36,6 +77,7 @@ const SMOKE_ONLY = {
     files: { Dockerfile: 'FROM node:18-alpine\n' },
     outdated: 'node',
     digest: true,
+    expectedNotes: [/in preview/],
     settings: { enableVulnerabilities: false },
   },
 };
@@ -43,7 +85,8 @@ const SMOKE_ONLY = {
 /** One project per ecosystem: the showcases, then the smoke-only ones. */
 function projects() {
   const out = { ...SMOKE_ONLY };
-  for (const [ecosystem, s] of Object.entries(showcases)) {
+  // a framework's showcase (flutter) is not an ecosystem of its own
+  for (const [ecosystem, s] of Object.entries(showcases).filter(([id, x]) => id === x.ecosystem && !(id in SMOKE_ONLY))) {
     out[ecosystem] = {
       manifest: s.manifest,
       dir: path.join(root, 'src', 'test', 'fixtures', 'mock', s.fixture, 'project'),
@@ -59,7 +102,7 @@ function projects() {
 function problemsOf(ecosystem, project, reply) {
   if (reply.error !== undefined) return [`the scan failed: ${reply.error}`];
   const r = reply.result;
-  const problems = r.notes.map((n) => `the scan noted: ${n}`);
+  const problems = r.notes.filter((n) => !project.expectedNotes?.some((e) => e.test(n))).map((n) => `the scan noted: ${n}`);
   if (r.ecosystem !== ecosystem) problems.push(`read as ${r.ecosystem}, not ${ecosystem}`);
   if (!r.entries.length) problems.push('no dependencies were read from the manifest');
   // a registry lookup that fails leaves no note, only no data

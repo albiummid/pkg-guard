@@ -1,13 +1,6 @@
-import { detectIndent, stripBom } from './packageJson';
+import { stripBom } from './packageJson';
+import { rewriteJson as rewrite } from '../../jsonManifest';
 import { KeyLoc, Section } from '../../types';
-
-function rewrite(text: string, obj: unknown): string {
-  const eol = text.includes('\r\n') ? '\r\n' : '\n';
-  let out = JSON.stringify(obj, null, detectIndent(text));
-  if (eol === '\r\n') out = out.replace(/\n/g, '\r\n');
-  if (/\r?\n$/.test(text)) out += eol;
-  return out;
-}
 
 /** Adds name to a dependency section keeping keys alphabetical (the order npm / yarn write). */
 export function addSorted(source: string, section: string, name: string, range: string): string {

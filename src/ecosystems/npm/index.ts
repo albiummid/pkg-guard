@@ -17,6 +17,7 @@ import { locateDeps } from './packageJson';
 import { declaredPatterns, matchesWorkspaces } from './workspace';
 import { NpmrcScope, npmrcScopeFor } from './npmrc';
 import { clearRegistryCache, fetchInfo, latestStable, pickAtLeast, suggest } from './registry';
+import { registrationOf } from '../registrations';
 
 /** Where a lookup reads .npmrc from: the manifest's folder when the host names one, trusted only when the host says so. */
 function scopeOf(ctx: RegistryContext): NpmrcScope {
@@ -45,7 +46,7 @@ const registry: RegistryClient = {
 
 export const npmAdapter: EcosystemAdapter = {
   id: 'npm',
-  manifestNames: ['package.json'],
+  manifestNames: registrationOf('npm')!.manifests,
   versions: npmVersions,
   registry,
   locateDeps,

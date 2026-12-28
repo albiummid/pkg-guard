@@ -10,9 +10,16 @@
 
   <depends>com.intellij.modules.platform</depends>
   <depends>com.intellij.modules.json</depends>
+  <!-- BEGIN GENERATED: ecosystem depends -->
+  <depends optional="true" config-file="pkgguard-toml.xml">org.toml.lang</depends>
+  <depends optional="true" config-file="pkgguard-yaml.xml">org.jetbrains.plugins.yaml</depends>
+  <!-- END GENERATED: ecosystem depends -->
 
   <extensions defaultExtensionNs="com.intellij">
-    <externalAnnotator language="JSON" implementationClass="dev.pkgguard.PackageJsonAnnotator"/>
+    <!-- BEGIN GENERATED: ecosystem annotators -->
+    <externalAnnotator language="" implementationClass="dev.pkgguard.ManifestAnnotator"/>
+    <!-- END GENERATED: ecosystem annotators -->
+
     <!-- every language: JS / TS files are plain text without the JavaScript plugin; ImportAnnotator filters by extension -->
     <externalAnnotator language="" implementationClass="dev.pkgguard.ImportAnnotator"/>
     <codeInsight.linkHandler prefix="#pkgguard/" handlerClass="dev.pkgguard.AdvisoryTooltipLink"/>

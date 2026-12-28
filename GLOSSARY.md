@@ -1,22 +1,37 @@
 # Pkg Guard
 
-Shows vulnerability warnings and update suggestions for the dependencies declared in a Manifest (today a `package.json`), and offers safe fixes.
+Shows vulnerability warnings and update suggestions for the dependencies declared in a Manifest (`package.json`, `composer.json`, a `Dockerfile`), and offers safe fixes.
 
 ## Language
 
 ### Ecosystems
 
 **Ecosystem**:
-A family of packages with its own Manifest format, registry, version scheme and tools. npm is the only one supported so far. An Ecosystem's id is also the name OSV.dev uses for it (`npm`), and a scan response names it.
+A family of packages with its own Manifest format, registry, version scheme and tools. npm is stable; Docker images, PHP (Composer), Dart (Pub), Rust (Cargo), Go modules and Python (PyPI) are in preview. An Ecosystem's id is also the name OSV.dev uses for it (`npm`, `Packagist`), and a scan response names it.
 _Avoid_: Language, package manager (a package manager is one of an Ecosystem's tools), platform (that is an IDE)
+
+**Ecosystem registry**:
+The data of every Ecosystem the engine supports, in `src/ecosystems/ecosystems.json`: its id, its status (`preview` or `stable`), display name, Manifest names and globs, editor language ids, Manifest format and keywords. The engine and the repository CLI both read it. `pnpm cli version` generates the IDE registrations (activation events, document selectors, keywords, settings, file and annotator registrations) from it, and `pnpm cli version --check` fails when they drift.
+_Avoid_: Ecosystem list
+
+**Preview ecosystem**:
+An Ecosystem whose status is `preview`. Its Manifests are scanned only when the user turns it on (`pkgGuard.ecosystems.<id>.enabled`), and its scan notes say it is in preview. A `stable` Ecosystem is on unless turned off.
 
 **Ecosystem adapter**:
 The part of the engine that knows one Ecosystem: which Manifests it handles, how it reads them and their lockfiles, which versions are installed, how its registry and version scheme work, how Declared ranges are edited, and, where the Ecosystem has them, Pins, Syncs, Compatibility rules and an import locator. The core reaches an Ecosystem only through its adapter, taken from the one Ecosystem registry in the engine, which also gives each adapter a status of `preview` or `stable` ([ADR-0005](docs/adr/0005-ecosystem-adapter-seam.md)).
 _Avoid_: Plugin, driver, provider, language support
 
 **Framework pack**:
-Optional knowledge about one framework on top of an Ecosystem (Laravel on Composer, Flutter on Pub), used when the Ecosystem's adapter recognises the framework from the Manifest. It can add Compatibility issues, name packages that must be updated together (Companion updates), skip packages the SDK provides, and add end-of-life notices. No framework pack exists yet.
+Optional knowledge about one framework on top of an Ecosystem (Laravel on Composer, Flutter on Pub), used when the framework's package is among the Manifest's dependencies. It can name the update-together group of an Update of the framework (Companion updates) and add end-of-life notices; and skip packages an SDK provides. The packs are Laravel and Flutter.
 _Avoid_: Plugin, preset (a Preset is a different thing)
+
+**End-of-life notice**:
+The deprecation Finding a Framework pack puts on the framework's dependency line when the installed release line (Laravel 10) is past its end of security fixes, by the dates of endoflife.date. It reads `end of life`, and needs an Installed version and update checks.
+_Avoid_: EOL warning, unsupported version
+
+**Platform requirement**:
+A requirement in `composer.json` that names no package (`php`, `ext-*`, `lib-*`). It is not scanned; the Compatibility check compares it with what the target needs.
+_Avoid_: PHP dependency, system dependency
 
 **Manifest**:
 The file in which a project declares its dependencies and their Declared ranges, such as `package.json` for npm. One Manifest is one scan: every Finding sits on a line of it, and its folder holds the Policy file.
@@ -119,7 +134,7 @@ A Fix that changes a dependency's Declared range to a newer version.
 _Avoid_: Upgrade, bump
 
 **Pin**:
-A Fix that forces the version of a transitive package from the Manifest, in an Ecosystem that has a way to. In npm it is written to `resolutions` (yarn) or `overrides` (npm, bun, pnpm) in the workspace root's `package.json`. An Ecosystem with no such way offers no Pin.
+A Fix that forces the version of a transitive package from the Manifest, in an Ecosystem that has a way to (Composer has none, and a scan note says so). In npm it is written to `resolutions` (yarn) or `overrides` (npm, bun, pnpm) in the workspace root's `package.json`. An Ecosystem with no such way offers no Pin.
 _Avoid_: Override, resolution
 
 **Sync**:

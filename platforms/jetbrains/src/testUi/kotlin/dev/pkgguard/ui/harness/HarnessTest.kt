@@ -17,7 +17,7 @@ class HarnessTest {
     @Test
     fun `the mock server serves the recordings and names the endpoint overrides`() {
         MockServer.start(fixture).use { mock ->
-            assertEquals(setOf("PKG_GUARD_OSV_URL", "PKG_GUARD_REGISTRY_NPM"), mock.env.keys.filter { it.startsWith("PKG_GUARD_") }.toSet())
+            assertEquals(setOf("PKG_GUARD_OSV_URL", "PKG_GUARD_REGISTRY_NPM", "PKG_GUARD_REGISTRY_PACKAGIST", "PKG_GUARD_EOL_URL", "PKG_GUARD_REGISTRY_CRATES_IO", "PKG_GUARD_REGISTRY_DOCKER", "PKG_GUARD_REGISTRY_GO", "PKG_GUARD_REGISTRY_PUB", "PKG_GUARD_REGISTRY_PYPI"), mock.env.keys.filter { it.startsWith("PKG_GUARD_") }.toSet())
             assertTrue(mock.env.getValue("PKG_GUARD_REGISTRY_NPM").startsWith(mock.url))
             val client = HttpClient.newHttpClient()
             val res = client.send(HttpRequest.newBuilder(URI("${mock.env.getValue("PKG_GUARD_REGISTRY_NPM")}/lodash")).build(), HttpResponse.BodyHandlers.ofString())
@@ -30,6 +30,21 @@ class HarnessTest {
             val deadline = System.currentTimeMillis() + 5_000
             while (mock.misses.isEmpty() && System.currentTimeMillis() < deadline) Thread.sleep(50)
             assertEquals(listOf("npm packument no-such-package"), mock.misses)
+        }
+    }
+
+    @Test
+    fun `every showcase has expectations that fit its manifest, and its ecosystem is written to the settings`() {
+        assertEquals(Showcases.all.map { it.id }.toSet(), Showcases.findings.keys)
+        assertEquals(Showcases.all.map { it.id }.toSet(), Showcases.fixes.keys)
+        for (showcase in Showcases.all) {
+            SandboxProject.fromFixture(Repo.mockFixture(showcase.fixture), ecosystems = listOf(showcase.ecosystem)).use { project ->
+                val lines = project.read(showcase.manifest).lines()
+                val fix = Showcases.fixes.getValue(showcase.id)
+                assertTrue(lines[fix.line] != fix.newLine, "${showcase.id}: the Fix changes nothing")
+                for (e in Showcases.findings.getValue(showcase.id)) assertTrue(e.line < lines.size, "${showcase.id}: no line ${e.line}")
+                assertTrue(project.read(".idea/pkgGuard.xml").contains("<entry key=\"${showcase.ecosystem}\" value=\"true\" />"))
+            }
         }
     }
 

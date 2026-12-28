@@ -4,6 +4,12 @@ export interface Manifest {
   peerDependenciesMeta?: Record<string, { optional?: boolean }>;
   engines?: { node?: string };
   deprecated?: string;
+  /** Runtime requirements that are not packages (Composer's `php` and `ext-*`). */
+  platform?: Record<string, string>;
+  /** Packages this version cannot be installed next to, with the versions meant. */
+  conflict?: Record<string, string>;
+  /** Names this version stands in for. */
+  replaces?: string[];
 }
 
 export interface RegistryInfo {

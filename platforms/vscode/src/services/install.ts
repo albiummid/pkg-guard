@@ -1,5 +1,6 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { syncCommand } from '@core/analysis/syncCommand';
 import { PackageManager } from '@core/types';
 
 let installTerminal: vscode.Terminal | undefined;
@@ -25,7 +26,9 @@ export function runScript(pm: PackageManager, script: string, cwd: string): void
   void vscode.tasks.executeTask(task);
 }
 
-export async function install(doc: vscode.TextDocument, pm: PackageManager): Promise<void> {
+export async function install(doc: vscode.TextDocument, pm: PackageManager, names: string[] = []): Promise<void> {
+  const command = syncCommand(pm, names);
+  if (!command) return;
   if (!trusted()) return;
   await doc.save(); // the install must see the edited package.json
   const cwd = pm.root ?? path.dirname(doc.uri.fsPath);
@@ -35,15 +38,17 @@ export async function install(doc: vscode.TextDocument, pm: PackageManager): Pro
     installCwd = cwd;
   }
   installTerminal.show(true);
-  installTerminal.sendText(pm.installCmd);
+  installTerminal.sendText(command);
 }
 
 /** Asks (or not, per `pkgGuard.installAfterFix`) whether to run the package manager's install. */
-export async function offerInstall(doc: vscode.TextDocument, pm: PackageManager): Promise<void> {
+export async function offerInstall(doc: vscode.TextDocument, pm: PackageManager, names: string[] = []): Promise<void> {
+  const command = syncCommand(pm, names);
+  if (!command) return;
   const mode = vscode.workspace.getConfiguration('pkgGuard').get<string>('installAfterFix', 'ask');
   if (mode === 'never') return;
-  if (mode === 'auto') return install(doc, pm);
-  const run = `Save & run ${pm.installCmd}`;
-  const pick = await vscode.window.showInformationMessage(`package.json updated. Run ${pm.name} to update node_modules and the lockfile?`, run, 'Later');
-  if (pick === run) await install(doc, pm);
+  if (mode === 'auto') return install(doc, pm, names);
+  const run = `Save & run ${command}`;
+  const pick = await vscode.window.showInformationMessage(`${path.basename(doc.uri.fsPath)} updated. Run ${pm.name} to update the installed packages and the lockfile?`, run, 'Later');
+  if (pick === run) await install(doc, pm, names);
 }

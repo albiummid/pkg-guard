@@ -1,0 +1,26 @@
+{
+  "Pub": {
+    "archive@3.3.0": [
+      "GHSA-9v85-q87q-g4vg",
+      "GHSA-r285-q736-9v95"
+    ],
+    "characters@1.4.1": [],
+    "collection@1.19.1": [],
+    "crypto@3.0.8": [],
+    "http_parser@4.1.3": [],
+    "http@0.13.0": [
+      "GHSA-4rgh-jx4f-qfcq"
+    ],
+    "listen@1.0.1": [],
+    "material_color_utilities@0.13.0": [],
+    "meta@1.19.0": [],
+    "oauth2@2.0.0": [],
+    "path@1.9.1": [],
+    "pedantic@1.11.0": [],
+    "source_span@1.10.2": [],
+    "string_scanner@1.4.1": [],
+    "term_glyph@1.2.2": [],
+    "typed_data@1.4.0": [],
+    "vector_math@2.4.4": []
+  }
+}

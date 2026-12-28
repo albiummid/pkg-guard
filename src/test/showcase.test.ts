@@ -45,3 +45,45 @@ test('showcase: the npm showcase scans from its recordings alone and shows what 
     await mock.close();
   }
 });
+
+const showcases: Record<string, Record<string, string>> = require(path.resolve(__dirname, '../../scripts/showcases.json'));
+
+for (const [id, s] of Object.entries(showcases)) {
+  test(`showcase: ${id} scans from its recordings alone and shows what its end-to-end scenario uses`, async () => {
+    const dir = path.resolve(__dirname, '../../src/test/fixtures/mock', s.fixture);
+    const file = path.join(dir, 'project', s.manifest);
+    const mock = await startMockServer({ fixtureDir: dir });
+    const saved = { ...process.env };
+    const realFetch = globalThis.fetch;
+    const offMock: string[] = [];
+    globalThis.fetch = (input, init) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.startsWith(mock.url)) return realFetch(input, init);
+      offMock.push(url);
+      return Promise.reject(new Error('off the mock'));
+    };
+    Object.assign(process.env, mock.env, { NPM_CONFIG_USERCONFIG: path.join(dir, 'no-such-npmrc') });
+    await handle('{"id":0,"method":"clearCache"}');
+    try {
+      // a showcase with no vulnerable dependency (Docker) needs a local image scanner for Vulnerabilities, so none is asked for
+      const params = { text: fs.readFileSync(file, 'utf8'), pkgFile: file, settings: { ...settings, enableVulnerabilities: !!s.vulnerable } };
+      const r = JSON.parse(await handle(JSON.stringify({ id: 1, method: 'scan', params })));
+      assert.equal(r.error, undefined);
+      const res: ScanResponse = r.result;
+      assert.deepEqual([mock.misses, offMock], [[], []]);
+      assert.equal(res.ecosystem, s.ecosystem);
+      assert.deepEqual(res.notes.filter((n) => !s.notes || !new RegExp(s.notes).test(n)), []);
+      const find = (name: string, kind: string) => res.findings.find((f) => f.entry.name === name && f.kind === kind);
+      const update = (name: string, kind: string) => find(name, kind)?.fixes.some((x) => x.type === 'setVersion');
+      if (s.vulnerable) assert.ok(update(s.vulnerable, 'vuln'), 'a Vulnerability with a version Fix');
+      assert.ok(update(s.compat, 'outdated'), 'an Update');
+      if (s.transitive) assert.ok(find(s.transitive, 'transitive'), 'a Transitive vulnerability');
+      if (s.deprecated) assert.ok(find(s.deprecated, 'deprecated'), 'a deprecation');
+    } finally {
+      globalThis.fetch = realFetch;
+      process.env = saved;
+      await handle('{"id":0,"method":"clearCache"}');
+      await mock.close();
+    }
+  });
+}

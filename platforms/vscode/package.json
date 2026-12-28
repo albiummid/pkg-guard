@@ -11,10 +11,28 @@
   },
   "keywords": [
     "npm",
+    "package.json",
+    "docker",
+    "dockerfile",
+    "container",
+    "image",
+    "php",
+    "composer",
+    "laravel",
+    "dart",
+    "flutter",
+    "pub",
+    "rust",
+    "cargo",
+    "crates",
+    "go",
+    "golang",
+    "python",
+    "pip",
+    "pypi",
     "vulnerability",
     "security",
     "dependencies",
-    "package.json",
     "audit"
   ],
   "categories": [
@@ -39,7 +57,26 @@
   "main": "./dist/extension.js",
   "activationEvents": [
     "workspaceContains:**/package.json",
-    "onLanguage:json"
+    "onLanguage:json",
+    "workspaceContains:**/Dockerfile",
+    "workspaceContains:**/Dockerfile.*",
+    "workspaceContains:**/Containerfile",
+    "workspaceContains:**/Containerfile.*",
+    "workspaceContains:**/*.dockerfile",
+    "workspaceContains:**/*.containerfile",
+    "onLanguage:dockerfile",
+    "workspaceContains:**/composer.json",
+    "workspaceContains:**/pubspec.yaml",
+    "onLanguage:yaml",
+    "workspaceContains:**/Cargo.toml",
+    "onLanguage:toml",
+    "workspaceContains:**/go.mod",
+    "onLanguage:go.mod",
+    "workspaceContains:**/pyproject.toml",
+    "workspaceContains:**/requirements*.txt",
+    "workspaceContains:**/requirements/*.txt",
+    "workspaceContains:**/Pipfile",
+    "onLanguage:pip-requirements"
   ],
   "contributes": {
     "viewsContainers": {
@@ -649,6 +686,41 @@
           "default": [],
           "markdownDescription": "Findings hidden on purpose, with an optional reason and expiry. Added from a Finding's ignore action; an expired one shows its Finding again. See the Suppressions section in the sidebar.",
           "description": "Findings hidden on purpose, with an optional reason and expiry. Added from a Finding's ignore action; an expired one shows its Finding again."
+        },
+        "pkgGuard.ecosystems.npm.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Scan npm manifests (package.json)."
+        },
+        "pkgGuard.ecosystems.docker.enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Scan Docker manifests (Dockerfile, Containerfile). This ecosystem is in preview, so it is off unless turned on."
+        },
+        "pkgGuard.ecosystems.Packagist.enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Scan PHP (Composer) manifests (composer.json). This ecosystem is in preview, so it is off unless turned on."
+        },
+        "pkgGuard.ecosystems.Pub.enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Scan Dart and Flutter (Pub) manifests (pubspec.yaml). This ecosystem is in preview, so it is off unless turned on."
+        },
+        "pkgGuard.ecosystems.crates.io.enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Scan Rust (Cargo) manifests (Cargo.toml). This ecosystem is in preview, so it is off unless turned on."
+        },
+        "pkgGuard.ecosystems.Go.enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Scan Go modules manifests (go.mod). This ecosystem is in preview, so it is off unless turned on."
+        },
+        "pkgGuard.ecosystems.PyPI.enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Scan Python (PyPI) manifests (pyproject.toml, requirements.txt, Pipfile). This ecosystem is in preview, so it is off unless turned on."
         }
       }
     }

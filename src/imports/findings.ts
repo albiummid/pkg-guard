@@ -16,7 +16,7 @@ export function importFindings(text: string, manifests: ManifestFindings[], ecos
     for (const e of m.entries) if (!owner.has(e.name)) owner.set(e.name, m.findings.filter((f) => f.entry.name === e.name && (f.kind === 'vuln' || f.kind === 'transitive')));
   }
   const out: ImportFinding[] = [];
-  for (const ref of imports.locate(text)) {
+  for (const ref of imports.locate(text, manifests.flatMap((m) => m.entries))) {
     const fs = [...(owner.get(ref.name) ?? [])].sort((a, b) => RANK[b.level] - RANK[a.level]);
     if (!fs.length) continue;
     // one count for the transitive ones: listing each package, as package.json does, is too long at the end of an import

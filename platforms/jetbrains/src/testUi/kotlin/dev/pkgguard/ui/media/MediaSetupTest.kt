@@ -24,7 +24,7 @@ class MediaSetupTest {
     /** The properties media.js sets for `eco`, as `-Dpkgguard.media.<key>`. */
     private fun propsFor(eco: String): Map<String, String> {
         val s = showcases.getValue(eco)
-        return mapOf("out" to "/tmp/media", "eco" to eco, "fixture" to s.getValue("fixture"), "projectName" to s.getValue("projectName"), "manifest" to s.getValue("manifest"), "vulnerable" to s.getValue("vulnerable"))
+        return mapOf("out" to "/tmp/media", "eco" to eco, "fixture" to s.getValue("fixture"), "projectName" to s.getValue("projectName"), "manifest" to s.getValue("manifest"), "ecosystem" to s.getValue("ecosystem"), "dependency" to s.getValue("vulnerable").ifEmpty { s.getValue("compat") })
             .mapKeys { MediaOptions.PREFIX + it.key }
     }
 
@@ -48,11 +48,11 @@ class MediaSetupTest {
     @Test
     fun `the showcase fixture of every ecosystem in showcases json exists`() {
         assertTrue(showcases.isNotEmpty())
-        for (eco in showcases.keys) {
+        for (eco in showcases.filterValues { it["media"] == "yes" }.keys) {
             val o = MediaOptions.from { propsFor(eco)[it] }!!
             val manifest = Repo.mockFixture(o.fixture).resolve("project").resolve(o.manifest)
             assertTrue(Files.exists(manifest), "$manifest")
-            assertTrue(Files.readString(manifest).contains("\"${o.vulnerable}\""), "${o.vulnerable} in $manifest")
+            assertTrue(Files.readString(manifest).contains(o.dependency, ignoreCase = true), "${o.dependency} in $manifest")
         }
     }
 

@@ -1,3 +1,4 @@
+import * as path from 'path';
 import * as vscode from 'vscode';
 import { fixVulns, registerCommands } from './commands/commands';
 import { fixEffect } from '@core/analysis/fixes';
@@ -8,11 +9,11 @@ import { lineSummaries } from '@core/analysis/lineSummary';
 import { DepUsage, Finding, Fix, LineSummary, ScanResult } from '@core/types';
 import { install, offerInstall } from './services/install';
 import { clearOsvCache } from '@core/sources/osv';
-import { clearRegistryCache } from '@core/ecosystems/npm/registry';
+import { adapterForManifest, listEcosystems } from '@core/ecosystems/registry';
 import { scan } from '@core/analysis/scan';
-import { locateDeps } from '@core/ecosystems/npm/packageJson';
 import { clearUsageCache, formatUsageHover } from '@core/ecosystems/npm/imports/usage';
-import { beginScan, cancelScans, commitScan, findProjects, onDidChange, output, pruneStates, scanUri, settings, State, states } from './services/store';
+import { beginScan, cancelScans, commitScan, ecosystemNotes, findProjects, isEnabledManifest, onDidChange, output, pruneStates, scanUri, settings, State, states } from './services/store';
+import { MANIFEST_SELECTORS } from './ecosystems.generated';
 import { PackagesTree } from './views/tree';
 import { askSuppression, saveSuppression } from './services/suppressions';
 import { registerImportWarnings } from './views/imports';
@@ -30,9 +31,17 @@ const decos = {
   info: vscode.window.createTextEditorDecorationType({}),
 };
 
-/** A real package.json on disk: not a node_modules copy, and not a git / diff / untitled view of one. */
-function isPackageJson(doc: vscode.TextDocument): boolean {
-  return doc.uri.scheme === 'file' && /[\\/]package\.json$/.test(doc.fileName) && !/[\\/]node_modules[\\/]/.test(doc.fileName);
+/** A manifest of an enabled ecosystem on disk: not a git / diff / untitled view of one, and not a node_modules copy (see isEnabledManifest). */
+function isManifest(doc: vscode.TextDocument): boolean {
+  return doc.uri.scheme === 'file' && isEnabledManifest(doc.uri.fsPath);
+}
+
+/** Every ecosystem keeps its own registry cache: a Re-scan fetches them all again. */
+function clearRegistryCaches(): void {
+  for (const { adapter } of listEcosystems()) {
+    adapter.registry.clearCache();
+    adapter.vulnerabilitySource?.clearCache();
+  }
 }
 
 /** Escapes Markdown syntax in text that came from package.json or an advisory, so it renders as written. */
@@ -44,8 +53,13 @@ function toSeverity(s: Finding['level']): vscode.DiagnosticSeverity {
   return s === 'error' ? vscode.DiagnosticSeverity.Error : s === 'warning' ? vscode.DiagnosticSeverity.Warning : vscode.DiagnosticSeverity.Information;
 }
 
+/** Drops what an open document of a disabled ecosystem showed: its scan result and its diagnostics. */
+function forgetDisabled(doc: vscode.TextDocument): void {
+  states.delete(doc.uri.toString());
+  diagnostics.delete(doc.uri);
+}
 function schedule(doc: vscode.TextDocument, delay = 300): void {
-  if (!isPackageJson(doc)) return;
+  if (!isManifest(doc)) return;
   const key = doc.uri.toString();
   clearTimeout(timers.get(key));
   timers.set(
@@ -68,7 +82,7 @@ async function run(doc: vscode.TextDocument): Promise<void> {
   let result: ScanResult;
   try {
     result = await scan(doc.getText(), doc.uri.fsPath, s);
-    result.notes.push(...policyNotes);
+    result.notes.push(...policyNotes, ...ecosystemNotes(doc.uri.fsPath));
   } catch (e) {
     output.appendLine(`[${doc.fileName}] scan failed: ${e}`);
     running.delete(key);
@@ -164,7 +178,7 @@ function decorate(ed: vscode.TextEditor): void {
 }
 
 function updateStatus(ed: vscode.TextEditor | undefined): void {
-  const st = ed && isPackageJson(ed.document) ? states.get(ed.document.uri.toString()) : undefined;
+  const st = ed && isManifest(ed.document) ? states.get(ed.document.uri.toString()) : undefined;
   if (!st) {
     status.hide();
     return;
@@ -189,14 +203,14 @@ async function applyFix(doc: vscode.TextDocument, f: Finding, fx: Fix): Promise<
   const st = states.get(doc.uri.toString());
   const pm = st?.result.pm;
   if (effect.type === 'install') {
-    if (pm) await install(doc, pm);
+    if (pm) await install(doc, pm, [f.entry.name]);
     return;
   }
   // The edit positions come from the scan: refuse when the document changed since, instead of editing the wrong text.
   if (fx.type === 'setVersion') {
     const at = doc.getText(new vscode.Range(f.entry.line, f.entry.versionStart, f.entry.line, f.entry.versionEnd));
     if (st?.version !== doc.version || at !== f.entry.range) {
-      void vscode.window.showWarningMessage('package.json changed since it was scanned. Wait for the re-scan and try again.');
+      void vscode.window.showWarningMessage(`${path.basename(doc.uri.fsPath)} changed since it was scanned. Wait for the re-scan and try again.`);
       return;
     }
   }
@@ -209,11 +223,12 @@ async function applyFix(doc: vscode.TextDocument, f: Finding, fx: Fix): Promise<
   for (const e of effect.edits) we.replace(target.uri, target.validateRange(new vscode.Range(e.startLine, e.startChar, e.endLine, e.endChar)), e.newText);
   await vscode.workspace.applyEdit(we);
   if (effect.file) await target.save(); // a pin lives in the workspace root's package.json; the install must see it
-  if (pm) await offerInstall(doc, pm);
+  if (pm) await offerInstall(doc, pm, [f.entry.name]);
 }
 
 class Fixer implements vscode.CodeActionProvider {
   provideCodeActions(doc: vscode.TextDocument, range: vscode.Range): vscode.CodeAction[] {
+    if (!isManifest(doc)) return [];
     const st = states.get(doc.uri.toString());
     if (!st || st.version !== doc.version) return [];
     const acts: vscode.CodeAction[] = [];
@@ -267,12 +282,13 @@ export function activate(ctx: vscode.ExtensionContext): TestApi {
   const refreshAll = (clear: boolean) => {
     if (clear) {
       clearOsvCache();
-      clearRegistryCache();
+      clearRegistryCaches();
       clearUsageCache();
     }
     const open = new Set<string>();
     for (const d of vscode.workspace.textDocuments) {
-      if (isPackageJson(d)) open.add(d.uri.toString());
+      if (isManifest(d)) open.add(d.uri.toString());
+      else forgetDisabled(d); // a manifest of a disabled ecosystem keeps no Findings
       schedule(d, 0);
     }
     // projects whose package.json is not open are scanned from disk for the sidebar
@@ -287,10 +303,10 @@ export function activate(ctx: vscode.ExtensionContext): TestApi {
     () => refreshAll(true),
     (uri) => {
       clearOsvCache();
-      clearRegistryCache();
+      clearRegistryCaches();
       clearUsageCache();
       const doc = vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString());
-      if (doc && isPackageJson(doc)) schedule(doc, 0);
+      if (doc && isManifest(doc)) schedule(doc, 0);
       else void scanUri(uri);
       tree.refresh();
     },
@@ -314,17 +330,17 @@ export function activate(ctx: vscode.ExtensionContext): TestApi {
 
   ctx.subscriptions.push(
     onDidChangeUsage.event(() => {
-      for (const ed of vscode.window.visibleTextEditors) if (isPackageJson(ed.document)) decorate(ed);
+      for (const ed of vscode.window.visibleTextEditors) if (isManifest(ed.document)) decorate(ed);
     }),
     vscode.languages.registerHoverProvider(
-      { scheme: 'file', pattern: '**/package.json' },
+      MANIFEST_SELECTORS,
       {
         provideHover(doc, pos) {
-          if (!isPackageJson(doc)) return undefined;
+          if (!isManifest(doc)) return undefined;
           const st = states.get(doc.uri.toString());
           const pkgUsages = usages.get(doc.uri.toString());
           if (!st) return undefined;
-          const entries = st.version === doc.version ? st.result.entries : locateDeps(doc.getText());
+          const entries = st.version === doc.version ? st.result.entries : (adapterForManifest(doc.uri.fsPath)?.locateDeps(doc.getText()) ?? []);
           const lineLen = doc.lineAt(pos.line).text.length;
           const entry = entries.find((e) => pos.line === e.line && pos.character >= e.nameStart && pos.character < lineLen);
           if (!entry) return undefined;
@@ -354,7 +370,7 @@ export function activate(ctx: vscode.ExtensionContext): TestApi {
       if (!f) return void vscode.window.showWarningMessage('The findings changed since this hover was shown. Hover the line again.');
       await applyFix(await vscode.workspace.openTextDocument(vscode.Uri.parse(uri)), f, fx);
     }),
-    vscode.languages.registerCodeActionsProvider({ scheme: 'file', pattern: '**/package.json' }, new Fixer(), { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }),
+    vscode.languages.registerCodeActionsProvider(MANIFEST_SELECTORS, new Fixer(), { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }),
     vscode.workspace.onDidOpenTextDocument((d) => schedule(d, 0)),
     vscode.workspace.onDidSaveTextDocument((d) => schedule(d, 0)),
     // keep the state: the sidebar still shows this project. A scan still running for the closed document must not bring its diagnostics back.
@@ -373,7 +389,7 @@ export function activate(ctx: vscode.ExtensionContext): TestApi {
     }),
     vscode.window.onDidChangeActiveTextEditor((ed) => {
       updateStatus(ed);
-      if (ed && isPackageJson(ed.document)) {
+      if (ed && isManifest(ed.document)) {
         // a scan made from disk (version -1) has no editor positions yet
         if (states.get(ed.document.uri.toString())?.version !== ed.document.version) schedule(ed.document, 0);
         else decorate(ed);
@@ -381,7 +397,7 @@ export function activate(ctx: vscode.ExtensionContext): TestApi {
     }),
     vscode.window.onDidChangeVisibleTextEditors((eds) => eds.forEach(decorate)),
     vscode.workspace.onDidChangeTextDocument((e) => {
-      if (isPackageJson(e.document)) for (const ed of vscode.window.visibleTextEditors) if (ed.document === e.document) decorate(ed);
+      if (isManifest(e.document)) for (const ed of vscode.window.visibleTextEditors) if (ed.document === e.document) decorate(ed);
     }),
   );
 

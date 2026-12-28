@@ -4,7 +4,7 @@ import type { CompatReport } from './compat';
 import type { Finding, LineSummary } from './findings';
 import type { DepUsage } from './imports';
 import type { UpgradeReport } from './report';
-import type { ScanResult } from './scan';
+import type { FrameworkInfo, ScanResult } from './scan';
 
 // Replies of the sidecar (src/server.ts) that the JetBrains plugin reads. The Kotlin model in
 // platforms/jetbrains/src/main/kotlin/dev/pkgguard/Model.kt must match these and the shapes they name (Finding, Fix,
@@ -21,6 +21,8 @@ export interface VersionInfo {
 export interface ScanResponse {
   /** The Ecosystem the manifest was read as: the id of its adapter, which is also its OSV.dev ecosystem name (`npm`). */
   ecosystem: string;
+  /** Present when a framework pack applied. */
+  framework?: FrameworkInfo;
   entries: DepEntry[];
   installed: Record<string, string>;
   findings: Finding[];

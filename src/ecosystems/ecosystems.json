@@ -1,0 +1,202 @@
+{
+  "$comment": "The registration data of every Ecosystem: the one source the engine (src/ecosystems/registrations.ts) and the repository CLI (scripts/ecosystemRegistrations.js) read. `pnpm cli version` generates the VS Code activation events, document selectors, keywords and settings, and the JetBrains file and annotator registrations, from it; `pnpm cli version --check` fails when they drift. Each id must match the id of an adapter in src/ecosystems/registry.ts. See GLOSSARY.md (Ecosystem registry).",
+  "ecosystems": [
+    {
+      "id": "npm",
+      "status": "stable",
+      "displayName": "npm",
+      "manifests": [
+        "package.json"
+      ],
+      "globs": [
+        "**/package.json"
+      ],
+      "languageIds": [
+        "json"
+      ],
+      "format": "json",
+      "keywords": [
+        "npm",
+        "package.json"
+      ],
+      "registry": {
+        "url": "https://registry.npmjs.org",
+        "setting": "pkgGuard.registry"
+      },
+      "excludes": []
+    },
+    {
+      "id": "docker",
+      "status": "preview",
+      "displayName": "Docker",
+      "manifests": [
+        "Dockerfile",
+        "Containerfile"
+      ],
+      "globs": [
+        "**/Dockerfile",
+        "**/Dockerfile.*",
+        "**/Containerfile",
+        "**/Containerfile.*",
+        "**/*.dockerfile",
+        "**/*.containerfile"
+      ],
+      "languageIds": [
+        "dockerfile"
+      ],
+      "format": "other",
+      "keywords": [
+        "docker",
+        "dockerfile",
+        "container",
+        "image"
+      ],
+      "registry": null,
+      "excludes": [
+        "**/Dockerfile.dockerignore",
+        "**/Dockerfile.containerignore",
+        "**/Containerfile.dockerignore",
+        "**/Containerfile.containerignore"
+      ]
+    },
+    {
+      "id": "Packagist",
+      "status": "preview",
+      "displayName": "PHP (Composer)",
+      "manifests": [
+        "composer.json"
+      ],
+      "globs": [
+        "**/composer.json"
+      ],
+      "languageIds": [
+        "json"
+      ],
+      "format": "json",
+      "keywords": [
+        "php",
+        "composer",
+        "laravel"
+      ],
+      "registry": null,
+      "excludes": [
+        "**/vendor/**/composer.json"
+      ]
+    },
+    {
+      "id": "Pub",
+      "status": "preview",
+      "displayName": "Dart and Flutter (Pub)",
+      "manifests": [
+        "pubspec.yaml"
+      ],
+      "globs": [
+        "**/pubspec.yaml"
+      ],
+      "languageIds": [
+        "yaml"
+      ],
+      "format": "yaml",
+      "keywords": [
+        "dart",
+        "flutter",
+        "pub"
+      ],
+      "registry": null,
+      "excludes": [
+        "**/.dart_tool/**/pubspec.yaml",
+        "**/build/**/pubspec.yaml",
+        "**/.symlinks/**/pubspec.yaml"
+      ]
+    },
+    {
+      "id": "crates.io",
+      "status": "preview",
+      "displayName": "Rust (Cargo)",
+      "manifests": [
+        "Cargo.toml"
+      ],
+      "globs": [
+        "**/Cargo.toml"
+      ],
+      "languageIds": [
+        "toml"
+      ],
+      "format": "toml",
+      "keywords": [
+        "rust",
+        "cargo",
+        "crates"
+      ],
+      "registry": null,
+      "excludes": [
+        "**/vendor/**/Cargo.toml",
+        "**/target/**/Cargo.toml"
+      ]
+    },
+    {
+      "id": "Go",
+      "status": "preview",
+      "displayName": "Go modules",
+      "manifests": [
+        "go.mod"
+      ],
+      "globs": [
+        "**/go.mod"
+      ],
+      "languageIds": [
+        "go.mod"
+      ],
+      "format": "other",
+      "keywords": [
+        "go",
+        "golang"
+      ],
+      "registry": null,
+      "excludes": [
+        "**/vendor/**/go.mod"
+      ]
+    },
+    {
+      "id": "PyPI",
+      "status": "preview",
+      "displayName": "Python (PyPI)",
+      "manifests": [
+        "pyproject.toml",
+        "requirements.txt",
+        "Pipfile"
+      ],
+      "globs": [
+        "**/pyproject.toml",
+        "**/requirements*.txt",
+        "**/requirements/*.txt",
+        "**/Pipfile"
+      ],
+      "languageIds": [
+        "toml",
+        "pip-requirements"
+      ],
+      "format": "toml",
+      "keywords": [
+        "python",
+        "pip",
+        "pypi"
+      ],
+      "registry": null,
+      "excludes": [
+        "**/.venv/**/pyproject.toml",
+        "**/.venv/**/requirements*.txt",
+        "**/.venv/**/Pipfile",
+        "**/venv/**/pyproject.toml",
+        "**/venv/**/requirements*.txt",
+        "**/venv/**/Pipfile",
+        "**/site-packages/**/pyproject.toml",
+        "**/site-packages/**/requirements*.txt",
+        "**/site-packages/**/Pipfile",
+        "**/.venv/**/requirements/*.txt",
+        "**/venv/**/requirements/*.txt",
+        "**/site-packages/**/requirements/*.txt"
+      ]
+    }
+  ]
+}

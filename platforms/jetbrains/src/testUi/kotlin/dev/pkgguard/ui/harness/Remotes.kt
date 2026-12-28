@@ -34,6 +34,7 @@ interface DaemonCodeAnalyzerImplStatics {
 @Remote("com.intellij.codeInsight.daemon.impl.HighlightInfo")
 interface HighlightInfoRef {
     fun getDescription(): String?
+    fun getToolTip(): String?
     fun getSeverity(): HighlightSeverityRef
     fun getStartOffset(): Int
     fun getEndOffset(): Int

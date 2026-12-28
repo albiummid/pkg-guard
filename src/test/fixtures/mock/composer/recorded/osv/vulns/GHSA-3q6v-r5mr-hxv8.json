@@ -1,0 +1,120 @@
+{
+  "id": "GHSA-3q6v-r5mr-hxv8",
+  "summary": "league/commonmark: Quadratic-time denial of service in the GitHub Flavored Markdown Table extension block-start scan",
+  "aliases": [
+    "CVE-2026-105830"
+  ],
+  "modified": "2026-10-09T02:56:07.813643942Z",
+  "published": "2026-09-30T15:36:13Z",
+  "database_specific": {
+    "cwe_ids": [
+      "CWE-400",
+      "CWE-407"
+    ],
+    "severity": "HIGH",
+    "github_reviewed": true,
+    "github_reviewed_at": "2026-09-30T15:36:13Z",
+    "nvd_published_at": null
+  },
+  "references": [
+    {
+      "type": "WEB",
+      "url": "https://github.com/thephpleague/commonmark/security/advisories/GHSA-3q6v-r5mr-hxv8"
+    },
+    {
+      "type": "WEB",
+      "url": "https://github.com/thephpleague/commonmark/commit/5f63680a5e29dd57f9c6be9743b0e90493d3c2d0"
+    },
+    {
+      "type": "PACKAGE",
+      "url": "https://github.com/thephpleague/commonmark"
+    },
+    {
+      "type": "WEB",
+      "url": "https://github.com/thephpleague/commonmark/releases/tag/2.10.2"
+    }
+  ],
+  "affected": [
+    {
+      "package": {
+        "name": "league/commonmark",
+        "ecosystem": "Packagist",
+        "purl": "pkg:composer/league/commonmark"
+      },
+      "ranges": [
+        {
+          "type": "ECOSYSTEM",
+          "events": [
+            {
+              "introduced": "2.0.0"
+            },
+            {
+              "fixed": "2.10.2"
+            }
+          ]
+        }
+      ],
+      "versions": [
+        "2.0.0",
+        "2.0.1",
+        "2.0.2",
+        "2.0.3",
+        "2.0.4",
+        "2.1.0",
+        "2.1.1",
+        "2.1.2",
+        "2.1.3",
+        "2.10.0",
+        "2.10.1",
+        "2.2.0",
+        "2.2.1",
+        "2.2.2",
+        "2.2.3",
+        "2.2.4",
+        "2.2.5",
+        "2.3.0",
+        "2.3.1",
+        "2.3.2",
+        "2.3.3",
+        "2.3.4",
+        "2.3.5",
+        "2.3.6",
+        "2.3.7",
+        "2.3.8",
+        "2.3.9",
+        "2.4.0",
+        "2.4.1",
+        "2.4.2",
+        "2.4.3",
+        "2.4.4",
+        "2.5.0",
+        "2.5.1",
+        "2.5.2",
+        "2.5.3",
+        "2.6.0",
+        "2.6.1",
+        "2.6.2",
+        "2.7.0",
+        "2.7.1",
+        "2.8.0",
+        "2.8.1",
+        "2.8.2",
+        "2.8.3",
+        "2.9.0",
+        "2.9.1",
+        "2.9.2"
+      ],
+      "database_specific": {
+        "last_known_affected_version_range": "<= 2.10.1",
+        "source": "https://github.com/github/advisory-database/blob/main/advisories/github-reviewed/2026/09/GHSA-3q6v-r5mr-hxv8/GHSA-3q6v-r5mr-hxv8.json"
+      }
+    }
+  ],
+  "schema_version": "1.9.0",
+  "severity": [
+    {
+      "type": "CVSS_V3",
+      "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+    }
+  ]
+}

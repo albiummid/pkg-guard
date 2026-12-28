@@ -1,0 +1,62 @@
+{
+  "id": "RUSTSEC-2026-0650",
+  "summary": "Parsing Value from untrusted input can overflow stack",
+  "modified": "2026-12-07T09:45:02.269115236Z",
+  "published": "2026-12-06T12:00:00Z",
+  "database_specific": {
+    "license": "CC0-1.0"
+  },
+  "references": [
+    {
+      "type": "PACKAGE",
+      "url": "https://crates.io/crates/serde_json"
+    },
+    {
+      "type": "ADVISORY",
+      "url": "https://rustsec.org/advisories/RUSTSEC-2026-0650.html"
+    },
+    {
+      "type": "REPORT",
+      "url": "https://github.com/serde-rs/json/issues/1383"
+    }
+  ],
+  "affected": [
+    {
+      "package": {
+        "name": "serde_json",
+        "ecosystem": "crates.io",
+        "purl": "pkg:cargo/serde_json"
+      },
+      "ranges": [
+        {
+          "type": "SEMVER",
+          "events": [
+            {
+              "introduced": "1.0.29"
+            },
+            {
+              "fixed": "1.0.157"
+            }
+          ]
+        }
+      ],
+      "ecosystem_specific": {
+        "affects": {
+          "arch": [],
+          "os": [],
+          "functions": []
+        },
+        "affected_functions": null
+      },
+      "database_specific": {
+        "informational": null,
+        "source": "https://github.com/rustsec/advisory-db/blob/osv/crates/RUSTSEC-2026-0650.json",
+        "categories": [
+          "denial-of-service"
+        ],
+        "cvss": null
+      }
+    }
+  ],
+  "schema_version": "1.9.2"
+}

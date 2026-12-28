@@ -1,0 +1,103 @@
+{
+  "id": "GHSA-hh8v-hgvp-g3f5",
+  "summary": "league/commonmark has an embed extension allowed_domains bypass",
+  "aliases": [
+    "CVE-2026-33347"
+  ],
+  "modified": "2026-03-27T22:16:23.526812Z",
+  "published": "2026-03-19T19:04:24Z",
+  "database_specific": {
+    "nvd_published_at": "2026-03-24T20:16:29Z",
+    "cwe_ids": [
+      "CWE-185",
+      "CWE-79",
+      "CWE-918"
+    ],
+    "severity": "MODERATE",
+    "github_reviewed": true,
+    "github_reviewed_at": "2026-03-19T19:04:24Z"
+  },
+  "references": [
+    {
+      "type": "WEB",
+      "url": "https://github.com/thephpleague/commonmark/security/advisories/GHSA-hh8v-hgvp-g3f5"
+    },
+    {
+      "type": "ADVISORY",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-33347"
+    },
+    {
+      "type": "WEB",
+      "url": "https://github.com/thephpleague/commonmark/commit/59fb075d2101740c337c7216e3f32b36c204218b"
+    },
+    {
+      "type": "PACKAGE",
+      "url": "https://github.com/thephpleague/commonmark"
+    },
+    {
+      "type": "WEB",
+      "url": "https://github.com/thephpleague/commonmark/releases/tag/2.8.2"
+    }
+  ],
+  "affected": [
+    {
+      "package": {
+        "name": "league/commonmark",
+        "ecosystem": "Packagist",
+        "purl": "pkg:composer/league/commonmark"
+      },
+      "ranges": [
+        {
+          "type": "ECOSYSTEM",
+          "events": [
+            {
+              "introduced": "2.3.0"
+            },
+            {
+              "fixed": "2.8.2"
+            }
+          ]
+        }
+      ],
+      "versions": [
+        "2.3.0",
+        "2.3.1",
+        "2.3.2",
+        "2.3.3",
+        "2.3.4",
+        "2.3.5",
+        "2.3.6",
+        "2.3.7",
+        "2.3.8",
+        "2.3.9",
+        "2.4.0",
+        "2.4.1",
+        "2.4.2",
+        "2.4.3",
+        "2.4.4",
+        "2.5.0",
+        "2.5.1",
+        "2.5.2",
+        "2.5.3",
+        "2.6.0",
+        "2.6.1",
+        "2.6.2",
+        "2.7.0",
+        "2.7.1",
+        "2.8.0",
+        "2.8.1"
+      ],
+      "database_specific": {
+        "source": "https://github.com/github/advisory-database/blob/main/advisories/github-reviewed/2026/03/GHSA-hh8v-hgvp-g3f5/GHSA-hh8v-hgvp-g3f5.json",
+        "last_known_affected_version_range": "<= 2.8.1"
+      }
+    }
+  ],
+  "schema_version": "1.9.0",
+  "severity": [
+    {
+      "type": "CVSS_V4",
+      "score": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:L/VA:N/SC:L/SI:L/SA:N"
+    }
+  ]
+}

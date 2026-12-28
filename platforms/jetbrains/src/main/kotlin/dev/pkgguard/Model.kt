@@ -11,6 +11,8 @@ data class Entry(
     val end: Int,
     val versionStart: Int,
     val versionEnd: Int,
+    /** The prefixes by which source files import the package (PHP namespaces). Sent back with `importFindings`. */
+    val importPrefixes: List<String>? = null,
 )
 
 data class Fix(
@@ -77,7 +79,13 @@ data class ImportUsageParams(val roots: List<String>, val manifests: List<UsageM
 
 data class ImportUsageResponse(val usage: Map<String, Map<String, DepUsage>>, val incomplete: Boolean? = null)
 
-data class Pm(val name: String, val installCmd: String, val overrideSection: String, val root: String? = null)
+data class Pm(val name: String, val installCmd: String, val overrideSection: String, val root: String? = null, val updateCmd: String? = null) {
+    /** What a Sync runs after `names` changed (src/analysis/syncCommand.ts). Empty when there is nothing to install. */
+    fun syncCommand(names: List<String>): String {
+        val safe = names.filter { Regex("[A-Za-z0-9@][A-Za-z0-9._/@-]*").matches(it) }
+        return if (updateCmd != null && safe.isNotEmpty()) "$updateCmd ${safe.joinToString(" ")}" else installCmd
+    }
+}
 
 data class VersionInfo(val latest: String? = null, val versions: List<String> = emptyList(), val deprecated: Map<String, String> = emptyMap())
 
@@ -101,7 +109,12 @@ data class ScanResponse(
     val notes: List<String>,
     /** What each dependency line shows at its end and on hover, worked out by the core. */
     val summaries: List<LineSummary> = emptyList(),
+    /** The framework pack that applied, if one did. */
+    val framework: FrameworkInfo? = null,
 )
+
+/** The framework a project uses (`laravel`), and the installed version of its package. */
+data class FrameworkInfo(val id: String, val version: String? = null)
 
 data class TextEdit(val startLine: Int, val startChar: Int, val endLine: Int, val endChar: Int, val newText: String)
 

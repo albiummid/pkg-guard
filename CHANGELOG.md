@@ -6,6 +6,20 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 
 ## [Unreleased]
 
+### Added
+
+- **Dart and Flutter (Pub), preview:** `pubspec.yaml` is scanned with `pubspec.lock` for vulnerabilities (direct and transitive), updates, retracted versions and discontinued packages, with a Compatibility check for Dart and Flutter SDK constraints, Pins through `dependency_overrides` and Import warnings. Packages from the Flutter SDK are skipped. Pub's advisory coverage is limited.
+- **Rust (Cargo), preview:** `Cargo.toml` and `Cargo.lock` are checked for vulnerabilities, updates and yanked releases, with a `rust-version` Compatibility check and Import warnings. There is no Pin.
+- **Go modules, preview:** `go.mod` is scanned for vulnerabilities, updates, retracted versions and deprecated modules, with Pins by requirement, a Go-version Compatibility check and Import warnings. In a trusted workspace `go mod graph` shows which requirement pulls in an indirect module. Modules matched by `GOPRIVATE` are not looked up.
+- VS Code's Fix vulnerabilities writes Updates, Pins and the install command in the manifest's own ecosystem.
+- JetBrains: Fix vulnerabilities and Update rewrite non-npm manifests in their own format.
+- **Python (PyPI), preview:** `pyproject.toml`, `Pipfile` and `requirements*.txt` are checked for vulnerabilities, updates and yanked releases, using the lockfile or `.venv`. There is no Pin and no private index support.
+- **PHP (Composer) support in the scanner, preview:** `composer.json` and `composer.lock` are scanned for vulnerabilities (direct and transitive), updates and abandoned packages, with a Compatibility check, Import warnings on `use` statements and `composer` commands in the upgrade report. Updates keep the constraint's style. There is no Pin for Composer. VS Code and JetBrains open `composer.json` when the ecosystem is turned on.
+- **Laravel:** packages built on `illuminate/*` are proposed for update together with the framework, and a Laravel release line past its end of security fixes is flagged.
+- The ecosystem registry (`src/ecosystems/ecosystems.json`) is the one list of supported ecosystems and their status. `pnpm cli version` generates the VS Code activation events, document selectors, keywords and settings, and the JetBrains file and annotator registrations from it, and `pnpm cli version --check` fails when they drift. TOML and YAML manifests are registered through optional dependencies on their language plugins, so the JetBrains plugin still loads without them.
+- Per-ecosystem settings: `pkgGuard.ecosystems.<id>.enabled` (a preview ecosystem is off unless turned on) and, where an ecosystem has a registry, `pkgGuard.ecosystems.<id>.registry`. The npm `pkgGuard.registry` is unchanged. Registry settings are ignored from workspace config in untrusted VS Code workspaces, and npm's registry is never sent to another ecosystem. JetBrains has the same settings under Pkg Guard.
+- Docker (preview): `Dockerfile` and `Containerfile` base images are checked in VS Code and JetBrains when Docker is turned on. Its scan notes say it is in preview. The sidebar, import warnings and add or remove dependency stay npm-only.
+
 ### Improved
 
 - Each dependency line now ends with one short message, such as `⚠ 24 vulnerabilities, update to 0.36.0`: the total of its direct and transitive vulnerabilities, then the version to move to, or `deprecated` or `no fix yet` when there is none. A dependency that is only outdated shows `update available: <version>`. The vulnerable packages (`qs`, `form-data`, …) with their installed and fixed versions, major updates and the other Findings moved to the hover. Sidebar rows show the same in short form, `⚠ 24 → 0.36.0` (VS Code, JetBrains and OpenIDEA).

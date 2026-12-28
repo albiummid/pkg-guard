@@ -13,10 +13,11 @@ const jetbrains = require(path.join(root, 'platforms/jetbrains/scripts/media.js'
 
 test('media: the fixture of every showcase exists and declares the dependencies the story uses', () => {
   assert.ok(Object.keys(showcases).length > 0);
-  for (const s of Object.values<any>(showcases)) {
+  for (const s of Object.values<any>(showcases).filter((s) => s.media === 'yes')) {
     const manifest = path.join(root, 'src/test/fixtures/mock', s.fixture, 'project', s.manifest);
     const text = fs.readFileSync(manifest, 'utf8');
-    for (const name of [s.vulnerable, s.compat]) assert.ok(text.includes(`"${name}"`), `${name} in ${manifest}`);
+    const { declaring, dependencyOf } = require(path.join(root, 'platforms/vscode/scripts/media.js'));
+    for (const name of [dependencyOf(s), s.compat]) assert.ok(text.split(/\r?\n/).some((l) => declaring(name).test(l)), `${name} in ${manifest}`);
   }
 });
 
@@ -58,15 +59,17 @@ test('media: compare copies only new and changed PNGs, with the GIFs of their ID
   }
 });
 
-test('media: the JetBrains capturer covers the ecosystems of showcases.json', () => {
-  assert.deepEqual(media.IDES.jetbrains.ecosystems(), Object.keys(showcases));
+test('media: the JetBrains capturer covers the media showcases of showcases.json', () => {
+  assert.deepEqual(media.IDES.jetbrains.ecosystems(), Object.keys(showcases).filter((k) => showcases[k].media === 'yes'));
 });
 
 test('media: the JetBrains capture runs only the MediaCapture UI test, with its options as pkgguard.media properties', () => {
   const args: string[] = jetbrains.gradleArgs({ eco: 'npm', themes: ['light', 'dark'], outDir: '/tmp/out', framesDir: '/tmp/frames', gifTheme: 'dark' });
   assert.deepEqual(args.slice(0, 4), ['testUi', '--tests', 'dev.pkgguard.ui.media.MediaCapture', '--no-daemon']);
   assert.deepEqual(args.slice(4).sort(), [
+    '-Dpkgguard.media.dependency=lodash',
     '-Dpkgguard.media.eco=npm',
+    '-Dpkgguard.media.ecosystem=npm',
     '-Dpkgguard.media.fixture=npm-showcase',
     '-Dpkgguard.media.frames=/tmp/frames',
     '-Dpkgguard.media.gifTheme=dark',
@@ -74,7 +77,6 @@ test('media: the JetBrains capture runs only the MediaCapture UI test, with its 
     '-Dpkgguard.media.out=/tmp/out',
     '-Dpkgguard.media.projectName=acme-storefront',
     '-Dpkgguard.media.themes=light,dark',
-    '-Dpkgguard.media.vulnerable=lodash',
   ]);
   // no GIF frames: no frames property
   const noGifs: string[] = jetbrains.gradleArgs({ eco: 'npm', themes: ['light'], outDir: '/tmp/out', gifTheme: 'dark' });
@@ -82,5 +84,5 @@ test('media: the JetBrains capture runs only the MediaCapture UI test, with its 
 });
 
 test('media: an unknown JetBrains ecosystem is refused before anything is built', async () => {
-  await assert.rejects(media.capture('jetbrains', ['cobol']), /No jetbrains showcase for cobol\. Ecosystems: npm\./);
+  await assert.rejects(media.capture('jetbrains', ['cobol']), /No jetbrains showcase for cobol\. Ecosystems: npm, Packagist, /);
 });

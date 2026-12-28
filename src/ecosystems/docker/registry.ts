@@ -2,6 +2,7 @@
 // points to. Results are cached like the npm registry's.
 import type { RegistryClient, RegistryContext } from '../adapter';
 import type { RegistryInfo } from '../../types';
+import { registryOverride } from '../../sources/endpoints';
 import { mayContact, readDockerConfig } from './auth';
 import { DOCKER_HUB, ImageRef, repositoryName, repositoryOf } from './reference';
 import { dockerVersions, parseTag, suggest } from './tags';
@@ -50,7 +51,7 @@ function cached<T>(key: string, load: () => Promise<T>): Promise<Lookup<T>> {
 }
 
 const isLocal = (registry: string): boolean => /^(?:localhost|127\.0\.0\.1)(?::|$)/.test(registry);
-const baseUrl = (registry: string): string => `${isLocal(registry) ? 'http' : 'https'}://${registry === DOCKER_HUB ? 'registry-1.docker.io' : registry}`;
+const baseUrl = (registry: string): string => (registry === DOCKER_HUB && registryOverride('docker')) || `${isLocal(registry) ? 'http' : 'https'}://${registry === DOCKER_HUB ? 'registry-1.docker.io' : registry}`;
 
 /** The parameters of a `WWW-Authenticate: Bearer realm="...",service="..."` challenge. */
 function challenge(header: string | null): Record<string, string> | undefined {

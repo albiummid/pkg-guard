@@ -5,6 +5,7 @@ const { execFileSync, execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { writeSettingsSchema } = require('./openidea-settings-schema');
+const { applyVscodeRegistrations, loadRegistrations, renderKotlinRegistrations, renderOptionalConfig, renderPluginXml, renderVscodeSelectors } = require('./ecosystemRegistrations');
 
 // Tests point the CLI at a throwaway repository through PKG_GUARD_ROOT; otherwise it works on the repository it lives in.
 const root = path.resolve(process.env.PKG_GUARD_ROOT ?? path.join(__dirname, '..'));
@@ -117,6 +118,10 @@ function editVersionFiles(args) {
     if (!config[key]) throw new Error(`version.yml is missing "${key}"`);
   }
 
+  // The IDE registrations of every Ecosystem, generated from src/ecosystems/ecosystems.json (see scripts/ecosystemRegistrations.js).
+  const regs = loadRegistrations();
+  const jetbrainsResources = 'platforms/jetbrains/src/main/resources/META-INF';
+
   const editJson = (text, edit) => {
     const value = JSON.parse(text);
     edit(value);
@@ -130,7 +135,13 @@ function editVersionFiles(args) {
       value.version = config.version;
       value.engines.vscode = `^${config['vscode.engine']}`;
       value.devDependencies = { ...value.devDependencies, '@types/vscode': config['vscode.types'] };
+      applyVscodeRegistrations(value, regs);
     })],
+    ['platforms/vscode/src/ecosystems.generated.ts', () => renderVscodeSelectors(regs)],
+    [`${jetbrainsResources}/plugin.xml`, (text) => renderPluginXml(text, regs)],
+    [`${jetbrainsResources}/pkgguard-toml.xml`, () => renderOptionalConfig('toml', regs)],
+    [`${jetbrainsResources}/pkgguard-yaml.xml`, () => renderOptionalConfig('yaml', regs)],
+    ['platforms/jetbrains/src/main/kotlin/dev/pkgguard/GeneratedEcosystems.kt', () => renderKotlinRegistrations(regs)],
     ['platforms/jetbrains/gradle.properties', (text) => {
       const props = {
         version: config.version,
@@ -162,7 +173,8 @@ function editVersionFiles(args) {
   const writes = [];
   for (const [relativePath, edit] of targets) {
     const file = path.join(root, relativePath);
-    const before = fs.readFileSync(file, 'utf8');
+    // a generated file that does not exist yet is out of date, not an error
+    const before = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
     const after = edit(before).replace(/--target=node\d+/g, `--target=node${config['node.target']}`);
     // Compare content, not formatting: JSON by value, everything else ignoring line endings.
     const normalize = (text) => relativePath.endsWith('.json') ? JSON.stringify(JSON.parse(text)) : text.replace(/\r\n/g, '\n');
@@ -171,7 +183,11 @@ function editVersionFiles(args) {
     else writes.push([file, after]);
   }
   if (bumping) fs.writeFileSync(versionFile, fs.readFileSync(versionFile, 'utf8').replace(/^version:.*$/m, `version: ${config.version}`));
-  for (const [file, after] of writes) fs.writeFileSync(file, after);
+  for (const [file, after] of writes) {
+    // a generated file may sit in a folder that was removed (git removes empty ones)
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, after);
+  }
   // The SDK's commit lives in Cargo.lock and is resolved by cargo, so a tag change there is a follow-up step.
   const lockProblem = sdkLockProblem(fs.readFileSync(path.join(root, 'platforms/openidea/Cargo.lock'), 'utf8'), config['openidea.cli']);
   if (lockProblem) {

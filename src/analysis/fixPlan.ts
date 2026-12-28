@@ -28,7 +28,9 @@ export function fixPlan(findings: Finding[]): FixPlan {
     for (const fx of f.fixes) {
       const slot = `${f.entry.section}|${f.entry.name}`;
       if (fx.type === 'setVersion' && (f.kind === 'vuln' || (f.kind === 'duplicate' && !updates.has(slot)))) {
-        updates.set(slot, { name: f.entry.name, version: fx.range.replace(/^(\^|~|>=)/, ''), section: f.entry.section });
+        // the version itself where the Finding names it: a range can be more than an operator and a version
+        const version = f.kind === 'vuln' && f.target ? f.target : fx.range.replace(/^(\^|~|>=)/, '');
+        updates.set(slot, { name: f.entry.name, version, section: f.entry.section });
       }
       if (fx.type === 'addOverride' && f.kind === 'transitive') pins.set(fx.name, pinOf(fx));
       if (fx.type === 'addOverride' && f.kind === 'duplicate' && !pins.has(fx.name)) pins.set(fx.name, pinOf(fx));

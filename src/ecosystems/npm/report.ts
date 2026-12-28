@@ -4,7 +4,7 @@ import { baseVersion, compare, major } from './semver';
 import { stripBom } from '../../text';
 import { PackageManager, ReportRow, Section } from '../../types';
 
-type NpmTool = Exclude<PackageManager['name'], 'docker'>;
+type NpmTool = Extract<PackageManager['name'], 'npm' | 'yarn' | 'pnpm' | 'bun'>;
 
 const ADD: Record<NpmTool, { cmd: string; dev: string; optional: string }> = {
   npm: { cmd: 'npm install', dev: '-D', optional: '-O' },

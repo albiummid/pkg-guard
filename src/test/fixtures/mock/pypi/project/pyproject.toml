@@ -1,0 +1,18 @@
+[project]
+name = "invoices"
+version = "0.1.0"
+requires-python = ">=3.8"
+dependencies = [
+    "Flask==2.2.2",
+    "requests>=2.31.0,<3",
+    "PyYAML==5.3.1",
+]
+
+[project.optional-dependencies]
+mail = ["idna>=2.0"]
+
+[dependency-groups]
+dev = ["certifi==2024.7.4"]
+
+[tool.uv]
+constraint-dependencies = ["urllib3==1.26.5", "werkzeug==2.2.2"]

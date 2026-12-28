@@ -39,7 +39,7 @@ class SandboxProject private constructor(val dir: Path) : AutoCloseable {
 
         /**
          * Copies `fixture/project` (for example [Repo.mockFixture]`("npm")`) into a new temporary folder and writes its `.idea`.
-         * [settings] are `PkgGuardSettings.State` fields, written to `.idea/pkgGuard.xml`. [moduleType] fits IntelliJ IDEA; use
+         * [settings] are `PkgGuardSettings.State` fields, written to `.idea/pkgGuard.xml`. [ecosystems] are the ecosystem ids turned on on top of the defaults (a preview ecosystem is off). [moduleType] fits IntelliJ IDEA; use
          * `WEB_MODULE` for WebStorm and the other IDEs without Java. [name] is the project folder's name, which the IDE shows as the
          * project's. [parent] is the folder the project goes into, which [close] deletes: pass a fixed one when the project's
          * path must be the same from run to run (the IDE derives the project's header colour from it).
@@ -50,6 +50,7 @@ class SandboxProject private constructor(val dir: Path) : AutoCloseable {
             moduleType: String = "JAVA_MODULE",
             name: String = fixture.fileName.toString(),
             parent: Path = Files.createTempDirectory("pkg-guard-e2e-"),
+            ecosystems: List<String> = emptyList(),
         ): SandboxProject {
             val source = fixture.resolve("project")
             require(Files.isDirectory(source)) { "no project/ folder in $fixture" }
@@ -85,7 +86,11 @@ class SandboxProject private constructor(val dir: Path) : AutoCloseable {
                 </module>
                 """.trimIndent(),
             )
-            val options = settings.entries.joinToString("\n") { (k, v) -> """    <option name="$k" value="$v" />""" }
+            var options = settings.entries.joinToString("\n") { (k, v) -> """    <option name="$k" value="$v" />""" }
+            if (ecosystems.isNotEmpty()) {
+                val entries = ecosystems.joinToString("") { """<entry key="$it" value="true" />""" }
+                options += "\n    <option name=\"ecosystems\">\n      <map>$entries</map>\n    </option>"
+            }
             idea.resolve("pkgGuard.xml").writeText(
                 "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<project version=\"4\">\n  <component name=\"PkgGuardSettings\">\n$options\n  </component>\n</project>\n",
             )

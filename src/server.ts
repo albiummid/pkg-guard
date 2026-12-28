@@ -2,7 +2,7 @@
 // Replies are {"id":1,"result":...} or {"id":1,"error":"message"}. Anything else on stdout would corrupt the stream, so logs go to stderr.
 import * as readline from 'readline';
 import type { EcosystemAdapter, RegistryContext } from './ecosystems/adapter';
-import { listEcosystems, resolveAdapter } from './ecosystems/registry';
+import { listEcosystems, previewNote, registryUrlFor, resolveAdapter } from './ecosystems/registry';
 import { formatReport } from './analysis/compat';
 import { generateUpgradeReport } from './analysis/report';
 import { compatFor, fixEffect, pinsEffect, rangeEdits } from './analysis/fixes';
@@ -10,6 +10,7 @@ import { buildFindings } from './analysis/findings';
 import { lineSummaries } from './analysis/lineSummary';
 import { importFindings } from './imports/findings';
 import { clearOsvCache } from './sources/osv';
+import { clearEndOfLifeCache } from './sources/endOfLife';
 import { scan } from './analysis/scan';
 import { effectiveSettings } from './analysis/policy';
 import { DepEntry, Fix, ImportUsageParams, ManifestFindings, PinRequest, RangeUpdate, ScanResult, Section, Settings, ScanResponse, CompatResponse, VersionsResponse, ChangelogResponse, RepoUrlResponse } from './types';
@@ -24,9 +25,12 @@ function adapterOf(p: Params): EcosystemAdapter {
   return resolveAdapter({ ecosystem: typeof p.ecosystem === 'string' ? p.ecosystem : undefined, pkgFile: typeof p.pkgFile === 'string' ? p.pkgFile : undefined });
 }
 
-/** Where a registry lookup reads its configuration from: the manifest's folder when the host sends `pkgFile`, trusted only when the host says so. */
+/**
+ * Where a registry lookup reads its configuration from: the manifest's folder when the host sends `pkgFile`, trusted only when the host
+ * says so. The URL is the one of the request's ecosystem, so npm's registry is never sent to another ecosystem.
+ */
 function contextOf(p: Params): RegistryContext {
-  return { registry: p.registry, pkgFile: typeof p.pkgFile === 'string' ? p.pkgFile : undefined, trusted: p.trusted === true };
+  return { registry: registryUrlFor(adapterOf(p).id, p), pkgFile: typeof p.pkgFile === 'string' ? p.pkgFile : undefined, trusted: p.trusted === true };
 }
 
 /** The scan of a manifest with the host's settings and the project's policy file (docs/adr/0002-policy-file-precedence.md). */
@@ -34,6 +38,9 @@ async function scanWithPolicy(p: Params): Promise<{ result: ScanResult; settings
   const eff = await effectiveSettings(p.settings as Settings, p.pkgFile);
   const result = await scan(p.text, p.pkgFile, eff.settings, {}, typeof p.ecosystem === 'string' ? p.ecosystem : undefined);
   result.notes.push(...eff.notes);
+  // a preview ecosystem says so in its scan notes (the VS Code extension adds the same note on its side)
+  const note = previewNote(adapterOf(p).id);
+  if (note) result.notes.push(note);
   return { result, settings: eff.settings };
 }
 
@@ -59,6 +66,7 @@ async function doScan(p: Params): Promise<ScanResponse> {
   const findings = buildFindings(result, settings);
   return {
     ecosystem: adapter.id,
+    ...(result.framework ? { framework: { id: result.framework.id, version: result.framework.version } } : {}),
     entries: result.entries,
     installed: Object.fromEntries(result.installed),
     findings,
@@ -84,7 +92,7 @@ async function doCompat(p: Params): Promise<CompatResponse> {
   const info = await adapter.registry.fetchInfo(p.name, contextOf(p));
   if (!info) throw new Error(`Could not read ${p.name} from the registry.`);
   const installed = new Map<string, string>(Object.entries(p.installed ?? {}));
-  const report = await compatFor({ text: p.text, pkgFile: p.pkgFile, name: p.name, target: p.target, info, registry: p.registry, trusted: p.trusted, installed }, adapter.id);
+  const report = await compatFor({ text: p.text, pkgFile: p.pkgFile, name: p.name, target: p.target, info, registry: registryUrlFor(adapter.id, p), trusted: p.trusted, installed }, adapter.id);
   return { ...report, text: formatReport(p.name, installed.get(p.name), p.target, report) };
 }
 
@@ -107,7 +115,7 @@ function doRepoUrl(p: Params): Promise<RepoUrlResponse> {
 /** Import warnings and Usage tags need an ecosystem with an import locator. */
 function importsOf(p: Params) {
   const imports = adapterOf(p).imports;
-  if (!imports) throw new Error('this ecosystem has no import support');
+  if (!imports?.scanWorkspaceUsage) throw new Error('this ecosystem has no usage support');
   return imports;
 }
 
@@ -133,7 +141,7 @@ const methods: Record<string, (p: Params) => unknown | Promise<unknown>> = {
   importFindings: (p) => importFindings(p.text, p.manifests as ManifestFindings[], adapterOf(p).id),
   importUsage: (p) => {
     const req = p as Partial<ImportUsageParams>;
-    return importsOf(p).scanWorkspaceUsage(
+    return importsOf(p).scanWorkspaceUsage!(
       req.roots ?? [],
       req.manifests ?? [],
       req.overrides ? new Map(Object.entries(req.overrides)) : undefined,
@@ -141,10 +149,11 @@ const methods: Record<string, (p: Params) => unknown | Promise<unknown>> = {
   },
   clearCache: () => {
     clearOsvCache();
+    clearEndOfLifeCache();
     for (const { adapter } of listEcosystems()) {
       adapter.registry.clearCache();
       adapter.vulnerabilitySource?.clearCache();
-      adapter.imports?.clearUsageCache();
+      adapter.imports?.clearUsageCache?.();
     }
     return true;
   },

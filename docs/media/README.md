@@ -35,6 +35,8 @@ A GIF is not a screen recording: the story saves a screenshot at each step (dark
 | `vscode-npm-inline.gif` | Steps 1 to 3 |
 | `vscode-npm-sidebar.gif` | Steps 4 and 5 |
 
+The sidebar and tool window list only `package.json` projects, so only npm has the sidebar and Compatibility shots. The other ecosystems (`Packagist`, `Pub`, `flutter`, `crates.io`, `Go`, `PyPI`, `docker`) get the editor, hover (VS Code) and quick fix shots and the GIF, in preview mode. Docker has no Vulnerability, so its story shows the Node update.
+
 The showcase projects are mock fixtures: `src/test/fixtures/mock/<ecosystem>-showcase/` (see [their README](../../src/test/fixtures/mock/README.md) to re-record one). The npm showcase is a single `package.json` with direct and Transitive vulnerabilities, a deprecated package and a React major update whose peers need companion updates. `scripts/showcases.json` names, for each ecosystem, the fixture, the folder name it opens as, the manifest, the dependency the hover and Fix use (`vulnerable`) and the one the Compatibility check runs on (`compat`, listed under `compatSection`).
 
 ### The Media workflow
