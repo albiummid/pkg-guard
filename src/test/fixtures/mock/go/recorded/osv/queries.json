@@ -1,5 +1,6 @@
 {
   "Go": {
+    "github.com/gin-gonic/gin@1.13.0": [],
     "github.com/gin-gonic/gin@1.9.0": [
       "GHSA-2c4m-59x9-fr2g",
       "GO-2023-1737"
@@ -49,6 +50,8 @@
       "GO-2026-6354",
       "GO-2026-6355"
     ],
+    "golang.org/x/crypto@0.62.0": [],
+    "golang.org/x/net@0.65.0": [],
     "golang.org/x/net@0.7.0": [
       "GHSA-2wrh-6pvc-2jm9",
       "GHSA-4374-p667-p6c8",
@@ -88,6 +91,7 @@
       "GO-2022-1059",
       "GO-2026-5970",
       "GO-2026-6629"
-    ]
+    ],
+    "golang.org/x/text@0.45.0": []
   }
 }
