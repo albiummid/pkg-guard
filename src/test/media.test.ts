@@ -13,7 +13,7 @@ const jetbrains = require(path.join(root, 'platforms/jetbrains/scripts/media.js'
 
 test('media: the fixture of every showcase exists and declares the dependencies the story uses', () => {
   assert.ok(Object.keys(showcases).length > 0);
-  for (const s of Object.values<any>(showcases)) {
+  for (const s of Object.values<any>(showcases).filter((s) => s.media === 'yes')) {
     const manifest = path.join(root, 'src/test/fixtures/mock', s.fixture, 'project', s.manifest);
     const text = fs.readFileSync(manifest, 'utf8');
     for (const name of [s.vulnerable, s.compat]) assert.ok(text.includes(`"${name}"`), `${name} in ${manifest}`);
@@ -58,8 +58,8 @@ test('media: compare copies only new and changed PNGs, with the GIFs of their ID
   }
 });
 
-test('media: the JetBrains capturer covers the ecosystems of showcases.json', () => {
-  assert.deepEqual(media.IDES.jetbrains.ecosystems(), Object.keys(showcases));
+test('media: the JetBrains capturer covers the media showcases of showcases.json', () => {
+  assert.deepEqual(media.IDES.jetbrains.ecosystems(), Object.keys(showcases).filter((k) => showcases[k].media === 'yes'));
 });
 
 test('media: the JetBrains capture runs only the MediaCapture UI test, with its options as pkgguard.media properties', () => {

@@ -13,7 +13,7 @@ const pkgDir = path.resolve(__dirname, '..');
 const TEST = 'dev.pkgguard.ui.media.MediaCapture';
 
 /** The showcase project of each ecosystem, shared with the VS Code capturer and MediaSetupTest (see docs/media/README.md). */
-const showcases = require('../../../scripts/showcases.json');
+const showcases = Object.fromEntries(Object.entries(require('../../../scripts/showcases.json')).filter(([, s]) => s.media === 'yes'));
 
 /** The Gradle command line that captures `eco` in `themes` (see MediaOptions.kt for the properties). */
 function gradleArgs({ eco, themes, outDir, framesDir, gifTheme }) {

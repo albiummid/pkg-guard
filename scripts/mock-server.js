@@ -17,6 +17,7 @@
 //   recorded/registry/npm/<name>.json    an abbreviated npm packument (only the fields the engine reads); scoped names nest: @scope/name.json
 //   recorded/registry/packagist/<vendor>/<package>.json   a package's Packagist metadata, minified, only the fields the engine reads
 //   recorded/registry/<prefix>/...       what the registries of scripts/mock-registries/ answer, as each file says
+//   recorded/registry/docker/...         written by hand: Docker Hub's tag lists and digests
 //   recorded/eol/<product>.json          a product's release cycles, as endoflife.date returns them, only the fields the engine reads
 // Anything not recorded is answered with a 404 and listed in `misses`, so a test can fail on it. That includes an OSV query:
 // it is never answered as "no advisories", which would read as a safe package.
@@ -124,8 +125,8 @@ async function startMockServer({ fixtureDirs, fixtureDir, port = 0, host = '127.
     misses.push(what);
     process.stderr.write(`[mock-server] not recorded: ${what}\n`);
   };
-  const send = (res, status, body, type = 'application/json') => {
-    res.writeHead(status, { 'content-type': type });
+  const send = (res, status, body, type = 'application/json', headers) => {
+    res.writeHead(status, { 'content-type': type, ...headers });
     res.end(typeof body === 'string' ? body : JSON.stringify(body));
   };
 
@@ -230,7 +231,7 @@ async function startMockServer({ fixtureDirs, fixtureDir, port = 0, host = '127.
       const rel = m && route.file(m);
       if (!rel || !rel.every(safeSegment)) continue;
       const body = await document(['registry', registry.prefix, ...rel], () => route.url(upstream[registry.prefix] ?? registry.upstream, m), route.trim, `${registry.prefix} ${rest}`, route.text);
-      return { body, type: route.text ? 'text/plain; charset=utf-8' : 'application/json' };
+      return { body, type: route.text ? 'text/plain; charset=utf-8' : 'application/json', headers: body && route.headers?.(body) };
     }
     miss(`${registry.prefix} ${rest}`);
     return { body: undefined };
@@ -266,10 +267,10 @@ async function startMockServer({ fixtureDirs, fixtureDir, port = 0, host = '127.
         const d = await document(['eol', `${product}.json`], () => `${upstream.eol}/products/${product}`, trimEol, `end-of-life product ${product}`);
         return d ? send(res, 200, d) : send(res, 404, { error: 'Not found' });
       }
-      const registry = req.method === 'GET' ? REGISTRIES.find((r) => url.pathname.startsWith(`/registry/${r.prefix}/`)) : undefined;
+      const registry = req.method === 'GET' || req.method === 'HEAD' ? REGISTRIES.find((r) => url.pathname.startsWith(`/registry/${r.prefix}/`)) : undefined;
       if (registry) {
-        const { body, type } = await registered(registry, decodeURIComponent(url.pathname.slice(`/registry/${registry.prefix}`.length)));
-        return body === undefined ? send(res, 404, { error: 'Not found' }) : send(res, 200, body, type);
+        const { body, type, headers } = await registered(registry, decodeURIComponent(url.pathname.slice(`/registry/${registry.prefix}`.length)));
+        return body === undefined ? send(res, 404, { error: 'Not found' }) : send(res, 200, body, type, headers);
       }
       miss(`${req.method} ${url.pathname}`);
       send(res, 404, { error: 'not a mock endpoint' });

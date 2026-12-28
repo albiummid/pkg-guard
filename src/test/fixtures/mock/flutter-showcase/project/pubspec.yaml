@@ -1,0 +1,15 @@
+name: acme_field_app
+description: A Flutter app with old dependencies.
+publish_to: none
+
+environment:
+  sdk: ^3.0.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  archive: ^3.3.0   # reads the exported reports
+  oauth2: ^2.0.0
+
+dev_dependencies:
+  pedantic: ^1.11.0

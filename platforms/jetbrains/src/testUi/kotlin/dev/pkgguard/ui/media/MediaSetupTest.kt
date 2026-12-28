@@ -48,7 +48,7 @@ class MediaSetupTest {
     @Test
     fun `the showcase fixture of every ecosystem in showcases json exists`() {
         assertTrue(showcases.isNotEmpty())
-        for (eco in showcases.keys) {
+        for (eco in showcases.filterValues { it["media"] == "yes" }.keys) {
             val o = MediaOptions.from { propsFor(eco)[it] }!!
             val manifest = Repo.mockFixture(o.fixture).resolve("project").resolve(o.manifest)
             assertTrue(Files.exists(manifest), "$manifest")

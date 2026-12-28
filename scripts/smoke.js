@@ -85,7 +85,8 @@ const SMOKE_ONLY = {
 /** One project per ecosystem: the showcases, then the smoke-only ones. */
 function projects() {
   const out = { ...SMOKE_ONLY };
-  for (const [ecosystem, s] of Object.entries(showcases)) {
+  // the other showcases are end-to-end projects; SMOKE_ONLY holds what the live check of their ecosystems scans
+  for (const [ecosystem, s] of Object.entries(showcases).filter(([, x]) => x.media === 'yes')) {
     out[ecosystem] = {
       manifest: s.manifest,
       dir: path.join(root, 'src', 'test', 'fixtures', 'mock', s.fixture, 'project'),

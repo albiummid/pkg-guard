@@ -55,7 +55,7 @@ function npmInstalled(fixture) {
 }
 
 /** The showcase project of each ecosystem, for every IDE's capturer (see docs/media/README.md). */
-const showcases = require('../../../scripts/showcases.json');
+const showcases = Object.fromEntries(Object.entries(require('../../../scripts/showcases.json')).filter(([, s]) => s.media === 'yes'));
 
 /** What each ecosystem's workspace copy needs before VS Code opens it; an ecosystem without an entry needs nothing. */
 const prepares = {
