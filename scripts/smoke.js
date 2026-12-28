@@ -27,7 +27,7 @@ const EXPECTED_KINDS = {
   npm: ['transitive', 'deprecated'],
 };
 
-/** Projects for ecosystems that have no showcase yet; a showcase entry of the same ecosystem takes over. */
+/** What the live check scans for these ecosystems, instead of their showcase (an end-to-end project). */
 const SMOKE_ONLY = {
   // The Laravel project the sidecar tests use. Not in showcases.json: the IDEs cannot open a composer.json yet.
   Packagist: {
@@ -85,8 +85,8 @@ const SMOKE_ONLY = {
 /** One project per ecosystem: the showcases, then the smoke-only ones. */
 function projects() {
   const out = { ...SMOKE_ONLY };
-  // the other showcases are end-to-end projects; SMOKE_ONLY holds what the live check of their ecosystems scans
-  for (const [ecosystem, s] of Object.entries(showcases).filter(([, x]) => x.media === 'yes')) {
+  // a framework's showcase (flutter) is not an ecosystem of its own
+  for (const [ecosystem, s] of Object.entries(showcases).filter(([id, x]) => id === x.ecosystem && !(id in SMOKE_ONLY))) {
     out[ecosystem] = {
       manifest: s.manifest,
       dir: path.join(root, 'src', 'test', 'fixtures', 'mock', s.fixture, 'project'),

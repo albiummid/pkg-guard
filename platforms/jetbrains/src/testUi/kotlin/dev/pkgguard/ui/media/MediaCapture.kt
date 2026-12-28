@@ -30,7 +30,8 @@ import kotlin.time.Duration.Companion.seconds
  *
  * 1. `editor`: the manifest with its annotations;
  * 2. `quickfix`: the Alt+Enter popup on the direct Vulnerability, with its Update Fix;
- * 3. `toolwindow`: the manifest and the Pkg Guard tool window, with Needs attention and the dependencies open;
+ * 3. `toolwindow` (npm only, as the tool window lists package.json projects): the manifest and the Pkg Guard tool window,
+ *    with Needs attention and the dependencies open;
  *
  * then applies the Update. The GIF `tour` (in the GIF theme only) shows the three shots and the applied Fix.
  *
@@ -52,7 +53,7 @@ class MediaCapture {
                 // a fresh copy per theme, as the story applies a Fix to it; at the same path on every run, which the IDE shows
                 val parent = Path.of(System.getProperty("java.io.tmpdir"), "pkg-guard-media")
                 parent.toFile().deleteRecursively()
-                SandboxProject.fromFixture(fixture, name = o.projectName, parent = parent).use { project ->
+                SandboxProject.fromFixture(fixture, name = o.projectName, parent = parent, ecosystems = listOf(o.ecosystem)).use { project ->
                     project.dir.resolve(".idea/workspace.xml").writeText(MediaIdeConfig.WORKSPACE_XML)
                     val framesDir = if (theme == o.gifTheme) o.framesDir else null
                     PkgGuardIde.run("media-${o.eco}-${theme.id}", project, mock, configure = { MediaIdeConfig.configure(this, theme) }) { driver ->
@@ -74,16 +75,18 @@ class MediaCapture {
     private fun story(driver: Driver, project: SandboxProject, o: MediaOptions, cam: Camera) {
         val manifest = project.ideaPath(o.manifest)
         val lines = project.read(o.manifest).lines()
-        val line = lines.indexOfFirst { it.contains("\"${o.vulnerable}\"") }
-        check(line >= 0) { "${o.vulnerable} is not in ${o.manifest}" }
+        // the line that declares it, as a whole word, in any manifest format
+        val declaring = Regex("""(^|[\s"'])${Regex.escape(o.dependency)}($|[\s"'=:<>~!])""", RegexOption.IGNORE_CASE)
+        val line = lines.indexOfFirst { declaring.containsMatchIn(it) }
+        check(line >= 0) { "${o.dependency} is not in ${o.manifest}" }
         // the caret goes inside the dependency's name
-        val column = lines[line].indexOf("\"${o.vulnerable}\"") + 2
-        val fixTitle = "Update ${o.vulnerable} to"
+        val column = lines[line].indexOf(o.dependency, ignoreCase = true) + 1
+        val fixTitle = "Update ${o.dependency} to"
 
         driver.ideFrame { resize(MediaIdeConfig.WIDTH, MediaIdeConfig.HEIGHT) }
         driver.withContext(OnDispatcher.EDT) { driver.getToolWindow("Project").hide() }
         driver.openProjectFile(o.manifest)
-        driver.waitForHighlights(manifest, what = "the ${o.vulnerable} vulnerability") { hs -> hs.any { it.line == line && it.severity == "ERROR" } }
+        driver.waitForHighlights(manifest, what = "the Findings of ${o.dependency}") { hs -> hs.any { it.line == line && o.dependency in it.description } }
         // The error stripe can keep marks it placed while the window was still settling, a pixel off from run to run;
         // a change of size makes it place them again.
         driver.ideFrame { resize(MediaIdeConfig.WIDTH, MediaIdeConfig.HEIGHT - 40) }
@@ -99,16 +102,18 @@ class MediaCapture {
         cam.shot("quickfix", "tour", 2500)
         driver.ideFrame { keyboard { escape() } }
 
-        driver.expandPkgGuardSections(o.manifest, "Needs attention", "dependencies (")
-        calm(driver)
-        settle(1500)
-        cam.shot("toolwindow", "tour", 3000)
+        if (o.ecosystem == "npm") {
+            driver.expandPkgGuardSections(o.manifest, "Needs attention", "dependencies (")
+            calm(driver)
+            settle(1500)
+            cam.shot("toolwindow", "tour", 3000)
+            driver.openProjectFile(o.manifest)
+        }
 
-        driver.openProjectFile(o.manifest)
         driver.applyIntention(line, column, fixTitle)
         // Findings are about the installed version, which the lockfile still has, so the edited line is what shows the Fix
         val before = lines[line].trim()
-        waitFor(30.seconds, 1.seconds, "the ${o.vulnerable} Update in the editor") { before !in driver.documentText(manifest) }
+        waitFor(30.seconds, 1.seconds, "the ${o.dependency} Update in the editor") { before !in driver.documentText(manifest) }
         calm(driver)
         settle(1500)
         cam.frame("tour", 3000)

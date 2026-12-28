@@ -62,6 +62,12 @@ const prepares = {
   npm: (s) => npmInstalled(s.fixture),
 };
 
+/** The dependency the story fixes: the direct Vulnerability, or the Compatibility one where nothing is vulnerable (Docker). */
+const dependencyOf = (s) => s.vulnerable || s.compat;
+
+/** Matches the manifest line that declares `name` as a whole word, in any manifest format (`react` not `react-dom`). */
+const declaring = (name) => new RegExp(`(^|[\\s"'])${name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}($|[\\s"'=:<>~!])`, 'i');
+
 /** Screenshots of the page, as PNG shots and GIF frames. */
 function camera(page, { outDir, framesDir, prefix, theme }) {
   const counters = {};
@@ -99,7 +105,7 @@ async function calm(page) {
 /** The 1-based line of the manifest that declares `name`. */
 function lineOf(workspace, manifest, name) {
   const lines = fs.readFileSync(path.join(workspace, manifest), 'utf8').split('\n');
-  const at = lines.findIndex((l) => l.includes(`"${name}"`));
+  const at = lines.findIndex((l) => declaring(name).test(l));
   if (at < 0) throw new Error(`${name} is not in ${manifest}`);
   return at + 1;
 }
@@ -109,37 +115,39 @@ const treeRow = (page, label) => page.locator('.pane-body .monaco-list-row', { h
 
 /** Waits until the editor line declaring `name` shows Pkg Guard's inline text (a CSS ::after decoration, so not in the DOM text). */
 async function waitForHint(page, name) {
-  await page.waitForFunction((text) => {
-    const line = [...document.querySelectorAll('.monaco-editor .view-line')].find((l) => l.textContent.includes(text));
+  await page.waitForFunction((source) => {
+    const line = [...document.querySelectorAll('.monaco-editor .view-line')].find((l) => new RegExp(source, 'i').test(l.textContent));
     return !!line && [...line.querySelectorAll('span')].some((sp) => !['none', 'normal', ''].includes(getComputedStyle(sp, '::after').content));
-  }, `"${name}"`);
+  }, declaring(name).source);
 }
 
 /**
  * The story, in order: the manifest with its inline Findings; the hover of a Vulnerability; the quick fix menu and the Fix
  * applied (then undone); the sidebar with Needs attention open (the hero shot); the Compatibility check of a major update.
  * Shots: editor, hover, quickfix, sidebar, compat. GIFs: inline (editor to Fix), sidebar (sidebar to Compatibility report).
+ * The sidebar lists only package.json projects, so the other ecosystems end after the Fix.
  */
 async function story(vs, s, cam) {
   const { page } = vs;
   await h.openFile(page, s.manifest);
-  await page.locator('.statusbar-item', { hasText: 'vulnerable' }).waitFor();
+  const name = dependencyOf(s);
+  if (s.vulnerable) await page.locator('.statusbar-item', { hasText: 'vulnerable' }).waitFor();
   await h.clearNotifications(page);
   await h.runCommand(page, 'View: Close Primary Side Bar');
-  await waitForHint(page, s.vulnerable);
+  await waitForHint(page, name);
   await calm(page);
   await settle(page, 1500);
   await cam.shot('editor', 'inline', 2500);
 
-  const fixTitle = `Update ${s.vulnerable} to`;
-  const hover = await h.hoverInlineHint(page, `"${s.vulnerable}"`, fixTitle);
+  const fixTitle = `Update ${name} to`;
+  const hover = await h.hoverInlineHint(page, declaring(name), fixTitle);
   // the hover is taller than it may grow: scroll it to its Fix links
   await hover.locator('a', { hasText: fixTitle }).first().scrollIntoViewIfNeeded();
   await settle(page);
   await cam.shot('hover', 'inline', 3500);
   await calm(page);
 
-  await h.gotoLineEnd(page, lineOf(vs.workspace, s.manifest, s.vulnerable));
+  await h.gotoLineEnd(page, lineOf(vs.workspace, s.manifest, name));
   await page.keyboard.press('Control+.');
   // the Update is the preferred Fix, so the menu opens with it selected
   const fix = page.locator('.action-widget .monaco-list-row.focused', { hasText: fixTitle }).first();
@@ -154,7 +162,8 @@ async function story(vs, s, cam) {
   await page.keyboard.press('Control+Z');
   await page.keyboard.press('Control+S');
   await page.locator('.tab.active:not(.dirty)').waitFor();
-  await waitForHint(page, s.vulnerable);
+  await waitForHint(page, name);
+  if (s.ecosystem !== 'npm') return;
 
   await page.locator('.activitybar .action-item [aria-label^="Pkg Guard"]').first().click();
   const attention = treeRow(page, 'Needs attention');
@@ -203,6 +212,8 @@ async function capture({ eco, themes, outDir, framesDir, gifTheme }) {
       fixture: s.fixture,
       folderName: s.projectName,
       prepare: prepares[eco]?.(s),
+      // every ecosystem but npm is in preview, off until turned on
+      workspaceSettings: { [`pkgGuard.ecosystems.${s.ecosystem}.enabled`]: true },
       name: `media-${eco}-${theme}`,
       size: SIZE,
       args: ['--force-device-scale-factor=1'],
@@ -223,4 +234,4 @@ async function capture({ eco, themes, outDir, framesDir, gifTheme }) {
   }
 }
 
-module.exports = { showcases, capture };
+module.exports = { showcases, dependencyOf, declaring, capture };

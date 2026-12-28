@@ -24,7 +24,7 @@
     "transitive": "laravel/framework",
     "deprecated": "swiftmailer/swiftmailer",
     "notes": "in preview|no way to pin",
-    "media": "no"
+    "media": "yes"
   },
   "Pub": {
     "ecosystem": "Pub",
@@ -37,7 +37,7 @@
     "transitive": "oauth2",
     "deprecated": "pedantic",
     "notes": "in preview",
-    "media": "no"
+    "media": "yes"
   },
   "flutter": {
     "ecosystem": "Pub",
@@ -51,7 +51,7 @@
     "transitive": "oauth2",
     "deprecated": "pedantic",
     "notes": "in preview|advisory coverage is limited",
-    "media": "no"
+    "media": "yes"
   },
   "crates.io": {
     "ecosystem": "crates.io",
@@ -64,7 +64,7 @@
     "transitive": "chrono",
     "deprecated": "crossbeam-channel",
     "notes": "in preview|No Pin",
-    "media": "no"
+    "media": "yes"
   },
   "Go": {
     "ecosystem": "Go",
@@ -77,7 +77,7 @@
     "transitive": "",
     "deprecated": "github.com/golang/protobuf",
     "notes": "in preview|go mod graph",
-    "media": "no"
+    "media": "yes"
   },
   "PyPI": {
     "ecosystem": "PyPI",
@@ -90,7 +90,7 @@
     "transitive": "flask",
     "deprecated": "",
     "notes": "in preview|no Pin",
-    "media": "no"
+    "media": "yes"
   },
   "docker": {
     "ecosystem": "docker",
@@ -103,6 +103,6 @@
     "transitive": "",
     "deprecated": "",
     "notes": "in preview|images were not scanned",
-    "media": "no"
+    "media": "yes"
   }
 }

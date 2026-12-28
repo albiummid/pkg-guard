@@ -6,15 +6,17 @@ import java.nio.file.Path
  * What `pnpm cli media capture jetbrains` asks for. `platforms/jetbrains/scripts/media.js` passes it to Gradle as
  * `-Dpkgguard.media.<key>=…` system properties, and the `testUi` task hands every `pkgguard.media.*` property on to the test JVM.
  *
- * The showcase (the mock fixture, the name its project opens as, its manifest and the dependency with a direct Vulnerability
- * whose Fix the story shows) comes from `scripts/showcases.json`, so the ecosystems are listed in one place for every IDE.
+ * The showcase (the mock fixture, the name its project opens as, its manifest, ecosystem and the dependency whose Fix the
+ * story shows) comes from `scripts/showcases.json`, so the ecosystems are listed in one place for every IDE.
  */
 data class MediaOptions(
     val eco: String,
     val fixture: String,
     val projectName: String,
     val manifest: String,
-    val vulnerable: String,
+    val ecosystem: String,
+    /** The dependency whose Update the story shows. */
+    val dependency: String,
     val themes: List<MediaTheme>,
     val outDir: Path,
     /** Where the GIF frames go (`<framesDir>/jetbrains-<eco>-<gif>/<n>-<ms>.png`), or null when no GIFs are made. */
@@ -37,7 +39,8 @@ data class MediaOptions(
                 fixture = required("fixture"),
                 projectName = required("projectName"),
                 manifest = required("manifest"),
-                vulnerable = required("vulnerable"),
+                ecosystem = required("ecosystem"),
+                dependency = required("dependency"),
                 themes = (value("themes") ?: "light,dark").split(',').map { MediaTheme.of(it.trim()) },
                 outDir = Path.of(out),
                 framesDir = value("frames")?.let { Path.of(it) },

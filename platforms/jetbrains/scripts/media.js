@@ -23,7 +23,9 @@ function gradleArgs({ eco, themes, outDir, framesDir, gifTheme }) {
     fixture: s.fixture,
     projectName: s.projectName,
     manifest: s.manifest,
-    vulnerable: s.vulnerable,
+    ecosystem: s.ecosystem,
+    // the direct Vulnerability, or the Compatibility one where nothing is vulnerable (Docker)
+    dependency: s.vulnerable || s.compat,
     themes: themes.join(','),
     out: outDir,
     gifTheme,
