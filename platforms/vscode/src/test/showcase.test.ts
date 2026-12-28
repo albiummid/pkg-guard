@@ -150,6 +150,32 @@ suite(`showcase ${id}`, () => {
     });
   }
 
+  if (s.vulnerable) {
+    test('Fix vulnerabilities edits the manifest in its own format', async () => {
+      const { api, doc, findings } = await scanned();
+      const window = vscode.window as unknown as { showWarningMessage: (message: string, ...rest: unknown[]) => Thenable<string | undefined> };
+      const original = window.showWarningMessage;
+      const config = () => vscode.workspace.getConfiguration('pkgGuard');
+      window.showWarningMessage = async (message: string) => (message.startsWith('Apply ') ? 'Fix' : undefined);
+      try {
+        await config().update('installAfterFix', 'never', vscode.ConfigurationTarget.Workspace);
+        await api.fixVulns(doc.uri);
+      } finally {
+        window.showWarningMessage = original;
+        await config().update('installAfterFix', undefined, vscode.ConfigurationTarget.Workspace);
+      }
+      const lines = linesOf(doc);
+      for (const f of findings.filter((f) => f.kind === 'vuln' && f.target && f.fixes.some((x) => x.type === 'setVersion'))) {
+        assert.ok(lines[lineOf(doc, f.entry.name)].includes(f.target!), `${f.entry.name} was not raised to ${f.target}`);
+      }
+      for (const f of findings.filter((f) => f.kind === 'transitive')) {
+        for (const x of f.fixes) if (x.type === 'addOverride') assert.ok(doc.getText().includes(x.name), `no Pin of ${x.name}`);
+      }
+      // only a package.json has this section
+      if (s.ecosystem !== 'npm') assert.ok(!/"(overrides|resolutions)"\s*:/.test(doc.getText()), doc.getText());
+    });
+  }
+
   if (s.ecosystem === 'npm') {
     test('the sidebar lists the project', async () => {
       const { api } = await scanned();

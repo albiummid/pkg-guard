@@ -2,12 +2,12 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { formatReport } from '@core/analysis/compat';
 import { BumpKind, CompatReport, Finding, RangeUpdate, RegistryInfo } from '@core/types';
-import { compatFor, rangeEdits } from '@core/analysis/fixes';
-import { pinTarget } from '@core/ecosystems/npm/pin';
+import { compatFor, pinsEffect, rangeEdits } from '@core/analysis/fixes';
+import { resolveAdapter } from '@core/ecosystems/registry';
 import { fixPlan, FixPlan } from '@core/analysis/fixPlan';
 import { install, offerInstall, runScript } from '../services/install';
 import { removeSuppression } from '../services/suppressions';
-import { addToSection, locateDeps, stripBom } from '@core/ecosystems/npm/packageJson';
+import { locateDeps, stripBom } from '@core/ecosystems/npm/packageJson';
 import { addSorted, removeDependency } from '@core/ecosystems/npm/packageJsonEdit';
 import { detectPm } from '@core/ecosystems/npm/packageManager';
 import { fetchInfo, latestStable } from '@core/ecosystems/npm/registry';
@@ -36,7 +36,13 @@ async function openWeb(url: string): Promise<void> {
   await vscode.env.openExternal(uri);
 }
 
+/** The ecosystem adapter of a manifest: what edits and pins it is not the same for every one. */
+const adapterOf = (uri: vscode.Uri) => resolveAdapter({ pkgFile: uri.fsPath });
+
 function pmFor(uri: vscode.Uri) {
+  // only npm's tool is read from the folder here; every other ecosystem's scan says which it is
+  const scanned = states.get(uri.toString())?.result;
+  if (scanned && adapterOf(uri).id !== 'npm') return scanned.pm;
   let pkg: any;
   try {
     pkg = JSON.parse(stripBom(readText(uri).text));
@@ -52,10 +58,10 @@ async function showMarkdown(md: string): Promise<void> {
   await vscode.commands.executeCommand('markdown.showPreview', doc.uri);
 }
 
-/** Rewrites dependency ranges in package.json (keeps ^ / ~ style). Returns the document, or undefined if nothing matched. */
+/** Rewrites dependency ranges in the manifest, keeping the style of each constraint. Returns the document, or undefined if nothing matched. */
 async function setRanges(uri: vscode.Uri, updates: RangeUpdate[]): Promise<vscode.TextDocument | undefined> {
   const doc = await openDoc(uri);
-  const edits = rangeEdits(doc.getText(), updates);
+  const edits = rangeEdits(doc.getText(), updates, adapterOf(uri).id);
   if (!edits.length) return undefined;
   const we = new vscode.WorkspaceEdit();
   for (const e of edits) we.replace(uri, new vscode.Range(e.startLine, e.startChar, e.endLine, e.endChar), e.newText);
@@ -286,7 +292,7 @@ export async function fixVulns(uri: vscode.Uri, options: { fresh?: State; notice
   const ok = 'Fix';
   // yarn resolutions / npm overrides only count in the workspace root's package.json. Check it before changing anything,
   // so a root with unsaved changes cannot leave the fix half applied.
-  const pinFile = pins.size ? pinTarget(uri.fsPath, readText(uri).text) : undefined;
+  const pinFile = pins.size ? adapterOf(uri).pin?.target(uri.fsPath, readText(uri).text) : undefined;
   const pinUri = pinFile ? vscode.Uri.file(pinFile) : uri;
   const pinDoc = pins.size ? await openDoc(pinUri) : undefined;
   if (pinFile && pinDoc?.isDirty) return void vscode.window.showWarningMessage(`Save ${vscode.workspace.asRelativePath(pinUri)} first: the pins are written there.`);
@@ -307,10 +313,14 @@ export async function fixVulns(uri: vscode.Uri, options: { fresh?: State; notice
   const doc = updates.size ? await setRanges(uri, [...updates.values()]) : await openDoc(uri);
   if (!doc) return;
   if (pinDoc) {
-    let text = pinDoc.getText();
-    for (const p of pins.values()) text = addToSection(text, p.section, p.name, p.range);
-    await replaceWhole(pinUri, text);
-    if (pinFile) await pinDoc.save();
+    // computed after the Updates: when the Pins go to the scanned manifest itself, its text has just changed
+    const effect = pinsEffect(doc.getText(), [...pins.values()], uri.fsPath, adapterOf(uri).id);
+    if (effect.type === 'edit') {
+      const we = new vscode.WorkspaceEdit();
+      for (const e of effect.edits) we.replace(pinUri, pinDoc.validateRange(new vscode.Range(e.startLine, e.startChar, e.endLine, e.endChar)), e.newText);
+      await vscode.workspace.applyEdit(we);
+      if (pinFile) await pinDoc.save();
+    }
   }
   await offerInstall(doc, pmFor(uri), [...updates.values()].map((u) => u.name));
 }
