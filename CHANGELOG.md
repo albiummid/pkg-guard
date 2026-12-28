@@ -6,6 +6,8 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-28
+
 ### Added
 
 - **Dart and Flutter (Pub), preview:** `pubspec.yaml` is scanned with `pubspec.lock` for vulnerabilities (direct and transitive), updates, retracted versions and discontinued packages, with a Compatibility check for Dart and Flutter SDK constraints, Pins through `dependency_overrides` and Import warnings. Packages from the Flutter SDK are skipped. Pub's advisory coverage is limited.
@@ -164,7 +166,8 @@ moves them under the new version. If Unreleased is empty at release time, entrie
 - Add versioning system with version.yml and set-version script
 - Update JetBrains plugin integration and improve project trust handling
 
-[Unreleased]: https://github.com/albiummid/pkg-guard/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/albiummid/pkg-guard/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/albiummid/pkg-guard/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/albiummid/pkg-guard/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/albiummid/pkg-guard/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/albiummid/pkg-guard/compare/v0.1.3...v0.2.0
