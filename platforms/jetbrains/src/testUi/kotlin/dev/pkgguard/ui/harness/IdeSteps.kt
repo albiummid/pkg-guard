@@ -19,7 +19,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** One editor highlight: 0-based line, severity name (`ERROR`, `WARNING`, `WEAK WARNING`, …) and its message. */
-data class Highlight(val line: Int, val severity: String, val description: String)
+data class Highlight(val line: Int, val severity: String, val description: String, val toolTip: String = "")
 
 /** Opens a project file in the editor, by its path relative to the project. */
 fun Driver.openProjectFile(relative: String) = openFile(relative, singleProject(), false)
@@ -36,7 +36,7 @@ fun Driver.documentText(path: String): String = withReadAction { document(path).
 fun Driver.highlights(path: String): List<Highlight> = withReadAction {
     val doc = document(path)
     utility(DaemonCodeAnalyzerImplStatics::class).getHighlights(doc, null, singleProject())
-        .map { Highlight(doc.getLineNumber(it.getStartOffset()), it.getSeverity().getName(), it.getDescription().orEmpty()) }
+        .map { Highlight(doc.getLineNumber(it.getStartOffset()), it.getSeverity().getName(), it.getDescription().orEmpty(), it.getToolTip().orEmpty()) }
 }
 
 /** Waits until the highlights of the file satisfy [ready], and returns them. */

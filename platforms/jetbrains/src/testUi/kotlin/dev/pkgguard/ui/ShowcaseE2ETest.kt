@@ -38,7 +38,7 @@ class ShowcaseE2ETest {
                 PkgGuardIde.run("showcase-${showcase.id.replace('.', '-')}", project, mock) { driver ->
                     driver.openProjectFile(showcase.manifest)
                     driver.waitForHighlights(manifest, what = "the Findings of ${showcase.id}: $expected") { all ->
-                        expected.all { e -> all.any { it.line == e.line && it.severity == e.severity && it.description.contains(e.text) } }
+                        expected.all { it.isIn(all) }
                     }
 
                     val before = project.read(showcase.manifest).lf()

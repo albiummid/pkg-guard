@@ -6,8 +6,15 @@ import java.nio.file.Files
 /** One showcase project of scripts/showcases.json: a recorded fixture of one ecosystem (and framework). */
 data class Showcase(val id: String, val ecosystem: String, val fixture: String, val projectName: String, val manifest: String, val expectedDependencies: List<String>)
 
-/** A Finding expected on a manifest: 0-based [line], the IDE's severity name and a part of the message. */
-data class Expected(val line: Int, val severity: String, val text: String)
+/**
+ * A Finding expected on a manifest: 0-based [line], the IDE's severity name and a part of the message. A null severity is a Finding
+ * the IDE draws no highlight for, because one of a higher Level covers the same range: it is read from the line's hover card.
+ */
+data class Expected(val line: Int, val severity: String?, val text: String) {
+    fun isIn(highlights: List<Highlight>) = highlights.any {
+        it.line == line && if (severity == null) text in it.toolTip else it.severity == severity && text in it.description
+    }
+}
 
 /** The one Alt+Enter Update a showcase applies: the intention's [title] and the text [line] has afterwards. */
 data class ExpectedFix(val line: Int, val title: String, val newLine: String)
@@ -25,6 +32,7 @@ object Showcases {
 
     private fun error(line: Int, text: String) = Expected(line, "ERROR", text)
     private fun warning(line: Int, text: String) = Expected(line, "WARNING", text)
+    private fun inCard(line: Int, text: String) = Expected(line, null, text)
     private fun info(line: Int, text: String) = Expected(line, "WEAK WARNING", text)
 
     /**
@@ -34,14 +42,14 @@ object Showcases {
     val findings: Map<String, List<Expected>> = mapOf(
         "npm" to listOf(
             error(12, "lodash@4.17.20 has 4 known vulnerabilities"),
-            warning(11, "Transitive: body-parser@1.19.0 (via express › body-parser)"),
+            inCard(11, "body-parser"),
             warning(15, "request@2.88.2 is deprecated"),
             info(13, "react: major update available 17.0.2 → 19.3.1"),
         ),
         "Packagist" to listOf(
             error(6, "guzzlehttp/guzzle@7.4.0 has 13 known vulnerabilities"),
-            warning(7, "Transitive: league/commonmark@2.3.9 (via laravel/framework › league/commonmark)"),
-            warning(7, "Laravel 10 reached end of life"),
+            inCard(7, "league/commonmark"),
+            inCard(7, "Laravel 10 reached end of life"),
             warning(10, "swiftmailer/swiftmailer@6.3.0 is deprecated"),
             info(8, "laravel/sanctum: major update available 3.3.3 → 4.5.0"),
         ),
@@ -70,7 +78,7 @@ object Showcases {
         ),
         "PyPI" to listOf(
             error(5, "flask@2.2.2 has 2 known vulnerabilities"),
-            warning(5, "Transitive: werkzeug@2.2.2 (via flask › werkzeug)"),
+            inCard(5, "werkzeug"),
             error(7, "pyyaml@5.3.1 has 1 known vulnerability"),
         ),
         "docker" to listOf(
