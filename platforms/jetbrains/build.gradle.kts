@@ -33,7 +33,7 @@ dependencies {
     "testUiImplementation"("org.junit.jupiter:junit-jupiter:5.10.3")
     "testUiRuntimeOnly"("org.junit.platform:junit-platform-launcher:1.10.3")
     "testUiImplementation"("org.jetbrains.kotlin:kotlin-stdlib:1.9.24")
-    "testUiImplementation"("org.kodein.di:kodein-di-jvm:7.20.2")
+    "testUiImplementation"("org.kodein.di:kodein-di-jvm:7.33.0")
     "testUiImplementation"("org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.1")
     "testUiImplementation"("com.google.code.gson:gson:2.10.1")
 }
