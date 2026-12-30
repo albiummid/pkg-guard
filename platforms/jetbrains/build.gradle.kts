@@ -30,7 +30,7 @@ dependencies {
 
     // End-to-end UI tests (src/testUi): the IntelliJ Platform Gradle Plugin adds the Starter + Driver framework for the base IDE's
     // build (242) to this source set; these are the libraries it expects the test itself to bring.
-    "testUiImplementation"("org.junit.jupiter:junit-jupiter:5.10.3")
+    "testUiImplementation"("org.junit.jupiter:junit-jupiter:6.1.3")
     "testUiRuntimeOnly"("org.junit.platform:junit-platform-launcher:1.10.3")
     "testUiImplementation"("org.jetbrains.kotlin:kotlin-stdlib:1.9.24")
     "testUiImplementation"("org.kodein.di:kodein-di-jvm:7.20.2")
