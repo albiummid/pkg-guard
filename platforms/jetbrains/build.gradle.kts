@@ -32,7 +32,7 @@ dependencies {
     // build (242) to this source set; these are the libraries it expects the test itself to bring.
     "testUiImplementation"("org.junit.jupiter:junit-jupiter:5.10.3")
     "testUiRuntimeOnly"("org.junit.platform:junit-platform-launcher:1.10.3")
-    "testUiImplementation"("org.jetbrains.kotlin:kotlin-stdlib:1.9.24")
+    "testUiImplementation"("org.jetbrains.kotlin:kotlin-stdlib:2.5.0")
     "testUiImplementation"("org.kodein.di:kodein-di-jvm:7.20.2")
     "testUiImplementation"("org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.1")
     "testUiImplementation"("com.google.code.gson:gson:2.10.1")
